@@ -6,5 +6,7 @@
     "editor.codeActionsOnSave": {
         "source.organizeImports": "explicit",
         // "source.fixAll": "explicit",
-    }
+    },
+    "editor.bracketPairColorization.enabled": true,
+    "editor.guides.bracketPairs": "active"
 }
