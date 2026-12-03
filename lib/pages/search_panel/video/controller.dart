@@ -70,6 +70,26 @@ class SearchVideoController
   final Set<String> _seenVideoIds = <String>{};
   int _consecutiveEmptyCount = 0;
   int _autoFetchRetryCount = 0;
+  int _requestEpoch = 0;
+
+  /// 客户端二次校验视频时长，兜底过滤登录态下 B 站强行插入的时长不匹配个性化推荐视频
+  bool _matchesDurationFilter(
+    SearchVideoItemModel item,
+    VideoDurationType? targetDuration,
+  ) {
+    if (targetDuration == null || targetDuration == VideoDurationType.all) {
+      return true;
+    }
+    if (item.isLive == true) return false;
+    final d = item.duration;
+    return switch (targetDuration) {
+      VideoDurationType.all => true,
+      VideoDurationType.tenMins => d >= 0 && d <= 600,
+      VideoDurationType.halfHour => d >= 600 && d <= 1800,
+      VideoDurationType.hour => d >= 1800 && d <= 3600,
+      VideoDurationType.hourPlus => d >= 3600,
+    };
+  }
   @override
   void onInit() {
     super.onInit();
@@ -82,8 +102,13 @@ class SearchVideoController
 
   @override
   Future<void> queryData([bool isRefresh = true]) async {
-    if (isLoading || (!isRefresh && isEnd)) return;
+    if (!isRefresh && (isLoading || isEnd)) return;
     isLoading = true;
+    if (isRefresh) {
+      _requestEpoch++;
+    }
+    final int epoch = _requestEpoch;
+    final VideoDurationType? targetDuration = videoDurationType;
 
     if (isRefresh) {
       page = 1;
@@ -97,8 +122,10 @@ class SearchVideoController
       while (!isEnd && _consecutiveEmptyCount < 4) {
         if (_consecutiveEmptyCount > 0) {
           await Future.delayed(const Duration(milliseconds: 100));
+          if (epoch != _requestEpoch || isClosed) return;
         }
         final LoadingState<SearchVideoData> res = await customGetData();
+        if (epoch != _requestEpoch || isClosed) return;
         if (res case Success(:final response)) {
           final rawList = response.list;
           // B 站接口本身没有更多数据了，说明真正到底了
@@ -113,7 +140,9 @@ class SearchVideoController
               keyword: keyword,
               titleMatchOnly: titleMatchOnly.value,
               seenVideoIds: _seenVideoIds,
-            );
+            )
+                .where((item) => _matchesDurationFilter(item, targetDuration))
+                .toList();
             page++;
 
             if (filteredList.isNotEmpty) {
@@ -158,7 +187,9 @@ class SearchVideoController
         loadingState.refresh();
       }
     } finally {
-      isLoading = false;
+      if (epoch == _requestEpoch) {
+        isLoading = false;
+      }
     }
   }
 
