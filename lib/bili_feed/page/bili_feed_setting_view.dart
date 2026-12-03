@@ -334,12 +334,15 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
   @override
   void dispose() {
     SmartDialog.dismiss(tag: 'feed_rule_reset_undo');
-    // 退出设置页时若规则有改动，清空旧缓存并通知选推控制器重置拉取
+    // 退出设置页时若规则有改动，清空旧缓存并在帧结束后通知选推控制器重置拉取
+    // 避免在 dispose 阶段（widget tree 锁定期间）同步触发 Obx 重绘抛出异常导致重载中断
     if (_hasChanged) {
       BiliFeedStorage.clearLastFeedItems();
-      if (Get.isRegistered<BiliFeedController>()) {
-        Get.find<BiliFeedController>().onRulesChanged();
-      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (Get.isRegistered<BiliFeedController>()) {
+          Get.find<BiliFeedController>().onRulesChanged();
+        }
+      });
     }
     super.dispose();
   }
@@ -357,6 +360,9 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
       rules[i].order = i;
     }
     await BiliFeedStorage.saveRules(rules);
+    if (Get.isRegistered<BiliFeedController>()) {
+      Get.find<BiliFeedController>().markNeedReload();
+    }
   }
 
   /// 弹出添加或编辑规则对话框（内含实时语法解析预览）

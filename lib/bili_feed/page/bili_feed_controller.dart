@@ -10,6 +10,7 @@ import 'package:PiliPlus/models/common/search/search_type.dart';
 import 'package:PiliPlus/models/search/result.dart';
 import 'package:PiliPlus/pages/common/common_controller.dart';
 import 'package:PiliPlus/pages/search_panel/video/controller.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -17,11 +18,20 @@ import 'package:material_ui/material_ui.dart';
 /// 每个启用中的 [BiliFeedRule] 对应一个 Worker，内部复用独立的 [SearchVideoController]
 /// 负责按页向 B 站请求搜索结果、执行布尔过滤与去重，并将合格视频暂存至 [buffer]。
 class _KeywordWorker {
+  /// B 站搜索接口通常最多支持 50 页有效结果，超过此上限主动回绕到第 1 页
+  static const int maxValidPage = 50;
+
   final BiliFeedRule rule;
   late final SearchVideoController searchController;
 
   /// 过滤后待抽取的视频缓冲区，供上层按配额抽取
   final List<SearchVideoItemModel> buffer = [];
+
+  /// 标记本轮补仓是否触发了翻到底回绕到第 1 页（用于放行第 1 页旧视频展示）
+  bool didWrap = false;
+
+  /// 记录本轮补仓遇到的最后一条接口错误信息（用于刷新失败时向用户提示）
+  String? lastErrorMsg;
 
   _KeywordWorker({required this.rule}) {
     searchController = SearchVideoController(
@@ -31,29 +41,43 @@ class _KeywordWorker {
     );
     // 选推默认开启标题精确匹配，避免无关描述命中导致推流质量下降
     searchController.titleMatchOnly.value = true;
-    // 恢复上次持久化保存的分页游标
-    searchController.page = rule.currentPage;
+    // 恢复上次持久化保存的分页游标；若历史游标越界（如 > 50 页）则归 1 防卡死
+    final safePage =
+        (rule.currentPage < 1 || rule.currentPage > maxValidPage)
+            ? 1
+            : rule.currentPage;
+    rule.currentPage = safePage;
+    searchController.page = safePage;
   }
 
   /// 重置页码与缓冲区（规则变更或手动重载时调用）
   void reset() {
     searchController.page = 1;
     searchController.isEnd = false;
+    searchController.clearSeenVideoIds();
     rule.currentPage = 1;
+    didWrap = false;
     buffer.clear();
   }
 
   /// 向接口补充拉取视频，直到缓冲区数量达到 [targetCount] 或达到单次最大翻页次数（4 页）
   Future<void> replenish(int targetCount) async {
     int attempts = 0;
+    didWrap = false;
+    lastErrorMsg = null;
+    bool hasWrappedThisCall = false;
     // 单次补仓最多请求 4 页，避免极端过滤条件导致无限翻页或触发风控
     while (buffer.length < targetCount && attempts < 4) {
       attempts++;
-      if (searchController.isEnd) {
-        // 枯竭从头循环：内存中重置到第 1 页，后续批处理统一落盘
+      if (searchController.isEnd ||
+          (searchController.page > maxValidPage && !hasWrappedThisCall)) {
+        // 枯竭或超出 50 页有效上限：重置到第 1 页并清空本 Worker 去重集
         searchController.page = 1;
         searchController.isEnd = false;
+        searchController.clearSeenVideoIds();
         rule.currentPage = 1;
+        didWrap = true;
+        hasWrappedThisCall = true;
       }
 
       // 发起单页搜索请求（底层调用 SearchHttp.searchByType）
@@ -61,11 +85,25 @@ class _KeywordWorker {
       if (res case Success(:final response)) {
         final rawList = response.list;
         if (rawList == null || rawList.isEmpty) {
-          // B 站当前轮到底，标记 isEnd 并重置页码，下次刷新从第 1 页重新循环
-          searchController.isEnd = true;
+          if (searchController.page <= 1 || hasWrappedThisCall) {
+            // 第 1 页本身无结果，或本轮已回绕过第 1 页仍为空，终止补仓避免死循环
+            searchController.isEnd = true;
+            searchController.page = 1;
+            rule.currentPage = 1;
+            break;
+          }
+          // 翻到底后清空本 Worker 去重集并当场重抓第 1 页（若已达第 4 次尝试，留出 1 次机会请求第 1 页）
+          searchController.isEnd = false;
           searchController.page = 1;
           rule.currentPage = 1;
-          break;
+          searchController.clearSeenVideoIds();
+          didWrap = true;
+          hasWrappedThisCall = true;
+          if (attempts >= 4) {
+            attempts = 3;
+          }
+          await Future.delayed(const Duration(milliseconds: 100));
+          continue;
         }
 
         // 复用搜索模块四维过滤（黑名单 / NOT 排除 / OR-AND 分支 / _seenVideoIds 去重）
@@ -96,7 +134,23 @@ class _KeywordWorker {
           await Future.delayed(const Duration(milliseconds: 100));
         }
       } else {
-        // 请求返回 Error（如网络异常、412、v_voucher 风控）时终止当前 Worker 补仓
+        lastErrorMsg = res is Error ? res.errMsg : '请求失败';
+        // 请求返回 Error（如高页码超限、网络异常、412、v_voucher 风控）
+        // 若当前处于高页码（> 1），将页码归 1 防止下次刷新继续卡死在失效高页码
+        if (searchController.page > 1 && !hasWrappedThisCall) {
+          final wasOverLimit = searchController.page > maxValidPage;
+          searchController.page = 1;
+          searchController.isEnd = false;
+          searchController.clearSeenVideoIds();
+          rule.currentPage = 1;
+          didWrap = true;
+          hasWrappedThisCall = true;
+          if (wasOverLimit) {
+            if (attempts >= 4) attempts = 3;
+            await Future.delayed(const Duration(milliseconds: 100));
+            continue;
+          }
+        }
         break;
       }
     }
@@ -105,7 +159,8 @@ class _KeywordWorker {
 
 /// 选推信息流主控制器（挂载于首页「选推」Tab）
 /// 负责管理多词条 Worker 池、均分配额拉取、跨词条全局去重、列表缓存与刷新状态。
-class BiliFeedController extends GetxController with ScrollOrRefreshMixin {
+class BiliFeedController extends GetxController
+    with ScrollOrRefreshMixin, RefreshImplMixin {
   /// 标记规则是否发生变更；当页面重新激活或构建时若为 true，将触发全量重载
   bool needReload = false;
   bool get needRefresh => needReload;
@@ -152,6 +207,9 @@ class BiliFeedController extends GetxController with ScrollOrRefreshMixin {
   /// 并发互斥锁，防止同时触发多个刷新/加载请求
   bool _isLoading = false;
   bool get isLoading => _isLoading;
+
+  /// 请求世代令牌：用于让规则重载（onReload）覆盖旧的在途请求，避免被 _isLoading 丢弃
+  int _requestEpoch = 0;
 
   /// 驱动 UI 状态切换的响应式对象（Loading / Success / Error）
   final Rx<LoadingState<List<BiliFeedVideoItemModel>?>> loadingState =
@@ -257,26 +315,38 @@ class BiliFeedController extends GetxController with ScrollOrRefreshMixin {
     }
 
     final List<BiliFeedVideoItemModel> batch = [];
+    final Set<String> batchIds = {};
 
-    // 4. 第一阶段抽取：从每个 Worker 缓冲区最多提取 baseQuota 条（经全局去重）
+    // 从指定 Worker 缓冲区抽取一条视频（未回绕时受 _globalSeenIds 去重约束；已回绕时仅在本批次内去重）
+    bool tryTakeOne(_KeywordWorker worker) {
+      while (worker.buffer.isNotEmpty) {
+        final item = worker.buffer.removeAt(0);
+        final idKey = _getIdKey(item);
+
+        if (idKey.isNotEmpty) {
+          if (batchIds.contains(idKey)) {
+            continue;
+          }
+          if (!worker.didWrap && _globalSeenIds.contains(idKey)) {
+            continue;
+          }
+          batchIds.add(idKey);
+          _addSeenId(idKey);
+        }
+        batch.add(BiliFeedVideoItemModel.fromSearchItem(
+          item,
+          worker.rule.keyword,
+        ));
+        return true;
+      }
+      return false;
+    }
+
+    // 4. 第一阶段抽取：从每个 Worker 缓冲区最多提取 baseQuota 条
     if (baseQuota > 0) {
       for (final worker in _workers) {
         int count = 0;
-        while (worker.buffer.isNotEmpty && count < baseQuota) {
-          final item = worker.buffer.removeAt(0);
-          final idKey = _getIdKey(item);
-
-          // 若该视频已在其他规则下出现过，跳过并继续取下一条
-          if (idKey.isNotEmpty && _globalSeenIds.contains(idKey)) {
-            continue;
-          }
-          if (idKey.isNotEmpty) {
-            _addSeenId(idKey);
-          }
-          batch.add(BiliFeedVideoItemModel.fromSearchItem(
-            item,
-            worker.rule.keyword,
-          ));
+        while (count < baseQuota && tryTakeOne(worker)) {
           count++;
         }
       }
@@ -290,24 +360,16 @@ class BiliFeedController extends GetxController with ScrollOrRefreshMixin {
         ..sort((a, b) => b.buffer.length.compareTo(a.buffer.length));
 
       for (final worker in sortedWorkers) {
-        if (remainingSlots <= 0) break;
-        while (worker.buffer.isNotEmpty && remainingSlots > 0) {
-          final item = worker.buffer.removeAt(0);
-          final idKey = _getIdKey(item);
-
-          if (idKey.isNotEmpty && _globalSeenIds.contains(idKey)) {
-            continue;
-          }
-          if (idKey.isNotEmpty) {
-            _addSeenId(idKey);
-          }
-          batch.add(BiliFeedVideoItemModel.fromSearchItem(
-            item,
-            worker.rule.keyword,
-          ));
+        while (remainingSlots > 0 && tryTakeOne(worker)) {
           remainingSlots--;
         }
+        if (remainingSlots <= 0) break;
       }
+    }
+
+    // 重置本轮回绕标记
+    for (final worker in _workers) {
+      worker.didWrap = false;
     }
 
     // 6. 批量落盘所有词条的最新分页游标，单次拉取仅触发 1 次 Hive 写入
@@ -322,18 +384,50 @@ class BiliFeedController extends GetxController with ScrollOrRefreshMixin {
     return batch;
   }
 
+  String _getItemFeedKey(BiliFeedVideoItemModel item) {
+    return (item.bvid != null && item.bvid!.isNotEmpty)
+        ? item.bvid!
+        : (item.aid != null && item.aid != 0)
+            ? item.aid.toString()
+            : '';
+  }
+
+  /// 移除当前选推列表中与 [newBatch] 重复的旧视频，并同步修正分隔卡片索引
+  void _removeDuplicatesFromItems(List<BiliFeedVideoItemModel> newBatch) {
+    final newKeys =
+        newBatch.map(_getItemFeedKey).where((k) => k.isNotEmpty).toSet();
+    if (newKeys.isEmpty || items.isEmpty) return;
+
+    for (int i = items.length - 1; i >= 0; i--) {
+      final key = _getItemFeedKey(items[i]);
+      if (key.isNotEmpty && newKeys.contains(key)) {
+        items.removeAt(i);
+        if (lastRefreshAt != null && i < lastRefreshAt!) {
+          lastRefreshAt = math.max(0, lastRefreshAt! - 1);
+        }
+      }
+    }
+  }
+
   /// 下拉刷新 / 点击「上次看到这里」触发：拉取新批次并头插到列表顶部
   @override
   Future<void> onRefresh() async {
-    if (_isLoading) return;
+    if (_isLoading) {
+      SmartDialog.showToast('正在加载中，请稍候');
+      return;
+    }
     _isLoading = true;
+    final int epoch = _requestEpoch;
 
     try {
       if (_workers.isEmpty) {
         _reloadWorkers();
       }
       final newBatch = await _fetchBatch();
+      if (epoch != _requestEpoch) return;
       if (newBatch.isNotEmpty) {
+        // 先去掉选推页中与新批次重复的旧视频
+        _removeDuplicatesFromItems(newBatch);
         // 头插到索引 0，并将分隔卡片位置设为新插入的数量，标记新旧内容分界线
         items.insertAll(0, newBatch);
         lastRefreshAt = newBatch.length;
@@ -344,31 +438,52 @@ class BiliFeedController extends GetxController with ScrollOrRefreshMixin {
         // 更新本地冷启动缓存，并通知 Obx 重绘界面
         BiliFeedStorage.saveLastFeedItems(items);
         loadingState.value = Success(List<BiliFeedVideoItemModel>.from(items));
-      } else if (items.isEmpty) {
-        // 仅当列表原本为空且未拉到数据时才切换为空态 Success，避免覆盖已有内容
-        loadingState.value = const Success(<BiliFeedVideoItemModel>[]);
+      } else {
+        if (items.isEmpty) {
+          // 仅当列表原本为空且未拉到数据时才切换为空态 Success，避免覆盖已有内容
+          loadingState.value = const Success(<BiliFeedVideoItemModel>[]);
+        }
+        if (_workers.isEmpty) {
+          SmartDialog.showToast('当前未启用任何选推规则');
+        } else {
+          final errMsg = _workers
+              .map((w) => w.lastErrorMsg)
+              .whereType<String>()
+              .firstOrNull;
+          SmartDialog.showToast(
+            errMsg != null ? '刷新失败：$errMsg' : '暂无更多符合条件的新视频',
+          );
+        }
       }
     } catch (e) {
-      // 仅在首屏无数据时展示错误页，有数据时静默保留当前列表
+      if (epoch != _requestEpoch) return;
       if (items.isEmpty) {
         loadingState.value = Error(e.toString());
+      } else {
+        SmartDialog.showToast('刷新失败：$e');
       }
     } finally {
-      _isLoading = false;
+      if (epoch == _requestEpoch) {
+        _isLoading = false;
+      }
     }
   }
 
   /// 上滑触底触发：拉取新批次并追加到列表尾部
-  Future<void> onLoadMore() async {
-    if (_isLoading) return;
+  Future<void> onLoadMore({bool force = false}) async {
+    if (!force && _isLoading) return;
     _isLoading = true;
+    final int epoch = _requestEpoch;
 
     try {
       if (_workers.isEmpty) {
         _reloadWorkers();
       }
       final newBatch = await _fetchBatch();
+      if (epoch != _requestEpoch) return;
       if (newBatch.isNotEmpty) {
+        // 先去掉选推页中与新批次重复的旧视频
+        _removeDuplicatesFromItems(newBatch);
         items.addAll(newBatch);
         // 列表超出 200 条时从头部裁剪，并同步修正分隔卡片索引 lastRefreshAt
         if (items.length > 200) {
@@ -384,26 +499,33 @@ class BiliFeedController extends GetxController with ScrollOrRefreshMixin {
         loadingState.value = const Success(<BiliFeedVideoItemModel>[]);
       }
     } catch (e) {
+      if (epoch != _requestEpoch) return;
       if (items.isEmpty) {
         loadingState.value = Error(e.toString());
       }
     } finally {
-      _isLoading = false;
+      if (epoch == _requestEpoch) {
+        _isLoading = false;
+      }
     }
   }
 
   /// 全量重置并重新加载（清空列表、全局去重集与各规则页码）
   Future<void> onReload() async {
+    _requestEpoch++;
     items.clear();
     _globalSeenIds.clear();
     lastRefreshAt = null;
+    if (scrollController.hasClients) {
+      scrollController.jumpTo(0);
+    }
     loadingState.value = LoadingState.loading();
     _reloadWorkers();
     for (final w in _workers) {
       w.reset();
     }
     await BiliFeedStorage.updateRulePages({for (final w in _workers) w.rule.id: 1});
-    await onLoadMore();
+    await onLoadMore(force: true);
   }
 
   /// 从当前列表中移除指定索引的视频卡片并更新缓存

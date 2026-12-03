@@ -68,6 +68,10 @@ class SearchVideoController
   final RxBool titleMatchOnly = true.obs;
 
   final Set<String> _seenVideoIds = <String>{};
+
+  /// 清空当前控制器的已看视频去重集合（供选推回绕第 1 页时调用）
+  void clearSeenVideoIds() => _seenVideoIds.clear();
+
   int _consecutiveEmptyCount = 0;
   int _autoFetchRetryCount = 0;
   int _requestEpoch = 0;
