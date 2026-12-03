@@ -30,6 +30,9 @@ class _KeywordWorker {
   /// 标记本轮补仓是否触发了翻到底回绕到第 1 页（用于放行第 1 页旧视频展示）
   bool didWrap = false;
 
+  /// 记录本轮周期内该 Worker 已向列表投递过的视频 ID，回绕新周期时用于从全局去重集精确摘除
+  final Set<String> deliveredIds = {};
+
   /// 记录本轮补仓遇到的最后一条接口错误信息（用于刷新失败时向用户提示）
   String? lastErrorMsg;
 
@@ -57,6 +60,7 @@ class _KeywordWorker {
     searchController.clearSeenVideoIds();
     rule.currentPage = 1;
     didWrap = false;
+    deliveredIds.clear();
     buffer.clear();
   }
 
@@ -250,7 +254,17 @@ class BiliFeedController extends GetxController
             : (item.aid != null && item.aid != 0)
                 ? item.aid.toString()
                 : '';
-        if (key.isNotEmpty) _addSeenId(key);
+        if (key.isNotEmpty) {
+          _addSeenId(key);
+          if (item.fromKeyword != null) {
+            for (final w in _workers) {
+              if (w.rule.keyword == item.fromKeyword) {
+                w.deliveredIds.add(key);
+                break;
+              }
+            }
+          }
+        }
       }
       loadingState.value = Success(List<BiliFeedVideoItemModel>.from(items));
     } else {
@@ -310,6 +324,18 @@ class BiliFeedController extends GetxController
     for (final worker in _workers) {
       if (worker.buffer.length < minTargetPerWorker) {
         await worker.replenish(minTargetPerWorker);
+        // 若该 Worker 在本轮触发了回绕（开启新周期），从 _globalSeenIds 中清除其上一周期的旧 ID，
+        // 防止新周期的第 2, 3, ..., N 页被上一周期的全局去重集全部拦截为空
+        if (worker.didWrap && worker.deliveredIds.isNotEmpty) {
+          _globalSeenIds.removeAll(worker.deliveredIds);
+          worker.deliveredIds.clear();
+          // 保留其他尚未回绕 Worker 仍需去重的 ID
+          for (final other in _workers) {
+            if (!identical(other, worker)) {
+              _globalSeenIds.addAll(other.deliveredIds);
+            }
+          }
+        }
         await Future.delayed(const Duration(milliseconds: 100));
       }
     }
@@ -331,6 +357,7 @@ class BiliFeedController extends GetxController
             continue;
           }
           batchIds.add(idKey);
+          worker.deliveredIds.add(idKey);
           _addSeenId(idKey);
         }
         batch.add(BiliFeedVideoItemModel.fromSearchItem(
