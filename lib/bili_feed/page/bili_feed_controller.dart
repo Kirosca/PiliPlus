@@ -578,7 +578,12 @@ class BiliFeedController extends GetxController
         .where((r) => r.enabled)
         .toList();
     final newFingerprint = _calcRulesFingerprint(newRules);
-    if (newFingerprint == _rulesFingerprint) {
+    final bool hasPageReset = _workers.any(
+      (oldW) => newRules.any(
+        (r) => r.id == oldW.rule.id && r.currentPage == 1 && oldW.rule.currentPage != 1,
+      ),
+    );
+    if (newFingerprint == _rulesFingerprint && !hasPageReset) {
       return;
     }
 
@@ -591,7 +596,9 @@ class BiliFeedController extends GetxController
     final List<_KeywordWorker> keptWorkers = [];
     for (final oldW in _workers) {
       final newRule = newById[oldW.rule.id];
-      if (newRule == null || newRule.keyword != oldW.rule.keyword) {
+      if (newRule == null ||
+          newRule.keyword != oldW.rule.keyword ||
+          (newRule.currentPage == 1 && oldW.rule.currentPage != 1)) {
         removedKeywords.add(oldW.rule.keyword);
         _globalSeenIds.removeAll(oldW.deliveredIds);
       } else {
