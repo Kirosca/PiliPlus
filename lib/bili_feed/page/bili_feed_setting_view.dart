@@ -1,10 +1,11 @@
+import 'package:PiliPlus/bili_feed/core/bili_feed_share.dart';
 import 'package:PiliPlus/bili_feed/core/bili_filter_engine.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
 import 'package:PiliPlus/bili_feed/page/bili_feed_controller.dart';
 import 'package:PiliPlus/common/widgets/dialog/export_import.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/utils/utils.dart';
-import 'package:flutter/services.dart' show FilteringTextInputFormatter;
+import 'package:flutter/services.dart' show Clipboard, FilteringTextInputFormatter;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -600,6 +601,126 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
     );
   }
 
+  void _showShareCodeDialog() {
+    final inputController = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (dialogCtx) {
+        return AlertDialog(
+          title: const Text('社区分享码'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () {
+                    if (rules.isEmpty) {
+                      SmartDialog.showToast('当前频道暂无规则可分享');
+                      return;
+                    }
+                    final code = BiliFeedShareCodec.encodeChannel(
+                      channelName: widget.channelName,
+                      rules: rules,
+                    );
+                    Utils.copyText(code);
+                    SmartDialog.showToast('已复制「${widget.channelName}」的分享码');
+                  },
+                  icon: const Icon(Icons.copy_rounded, size: 18),
+                  label: const Text('复制当前频道分享码'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: inputController,
+                  minLines: 2,
+                  maxLines: 4,
+                  decoration: InputDecoration(
+                    labelText: '粘贴分享码（PILI_FEED_V1:...）或 JSON',
+                    hintText: '将社区分享的一行短码粘贴到此处',
+                    border: const OutlineInputBorder(),
+                    suffixIcon: IconButton(
+                      tooltip: '从剪贴板粘贴',
+                      icon: const Icon(Icons.content_paste_rounded, size: 20),
+                      onPressed: () async {
+                        final data = await Clipboard.getData('text/plain');
+                        if (data?.text != null && data!.text!.isNotEmpty) {
+                          inputController.text = data.text!.trim();
+                        } else {
+                          SmartDialog.showToast('剪贴板为空');
+                        }
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogCtx).pop(),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: () async {
+                try {
+                  final decoded =
+                      BiliFeedShareCodec.decodeAny(inputController.text);
+                  final importedRules =
+                      decoded.expand((c) => c.rules).toList();
+                  if (importedRules.isEmpty) {
+                    throw '未找到有效规则';
+                  }
+                  final existingKws = rules.map((r) => r.keyword).toSet();
+                  int added = 0;
+                  for (final r in importedRules) {
+                    if (!existingKws.contains(r.keyword)) {
+                      r.order = rules.length;
+                      rules.add(r);
+                      existingKws.add(r.keyword);
+                      added++;
+                    }
+                  }
+                  await _saveRules();
+                  if (!mounted) return;
+                  Navigator.of(dialogCtx).pop();
+                  setState(() {});
+                  SmartDialog.showToast('已追加 $added 条新规则');
+                } catch (e) {
+                  SmartDialog.showToast('解析失败：$e');
+                }
+              },
+              child: const Text('追加导入'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                try {
+                  final decoded =
+                      BiliFeedShareCodec.decodeAny(inputController.text);
+                  final importedRules =
+                      decoded.expand((c) => c.rules).toList();
+                  if (importedRules.isEmpty) {
+                    throw '未找到有效规则';
+                  }
+                  _needFullReload = true;
+                  rules = importedRules;
+                  await _saveRules();
+                  if (!mounted) return;
+                  Navigator.of(dialogCtx).pop();
+                  setState(() {});
+                  SmartDialog.showToast('已覆盖导入 ${rules.length} 条规则');
+                } catch (e) {
+                  SmartDialog.showToast('解析失败：$e');
+                }
+              },
+              child: const Text('覆盖导入'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   /// 打开规则 JSON 导入/导出弹窗（支持纯数组、`curatedFeedRules` 或 `rules` 包装对象）
   void _showImportExport() {
     showImportExportDialog<dynamic>(
@@ -658,8 +779,13 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
         title: Text('${widget.channelName} - 规则管理'),
         actions: [
           IconButton(
+            icon: const Icon(Icons.share_outlined),
+            tooltip: '社区分享码',
+            onPressed: _showShareCodeDialog,
+          ),
+          IconButton(
             icon: const Icon(Icons.import_export_outlined),
-            tooltip: '导入/导出规则',
+            tooltip: '导入/导出规则文件',
             onPressed: _showImportExport,
           ),
           TextButton(
