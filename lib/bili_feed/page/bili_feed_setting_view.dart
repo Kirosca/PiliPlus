@@ -603,119 +603,188 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
 
   void _showShareCodeDialog() {
     final inputController = TextEditingController();
+    List<SharedFeedChannelData>? parsedChannels;
+    List<BiliFeedRule> flatParsedRules = [];
+    String? parseError;
+    Set<int> selectedIndices = {};
+
+    void parseInput(String text, void Function(VoidCallback) setDialogState) {
+      final trimmed = text.trim();
+      if (trimmed.isEmpty) {
+        setDialogState(() {
+          parsedChannels = null;
+          flatParsedRules = [];
+          parseError = null;
+          selectedIndices = {};
+        });
+        return;
+      }
+      try {
+        final decoded = BiliFeedShareCodec.decodeAny(trimmed);
+        final allRules = decoded.expand((c) => c.rules).toList();
+        setDialogState(() {
+          parsedChannels = decoded;
+          flatParsedRules = allRules;
+          parseError = null;
+          selectedIndices =
+              Set<int>.from(List.generate(allRules.length, (i) => i));
+        });
+      } catch (e) {
+        setDialogState(() {
+          parsedChannels = null;
+          flatParsedRules = [];
+          parseError = e.toString();
+          selectedIndices = {};
+        });
+      }
+    }
+
     showDialog(
       context: context,
       builder: (dialogCtx) {
-        return AlertDialog(
-          title: const Text('社区分享码'),
-          content: SizedBox(
-            width: double.maxFinite,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                OutlinedButton.icon(
-                  onPressed: () {
-                    if (rules.isEmpty) {
-                      SmartDialog.showToast('当前频道暂无规则可分享');
-                      return;
-                    }
-                    final code = BiliFeedShareCodec.encodeChannel(
-                      channelName: widget.channelName,
-                      rules: rules,
-                    );
-                    Utils.copyText(code);
-                    SmartDialog.showToast('已复制「${widget.channelName}」的分享码');
-                  },
-                  icon: const Icon(Icons.copy_rounded, size: 18),
-                  label: const Text('复制当前频道分享码'),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: inputController,
-                  minLines: 2,
-                  maxLines: 4,
-                  decoration: InputDecoration(
-                    labelText: '粘贴分享码（PILI_FEED_V1:...）或 JSON',
-                    hintText: '将社区分享的一行短码粘贴到此处',
-                    border: const OutlineInputBorder(),
-                    suffixIcon: IconButton(
-                      tooltip: '从剪贴板粘贴',
-                      icon: const Icon(Icons.content_paste_rounded, size: 20),
-                      onPressed: () async {
-                        final data = await Clipboard.getData('text/plain');
-                        if (data?.text != null && data!.text!.isNotEmpty) {
-                          inputController.text = data.text!.trim();
-                        } else {
-                          SmartDialog.showToast('剪贴板为空');
-                        }
-                      },
-                    ),
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            final canImport =
+                flatParsedRules.isNotEmpty && selectedIndices.isNotEmpty;
+            return AlertDialog(
+              title: const Text('社区分享码'),
+              content: SizedBox(
+                width: double.maxFinite,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () {
+                          if (rules.isEmpty) {
+                            SmartDialog.showToast('当前频道暂无规则可分享');
+                            return;
+                          }
+                          final code = BiliFeedShareCodec.encodeChannel(
+                            channelName: widget.channelName,
+                            rules: rules,
+                          );
+                          Utils.copyText(code);
+                          SmartDialog.showToast(
+                              '已复制「${widget.channelName}」的分享码');
+                        },
+                        icon: const Icon(Icons.copy_rounded, size: 18),
+                        label: const Text('复制当前频道分享码'),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: inputController,
+                        minLines: 2,
+                        maxLines: 4,
+                        onChanged: (v) => parseInput(v, setDialogState),
+                        decoration: InputDecoration(
+                          labelText: '粘贴分享码（可含标题摘要）或 JSON',
+                          hintText: '将社区分享文本粘贴到此处，下方可勾选要导入的规则',
+                          border: const OutlineInputBorder(),
+                          suffixIcon: IconButton(
+                            tooltip: '从剪贴板粘贴',
+                            icon: const Icon(Icons.content_paste_rounded,
+                                size: 20),
+                            onPressed: () async {
+                              final data =
+                                  await Clipboard.getData('text/plain');
+                              if (data?.text != null &&
+                                  data!.text!.isNotEmpty) {
+                                inputController.text = data.text!.trim();
+                                parseInput(
+                                    inputController.text, setDialogState);
+                              } else {
+                                SmartDialog.showToast('剪贴板为空');
+                              }
+                            },
+                          ),
+                        ),
+                      ),
+                      BiliFeedSharePreview(
+                        channels: parsedChannels,
+                        errorText: parseError,
+                        flatRules: true,
+                        selectedIndices: selectedIndices,
+                        onToggle: (idx, checked) {
+                          setDialogState(() {
+                            if (checked) {
+                              selectedIndices.add(idx);
+                            } else {
+                              selectedIndices.remove(idx);
+                            }
+                          });
+                        },
+                        onToggleAll: () {
+                          setDialogState(() {
+                            if (selectedIndices.length ==
+                                flatParsedRules.length) {
+                              selectedIndices.clear();
+                            } else {
+                              selectedIndices = Set<int>.from(List.generate(
+                                  flatParsedRules.length, (i) => i));
+                            }
+                          });
+                        },
+                      ),
+                    ],
                   ),
                 ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialogCtx).pop(),
+                  child: const Text('取消'),
+                ),
+                TextButton(
+                  onPressed: canImport
+                      ? () async {
+                          final sortedIdx = selectedIndices.toList()..sort();
+                          final existingKws =
+                              rules.map((r) => r.keyword).toSet();
+                          int added = 0;
+                          for (final idx in sortedIdx) {
+                            final r = flatParsedRules[idx];
+                            if (!existingKws.contains(r.keyword)) {
+                              r.order = rules.length;
+                              rules.add(r);
+                              existingKws.add(r.keyword);
+                              added++;
+                            }
+                          }
+                          await _saveRules();
+                          if (!mounted) return;
+                          Navigator.of(dialogCtx).pop();
+                          setState(() {});
+                          SmartDialog.showToast('已追加 $added 条新规则');
+                        }
+                      : null,
+                  child: Text('追加所选 (${selectedIndices.length})'),
+                ),
+                FilledButton(
+                  onPressed: canImport
+                      ? () async {
+                          final sortedIdx = selectedIndices.toList()..sort();
+                          final picked = <BiliFeedRule>[];
+                          for (int i = 0; i < sortedIdx.length; i++) {
+                            final r = flatParsedRules[sortedIdx[i]];
+                            r.order = i;
+                            picked.add(r);
+                          }
+                          _needFullReload = true;
+                          rules = picked;
+                          await _saveRules();
+                          if (!mounted) return;
+                          Navigator.of(dialogCtx).pop();
+                          setState(() {});
+                          SmartDialog.showToast('已覆盖导入 ${rules.length} 条规则');
+                        }
+                      : null,
+                  child: Text('覆盖所选 (${selectedIndices.length})'),
+                ),
               ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogCtx).pop(),
-              child: const Text('取消'),
-            ),
-            TextButton(
-              onPressed: () async {
-                try {
-                  final decoded =
-                      BiliFeedShareCodec.decodeAny(inputController.text);
-                  final importedRules =
-                      decoded.expand((c) => c.rules).toList();
-                  if (importedRules.isEmpty) {
-                    throw '未找到有效规则';
-                  }
-                  final existingKws = rules.map((r) => r.keyword).toSet();
-                  int added = 0;
-                  for (final r in importedRules) {
-                    if (!existingKws.contains(r.keyword)) {
-                      r.order = rules.length;
-                      rules.add(r);
-                      existingKws.add(r.keyword);
-                      added++;
-                    }
-                  }
-                  await _saveRules();
-                  if (!mounted) return;
-                  Navigator.of(dialogCtx).pop();
-                  setState(() {});
-                  SmartDialog.showToast('已追加 $added 条新规则');
-                } catch (e) {
-                  SmartDialog.showToast('解析失败：$e');
-                }
-              },
-              child: const Text('追加导入'),
-            ),
-            FilledButton(
-              onPressed: () async {
-                try {
-                  final decoded =
-                      BiliFeedShareCodec.decodeAny(inputController.text);
-                  final importedRules =
-                      decoded.expand((c) => c.rules).toList();
-                  if (importedRules.isEmpty) {
-                    throw '未找到有效规则';
-                  }
-                  _needFullReload = true;
-                  rules = importedRules;
-                  await _saveRules();
-                  if (!mounted) return;
-                  Navigator.of(dialogCtx).pop();
-                  setState(() {});
-                  SmartDialog.showToast('已覆盖导入 ${rules.length} 条规则');
-                } catch (e) {
-                  SmartDialog.showToast('解析失败：$e');
-                }
-              },
-              child: const Text('覆盖导入'),
-            ),
-          ],
+            );
+          },
         );
       },
     );
