@@ -721,6 +721,10 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
                         value: rule.enabled,
                         onChanged: (val) {
                           rule.enabled = val;
+                          if (val) {
+                            // 重新打开规则时从第 1 页重新抓取
+                            rule.currentPage = 1;
+                          }
                           _saveRules();
                           setState(() {});
                         },
