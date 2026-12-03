@@ -3,6 +3,7 @@ import 'package:PiliPlus/bili_feed/core/chinese_converter.dart';
 import 'package:PiliPlus/models/search/result.dart';
 
 export 'package:PiliPlus/bili_feed/core/bili_export_service.dart';
+export 'package:PiliPlus/bili_feed/core/bili_feed_share.dart';
 export 'package:PiliPlus/bili_feed/core/bili_filter_engine.dart';
 export 'package:PiliPlus/bili_feed/core/bili_update.dart';
 export 'package:PiliPlus/bili_feed/core/chinese_converter.dart';

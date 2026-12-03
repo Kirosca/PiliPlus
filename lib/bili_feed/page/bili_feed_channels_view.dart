@@ -1,3 +1,4 @@
+import 'package:PiliPlus/bili_feed/core/bili_feed_share.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_channel.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
 import 'package:PiliPlus/bili_feed/page/bili_feed_controller.dart';
@@ -6,6 +7,7 @@ import 'package:PiliPlus/common/widgets/dialog/export_import.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/pages/home/controller.dart';
 import 'package:PiliPlus/utils/utils.dart';
+import 'package:flutter/services.dart' show Clipboard;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -256,6 +258,112 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     );
   }
 
+  void _copyChannelShareCode(BiliFeedChannel channel) {
+    final channelRules = BiliFeedStorage.getRules(channelId: channel.id);
+    if (channelRules.isEmpty) {
+      SmartDialog.showToast('「${channel.name}」暂无规则可分享');
+      return;
+    }
+    final code = BiliFeedShareCodec.encodeChannel(
+      channelName: channel.name,
+      rules: channelRules,
+    );
+    Utils.copyText(code);
+    SmartDialog.showToast('已复制「${channel.name}」的分享码');
+  }
+
+  void _showShareCodeDialog() {
+    final inputController = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (dialogCtx) {
+        return AlertDialog(
+          title: const Text('社区分享码'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () {
+                    final code = BiliFeedShareCodec.encodeChannels(channels);
+                    Utils.copyText(code);
+                    SmartDialog.showToast('已复制全部 ${channels.length} 个频道的分享码');
+                  },
+                  icon: const Icon(Icons.copy_all_outlined, size: 18),
+                  label: const Text('复制全部频道分享码'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: inputController,
+                  minLines: 2,
+                  maxLines: 4,
+                  decoration: InputDecoration(
+                    labelText: '粘贴分享码（PILI_FEED_V1:...）或 JSON',
+                    hintText: '将社区分享的一行短码粘贴到此处',
+                    border: const OutlineInputBorder(),
+                    suffixIcon: IconButton(
+                      tooltip: '从剪贴板粘贴',
+                      icon: const Icon(Icons.content_paste_rounded, size: 20),
+                      onPressed: () async {
+                        final data = await Clipboard.getData('text/plain');
+                        if (data?.text != null && data!.text!.isNotEmpty) {
+                          inputController.text = data.text!.trim();
+                        } else {
+                          SmartDialog.showToast('剪贴板为空');
+                        }
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogCtx).pop(),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                try {
+                  final decoded =
+                      BiliFeedShareCodec.decodeAny(inputController.text);
+                  final now = DateTime.now().millisecondsSinceEpoch;
+                  for (int i = 0; i < decoded.length; i++) {
+                    final item = decoded[i];
+                    final id = '${now}_$i';
+                    await BiliFeedStorage.saveRules(
+                      item.rules,
+                      channelId: id,
+                    );
+                    channels.add(
+                      BiliFeedChannel(
+                        id: id,
+                        name: item.name,
+                        enabled: true,
+                        order: channels.length,
+                      ),
+                    );
+                  }
+                  await _saveChannels();
+                  if (!mounted) return;
+                  Navigator.of(dialogCtx).pop();
+                  setState(() {});
+                  SmartDialog.showToast('已导入 ${decoded.length} 个选推频道');
+                } catch (e) {
+                  SmartDialog.showToast('解析失败：$e');
+                }
+              },
+              child: const Text('导入为新频道'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   void _showImportExport() {
     showImportExportDialog<dynamic>(
       context,
@@ -291,8 +399,13 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
         title: const Text('选推频道管理'),
         actions: [
           IconButton(
+            icon: const Icon(Icons.share_outlined),
+            tooltip: '社区分享码',
+            onPressed: _showShareCodeDialog,
+          ),
+          IconButton(
             icon: const Icon(Icons.import_export_outlined),
-            tooltip: '导入/导出全部频道',
+            tooltip: '导入/导出全部频道文件',
             onPressed: _showImportExport,
           ),
           const SizedBox(width: 8),
@@ -364,6 +477,11 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      IconButton(
+                        icon: const Icon(Icons.share_outlined, size: 20),
+                        tooltip: '复制分享码',
+                        onPressed: () => _copyChannelShareCode(channel),
+                      ),
                       IconButton(
                         icon: const Icon(Icons.edit_outlined, size: 20),
                         tooltip: '重命名',
