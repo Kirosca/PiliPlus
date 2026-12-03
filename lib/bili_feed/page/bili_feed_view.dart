@@ -1,3 +1,4 @@
+import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_video_item.dart';
 import 'package:PiliPlus/bili_feed/page/bili_feed_controller.dart';
 import 'package:PiliPlus/common/skeleton/video_card_v.dart';
@@ -13,9 +14,14 @@ import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 选推信息流页面（挂载于首页「选推」Tab）
+/// 选推信息流页面（挂载于首页「选推」Tab，支持按 [channelId] 实例化多个独立频道）
 class BiliFeedPage extends StatefulWidget {
-  const BiliFeedPage({super.key});
+  final String channelId;
+
+  const BiliFeedPage({
+    super.key,
+    this.channelId = BiliFeedStorage.defaultChannelId,
+  });
 
   @override
   State<BiliFeedPage> createState() => _BiliFeedPageState();
@@ -23,7 +29,10 @@ class BiliFeedPage extends StatefulWidget {
 
 class _BiliFeedPageState extends State<BiliFeedPage>
     with AutomaticKeepAliveClientMixin {
-  final controller = Get.putOrFind(BiliFeedController.new);
+  late final controller = Get.putOrFind(
+    () => BiliFeedController(channelId: widget.channelId),
+    tag: 'curated_${widget.channelId}',
+  );
 
   /// 保持 Tab 页签切换时滚动位置与列表状态不被销毁
   @override

@@ -258,6 +258,7 @@ abstract final class SettingBoxKey {
       reduceLuxColor = 'reduceLuxColor',
       liveCdnUrl = 'liveCdnUrl',
       saveReply = 'saveReply',
+      curatedFeedChannels = 'curatedFeedChannels',
       curatedFeedRules = 'curatedFeedRules',
       curatedFeedLastData = 'curatedFeedLastData',
       appFont = 'appFont',

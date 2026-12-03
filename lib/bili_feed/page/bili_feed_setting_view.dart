@@ -9,10 +9,17 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 选推规则管理设置页（路由 `/curatedFeedSetting`）
+/// 选推规则管理设置页（按 [channelId] 隔离，支持单个频道独立配置规则）
 /// 支持规则增删改、开关启停、拖拽排序、语法实时解析预览及 JSON 导入导出。
 class BiliFeedSettingPage extends StatefulWidget {
-  const BiliFeedSettingPage({super.key});
+  final String channelId;
+  final String channelName;
+
+  const BiliFeedSettingPage({
+    super.key,
+    this.channelId = BiliFeedStorage.defaultChannelId,
+    this.channelName = '选推',
+  });
 
   @override
   State<BiliFeedSettingPage> createState() => _BiliFeedSettingPageState();
@@ -331,16 +338,18 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
     _loadRules();
   }
 
+  String get _controllerTag => 'curated_${widget.channelId}';
+
   @override
   void dispose() {
     SmartDialog.dismiss(tag: 'feed_rule_reset_undo');
-    // 退出设置页时若规则有改动，清空旧缓存并在帧结束后通知选推控制器重置拉取
+    // 退出设置页时若规则有改动，清空旧缓存并在帧结束后通知对应频道控制器重置拉取
     // 避免在 dispose 阶段（widget tree 锁定期间）同步触发 Obx 重绘抛出异常导致重载中断
     if (_hasChanged) {
-      BiliFeedStorage.clearLastFeedItems();
+      BiliFeedStorage.clearLastFeedItems(channelId: widget.channelId);
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (Get.isRegistered<BiliFeedController>()) {
-          Get.find<BiliFeedController>().onRulesChanged();
+        if (Get.isRegistered<BiliFeedController>(tag: _controllerTag)) {
+          Get.find<BiliFeedController>(tag: _controllerTag).onRulesChanged();
         }
       });
     }
@@ -349,7 +358,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
 
   /// 从本地存储读取规则列表并刷新界面
   void _loadRules() {
-    rules = BiliFeedStorage.getRules();
+    rules = BiliFeedStorage.getRules(channelId: widget.channelId);
     setState(() {});
   }
 
@@ -359,9 +368,9 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
     for (int i = 0; i < rules.length; i++) {
       rules[i].order = i;
     }
-    await BiliFeedStorage.saveRules(rules);
-    if (Get.isRegistered<BiliFeedController>()) {
-      Get.find<BiliFeedController>().markNeedReload();
+    await BiliFeedStorage.saveRules(rules, channelId: widget.channelId);
+    if (Get.isRegistered<BiliFeedController>(tag: _controllerTag)) {
+      Get.find<BiliFeedController>(tag: _controllerTag).markNeedReload();
     }
   }
 
@@ -499,14 +508,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
         .toList();
 
     // 生成默认规则并持久化
-    rules = BiliFeedStorage.defaultKeywords.asMap().entries.map((entry) {
-      return BiliFeedRule(
-        id: 'default_${entry.key}',
-        keyword: entry.value,
-        enabled: true,
-        order: entry.key,
-      );
-    }).toList();
+    rules = BiliFeedStorage.buildDefaultRulesForChannel(widget.channelId);
     _saveRules();
     setState(() {});
 
@@ -642,7 +644,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
 
     return SimpleScaffold(
       appBar: AppBar(
-        title: const Text('选推规则管理'),
+        title: Text('${widget.channelName} - 规则管理'),
         actions: [
           IconButton(
             icon: const Icon(Icons.import_export_outlined),

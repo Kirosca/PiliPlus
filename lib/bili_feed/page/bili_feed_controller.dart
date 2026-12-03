@@ -21,6 +21,7 @@ class _KeywordWorker {
   /// B 站搜索接口通常最多支持 50 页有效结果，超过此上限主动回绕到第 1 页
   static const int maxValidPage = 50;
 
+  final String channelId;
   final BiliFeedRule rule;
   late final SearchVideoController searchController;
 
@@ -36,11 +37,11 @@ class _KeywordWorker {
   /// 记录本轮补仓遇到的最后一条接口错误信息（用于刷新失败时向用户提示）
   String? lastErrorMsg;
 
-  _KeywordWorker({required this.rule}) {
+  _KeywordWorker({required this.channelId, required this.rule}) {
     searchController = SearchVideoController(
       keyword: rule.keyword,
       searchType: SearchType.video,
-      tag: 'curated_${rule.id}',
+      tag: 'curated_${channelId}_${rule.id}',
     );
     // 选推默认开启标题精确匹配，避免无关描述命中导致推流质量下降
     searchController.titleMatchOnly.value = true;
@@ -165,6 +166,11 @@ class _KeywordWorker {
 /// 负责管理多词条 Worker 池、均分配额拉取、跨词条全局去重、列表缓存与刷新状态。
 class BiliFeedController extends GetxController
     with ScrollOrRefreshMixin, RefreshImplMixin {
+  /// 所属选推频道 ID（默认 `'default'`，用于多频道数据与缓存隔离）
+  final String channelId;
+
+  BiliFeedController({this.channelId = BiliFeedStorage.defaultChannelId});
+
   /// 标记规则是否发生变更；当页面重新激活或构建时若为 true，将触发全量重载
   bool needReload = false;
   bool get needRefresh => needReload;
@@ -232,7 +238,7 @@ class BiliFeedController extends GetxController
     _reloadWorkers();
 
     // 优先读取本地缓存实现冷启动秒开；同时过滤掉历史缓存中可能残留的课堂/充电视频
-    final cached = BiliFeedStorage.getLastFeedItems();
+    final cached = BiliFeedStorage.getLastFeedItems(channelId: channelId);
     if (cached.isNotEmpty) {
       final validCached = cached.where((item) {
         if (BiliFilterEngine.isClassroomVideo(item)) {
@@ -281,12 +287,13 @@ class BiliFeedController extends GetxController
 
   /// 根据本地最新启用的规则列表重建所有 Worker
   void _reloadWorkers() {
-    final rules =
-        BiliFeedStorage.getRules().where((r) => r.enabled).toList();
+    final rules = BiliFeedStorage.getRules(channelId: channelId)
+        .where((r) => r.enabled)
+        .toList();
     _rulesFingerprint = _calcRulesFingerprint(rules);
     _workers.clear();
     for (final rule in rules) {
-      _workers.add(_KeywordWorker(rule: rule));
+      _workers.add(_KeywordWorker(channelId: channelId, rule: rule));
     }
   }
 
@@ -303,8 +310,9 @@ class BiliFeedController extends GetxController
   /// 流程：检测规则指纹 -> 串行补仓 -> 均分配额抽取 -> 余数按存量降序补位 -> 落盘页码 -> 随机打散
   Future<List<BiliFeedVideoItemModel>> _fetchBatch() async {
     // 1. 每次拉取前比对规则指纹，若设置页外围修改了规则则自动重建 Worker 池
-    final currentRules =
-        BiliFeedStorage.getRules().where((r) => r.enabled).toList();
+    final currentRules = BiliFeedStorage.getRules(channelId: channelId)
+        .where((r) => r.enabled)
+        .toList();
     final newFingerprint = _calcRulesFingerprint(currentRules);
     if (newFingerprint != _rulesFingerprint) {
       _reloadWorkers();
@@ -404,7 +412,7 @@ class BiliFeedController extends GetxController
     for (final worker in _workers) {
       pagesToUpdate[worker.rule.id] = worker.rule.currentPage;
     }
-    await BiliFeedStorage.updateRulePages(pagesToUpdate);
+    await BiliFeedStorage.updateRulePages(pagesToUpdate, channelId: channelId);
 
     // 7. 随机打散交织，避免同一关键词的视频连续扎堆出现
     batch.shuffle(math.Random());
@@ -463,7 +471,7 @@ class BiliFeedController extends GetxController
           items.removeRange(200, items.length);
         }
         // 更新本地冷启动缓存，并通知 Obx 重绘界面
-        BiliFeedStorage.saveLastFeedItems(items);
+        BiliFeedStorage.saveLastFeedItems(items, channelId: channelId);
         loadingState.value = Success(List<BiliFeedVideoItemModel>.from(items));
       } else {
         if (items.isEmpty) {
@@ -520,7 +528,7 @@ class BiliFeedController extends GetxController
             lastRefreshAt = math.max(0, lastRefreshAt! - removeCount);
           }
         }
-        BiliFeedStorage.saveLastFeedItems(items);
+        BiliFeedStorage.saveLastFeedItems(items, channelId: channelId);
         loadingState.value = Success(List<BiliFeedVideoItemModel>.from(items));
       } else if (items.isEmpty) {
         loadingState.value = const Success(<BiliFeedVideoItemModel>[]);
@@ -551,7 +559,10 @@ class BiliFeedController extends GetxController
     for (final w in _workers) {
       w.reset();
     }
-    await BiliFeedStorage.updateRulePages({for (final w in _workers) w.rule.id: 1});
+    await BiliFeedStorage.updateRulePages(
+      {for (final w in _workers) w.rule.id: 1},
+      channelId: channelId,
+    );
     await onLoadMore(force: true);
   }
 
@@ -563,7 +574,7 @@ class BiliFeedController extends GetxController
         lastRefreshAt = lastRefreshAt! - 1;
       }
       items.removeAt(index);
-      BiliFeedStorage.saveLastFeedItems(items);
+      BiliFeedStorage.saveLastFeedItems(items, channelId: channelId);
       loadingState.value = Success(List<BiliFeedVideoItemModel>.from(items));
     }
   }

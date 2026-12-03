@@ -15,8 +15,8 @@ import 'package:material_ui/material_ui.dart' hide StatefulBuilder;
 List<SettingsModel> get recommendSettings => [
   NormalModel(
     onTap: (context, setState) => Get.toNamed('/curatedFeedSetting'),
-    title: '选推规则管理',
-    subtitle: '配置首页选推推荐词条、高级筛选语法与平分规则',
+    title: '选推频道与规则管理',
+    subtitle: '新建/改名多个首页选推 Tab，独立配置词条与筛选语法',
     leading: const Icon(Icons.auto_awesome_motion_outlined),
   ),
   NormalModel(

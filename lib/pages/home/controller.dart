@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:PiliPlus/bili_feed/bili_feed_hook.dart';
 import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/models/common/home_tab_type.dart';
 import 'package:PiliPlus/pages/common/common_controller.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
 import 'package:PiliPlus/services/account_service.dart';
+import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -15,8 +17,10 @@ import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 class HomeController extends GetxController
-    with GetSingleTickerProviderStateMixin, ScrollOrRefreshMixin {
-  late List<HomeTabType> tabs;
+    with GetTickerProviderStateMixin, ScrollOrRefreshMixin {
+  late List<HomeTabEntry> tabEntries;
+  List<HomeTabType> get tabs => tabEntries.map((e) => e.type).toList();
+  final RxInt tabsRevision = 0.obs;
   late TabController tabController;
 
   RxBool? showTopBar;
@@ -26,7 +30,7 @@ class HomeController extends GetxController
   late final RxString defaultSearch = ''.obs;
   late int lateCheckSearchAt = 0;
 
-  ScrollOrRefreshMixin get controller => tabs[tabController.index].ctr();
+  ScrollOrRefreshMixin get controller => tabEntries[tabController.index].ctr();
 
   @override
   ScrollController get scrollController => controller.scrollController;
@@ -62,19 +66,93 @@ class HomeController extends GetxController
   @override
   Future<void> showRefresh() => controller.showRefresh();
 
-  void setTabConfig() {
-    final tabs = GStorage.setting.get(SettingBoxKey.tabBarSort) as List?;
-    if (tabs != null) {
-      this.tabs = tabs.map((i) => HomeTabType.values[i]).toList();
-    } else {
-      this.tabs = HomeTabType.values;
+  List<HomeTabEntry> _buildTabEntries() {
+    final rawSort = GStorage.setting.get(SettingBoxKey.tabBarSort) as List?;
+    final baseTypes = rawSort != null
+        ? rawSort.map((i) => HomeTabType.values[i]).toList()
+        : HomeTabType.values;
+
+    final entries = <HomeTabEntry>[];
+    for (final type in baseTypes) {
+      if (type == HomeTabType.curated) {
+        final channels =
+            BiliFeedStorage.getChannels().where((c) => c.enabled).toList();
+        for (final channel in channels) {
+          final chId = channel.id;
+          entries.add(
+            HomeTabEntry(
+              type: HomeTabType.curated,
+              label: channel.name,
+              channelId: chId,
+              ctr: () => Get.putOrFind(
+                () => BiliFeedController(channelId: chId),
+                tag: 'curated_$chId',
+              ),
+              pageBuilder: () => CuratedFeedPage(
+                key: ValueKey('curated_$chId'),
+                channelId: chId,
+              ),
+            ),
+          );
+        }
+      } else {
+        entries.add(
+          HomeTabEntry(
+            type: type,
+            label: type.label,
+            ctr: type.ctr,
+            pageBuilder: () => type.page,
+          ),
+        );
+      }
     }
 
+    if (entries.isEmpty) {
+      entries.add(
+        HomeTabEntry(
+          type: HomeTabType.rcmd,
+          label: HomeTabType.rcmd.label,
+          ctr: HomeTabType.rcmd.ctr,
+          pageBuilder: () => HomeTabType.rcmd.page,
+        ),
+      );
+    }
+    return entries;
+  }
+
+  void setTabConfig() {
+    tabEntries = _buildTabEntries();
+    final rcmdIdx = tabEntries.indexWhere((e) => e.type == HomeTabType.rcmd);
     tabController = TabController(
-      initialIndex: max(0, this.tabs.indexOf(HomeTabType.rcmd)),
-      length: this.tabs.length,
+      initialIndex: max(0, rcmdIdx),
+      length: tabEntries.length,
       vsync: this,
     );
+  }
+
+  /// 热更新首页 Tab 栏（在选推频道增删、改名、排序或启停后调用，无需重启 App）
+  void reloadTabs() {
+    final currentKey =
+        (tabEntries.isNotEmpty && tabController.index < tabEntries.length)
+            ? tabEntries[tabController.index].entryKey
+            : null;
+    final newEntries = _buildTabEntries();
+    int newIndex = currentKey != null
+        ? newEntries.indexWhere((e) => e.entryKey == currentKey)
+        : -1;
+    if (newIndex < 0) {
+      newIndex = max(0, newEntries.indexWhere((e) => e.type == HomeTabType.rcmd));
+    }
+
+    final oldController = tabController;
+    tabEntries = newEntries;
+    tabController = TabController(
+      initialIndex: newIndex,
+      length: tabEntries.length,
+      vsync: this,
+    );
+    tabsRevision.value++;
+    WidgetsBinding.instance.addPostFrameCallback((_) => oldController.dispose());
   }
 
   @override
