@@ -181,10 +181,16 @@ class BiliFeedController extends GetxController
     needReload = true;
   }
 
-  /// 设置页保存/退出且规则有变化时调用，立即清库并重置拉取
-  void onRulesChanged() {
+  /// 设置页保存/退出且规则有变化时调用：
+  /// [fullReload] 为 true（重置默认/导入）时全量重置；
+  /// 为 false（单条规则增删改/开关）时仅增量移除受影响规则的旧视频并保留其余规则进度与内容。
+  Future<void> onRulesChanged({bool fullReload = false}) async {
     needReload = false;
-    onReload();
+    if (fullReload) {
+      await onReload();
+      return;
+    }
+    await _syncRulesIncrementally();
   }
 
   @override
@@ -564,6 +570,146 @@ class BiliFeedController extends GetxController
       channelId: channelId,
     );
     await onLoadMore(force: true);
+  }
+
+  /// 增量同步规则变化：仅移除被关闭/删除/改词规则对应的旧视频，其余规则的页码与展示内容原样保留
+  Future<void> _syncRulesIncrementally() async {
+    final newRules = BiliFeedStorage.getRules(channelId: channelId)
+        .where((r) => r.enabled)
+        .toList();
+    final newFingerprint = _calcRulesFingerprint(newRules);
+    if (newFingerprint == _rulesFingerprint) {
+      return;
+    }
+
+    final Map<String, BiliFeedRule> newById = {
+      for (final r in newRules) r.id: r,
+    };
+
+    // 1. 找出被禁用、被删除或关键词已变更的旧规则，仅移除它们产出的视频与去重记录
+    final Set<String> removedKeywords = {};
+    final List<_KeywordWorker> keptWorkers = [];
+    for (final oldW in _workers) {
+      final newRule = newById[oldW.rule.id];
+      if (newRule == null || newRule.keyword != oldW.rule.keyword) {
+        removedKeywords.add(oldW.rule.keyword);
+        _globalSeenIds.removeAll(oldW.deliveredIds);
+      } else {
+        // 同步最新的排序号
+        oldW.rule.order = newRule.order;
+        keptWorkers.add(oldW);
+      }
+    }
+
+    // 补回保留 Worker 的已投递 ID（防止跨词条共享 ID 被误删）
+    for (final w in keptWorkers) {
+      _globalSeenIds.addAll(w.deliveredIds);
+    }
+
+    if (removedKeywords.isNotEmpty && items.isNotEmpty) {
+      for (int i = items.length - 1; i >= 0; i--) {
+        final kw = items[i].fromKeyword;
+        if (kw != null && removedKeywords.contains(kw)) {
+          items.removeAt(i);
+          if (lastRefreshAt != null && i < lastRefreshAt!) {
+            lastRefreshAt = math.max(0, lastRefreshAt! - 1);
+          }
+        }
+      }
+    }
+
+    // 2. 按新顺序重建 _workers，并记录新启用/新增/改词的 Worker
+    final Map<String, _KeywordWorker> keptById = {
+      for (final w in keptWorkers) w.rule.id: w,
+    };
+    final List<_KeywordWorker> updatedWorkers = [];
+    final List<_KeywordWorker> addedWorkers = [];
+    for (final rule in newRules) {
+      final existing = keptById[rule.id];
+      if (existing != null) {
+        updatedWorkers.add(existing);
+      } else {
+        final fresh = _KeywordWorker(channelId: channelId, rule: rule);
+        updatedWorkers.add(fresh);
+        addedWorkers.add(fresh);
+      }
+    }
+
+    _workers
+      ..clear()
+      ..addAll(updatedWorkers);
+    _rulesFingerprint = newFingerprint;
+
+    // 3. 若没有新增/改词规则，或当前列表已空：直接更新视图或拉取首屏
+    if (addedWorkers.isEmpty) {
+      BiliFeedStorage.saveLastFeedItems(items, channelId: channelId);
+      loadingState.value = Success(List<BiliFeedVideoItemModel>.from(items));
+      return;
+    }
+
+    if (items.isEmpty) {
+      await onLoadMore(force: true);
+      return;
+    }
+
+    // 4. 仅针对新增/改词的 Worker 拉取一批新视频插入顶部，不影响其他规则的页码与内容
+    _requestEpoch++;
+    final int epoch = _requestEpoch;
+    _isLoading = true;
+    try {
+      final int quota = math.max(1, 21 ~/ math.max(1, _workers.length));
+      for (final worker in addedWorkers) {
+        await worker.replenish(quota);
+        await Future.delayed(const Duration(milliseconds: 100));
+      }
+      if (epoch != _requestEpoch) return;
+
+      final List<BiliFeedVideoItemModel> freshBatch = [];
+      final Set<String> batchIds = {};
+      for (final worker in addedWorkers) {
+        int count = 0;
+        while (worker.buffer.isNotEmpty && count < quota) {
+          final item = worker.buffer.removeAt(0);
+          final idKey = _getIdKey(item);
+          if (idKey.isNotEmpty) {
+            if (batchIds.contains(idKey) || _globalSeenIds.contains(idKey)) {
+              continue;
+            }
+            batchIds.add(idKey);
+            worker.deliveredIds.add(idKey);
+            _addSeenId(idKey);
+          }
+          freshBatch.add(
+            BiliFeedVideoItemModel.fromSearchItem(item, worker.rule.keyword),
+          );
+          count++;
+        }
+        worker.didWrap = false;
+      }
+
+      if (addedWorkers.isNotEmpty) {
+        await BiliFeedStorage.updateRulePages(
+          {for (final w in addedWorkers) w.rule.id: w.rule.currentPage},
+          channelId: channelId,
+        );
+      }
+
+      if (freshBatch.isNotEmpty) {
+        freshBatch.shuffle(math.Random());
+        _removeDuplicatesFromItems(freshBatch);
+        items.insertAll(0, freshBatch);
+        lastRefreshAt = freshBatch.length;
+        if (items.length > 200) {
+          items.removeRange(200, items.length);
+        }
+      }
+      BiliFeedStorage.saveLastFeedItems(items, channelId: channelId);
+      loadingState.value = Success(List<BiliFeedVideoItemModel>.from(items));
+    } finally {
+      if (epoch == _requestEpoch) {
+        _isLoading = false;
+      }
+    }
   }
 
   /// 从当前列表中移除指定索引的视频卡片并更新缓存

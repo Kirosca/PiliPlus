@@ -331,6 +331,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
 
   List<BiliFeedRule> rules = [];
   bool _hasChanged = false;
+  bool _needFullReload = false;
 
   @override
   void initState() {
@@ -343,13 +344,17 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
   @override
   void dispose() {
     SmartDialog.dismiss(tag: 'feed_rule_reset_undo');
-    // 退出设置页时若规则有改动，清空旧缓存并在帧结束后通知对应频道控制器重置拉取
-    // 避免在 dispose 阶段（widget tree 锁定期间）同步触发 Obx 重绘抛出异常导致重载中断
+    // 退出设置页时若规则有改动，在帧结束后通知对应频道控制器：
+    // 单条规则增删改/开关走增量同步（只影响该规则），重置/导入走全量重载
     if (_hasChanged) {
-      BiliFeedStorage.clearLastFeedItems(channelId: widget.channelId);
+      if (_needFullReload) {
+        BiliFeedStorage.clearLastFeedItems(channelId: widget.channelId);
+      }
+      final fullReload = _needFullReload;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (Get.isRegistered<BiliFeedController>(tag: _controllerTag)) {
-          Get.find<BiliFeedController>(tag: _controllerTag).onRulesChanged();
+          Get.find<BiliFeedController>(tag: _controllerTag)
+              .onRulesChanged(fullReload: fullReload);
         }
       });
     }
@@ -430,7 +435,10 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
                 }
                 Navigator.of(context).pop();
                 if (existingRule != null) {
-                  existingRule.keyword = text;
+                  if (existingRule.keyword != text) {
+                    existingRule.keyword = text;
+                    existingRule.currentPage = 1;
+                  }
                 } else {
                   rules.add(
                     BiliFeedRule(
@@ -508,6 +516,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
         .toList();
 
     // 生成默认规则并持久化
+    _needFullReload = true;
     rules = BiliFeedStorage.buildDefaultRulesForChannel(widget.channelId);
     _saveRules();
     setState(() {});
@@ -570,6 +579,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
                       ),
                       onPressed: () {
                         SmartDialog.dismiss(tag: 'feed_rule_reset_undo');
+                        _needFullReload = true;
                         rules = backupRules;
                         _saveRules();
                         setState(() {});
@@ -629,6 +639,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
         if (newRules.isEmpty) {
           throw '未找到有效的选推规则';
         }
+        _needFullReload = true;
         rules = newRules;
         await _saveRules();
         setState(() {});
