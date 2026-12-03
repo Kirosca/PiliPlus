@@ -50,3 +50,22 @@ enum HomeTabType implements EnumWithLabel {
     HomeTabType.cinema => const PgcPage(tabType: HomeTabType.cinema),
   };
 }
+
+/// 首页顶部 Tab 栏的运行时条目（支持将 `HomeTabType.curated` 展开为多个自定义选推频道）
+class HomeTabEntry {
+  final HomeTabType type;
+  final String label;
+  final String? channelId;
+  final ScrollOrRefreshMixin Function() ctr;
+  final Widget Function() pageBuilder;
+
+  String get entryKey => channelId != null ? 'curated_$channelId' : type.name;
+
+  const HomeTabEntry({
+    required this.type,
+    required this.label,
+    this.channelId,
+    required this.ctr,
+    required this.pageBuilder,
+  });
+}

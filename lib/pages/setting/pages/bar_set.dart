@@ -2,7 +2,9 @@ import 'package:PiliPlus/common/widgets/pair.dart';
 import 'package:PiliPlus/common/widgets/reorder_mixin.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/models/common/enum_with_label.dart';
+import 'package:PiliPlus/pages/home/controller.dart';
 import 'package:PiliPlus/utils/storage.dart';
+import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -52,13 +54,23 @@ class _BarSetPageState extends State<BarSetPage> with ReorderMixin {
       key,
       list.where((e) => e.second).map((e) => e.first.index).toList(),
     );
-    SmartDialog.showToast('保存成功，下次启动时生效');
+    if (key == SettingBoxKey.tabBarSort && Get.isRegistered<HomeController>()) {
+      Get.find<HomeController>().reloadTabs();
+      SmartDialog.showToast('保存成功');
+    } else {
+      SmartDialog.showToast('保存成功，下次启动时生效');
+    }
   }
 
   void onReset() {
     Get.back();
     GStorage.setting.delete(key);
-    SmartDialog.showToast('重置成功，下次启动时生效');
+    if (key == SettingBoxKey.tabBarSort && Get.isRegistered<HomeController>()) {
+      Get.find<HomeController>().reloadTabs();
+      SmartDialog.showToast('重置成功');
+    } else {
+      SmartDialog.showToast('重置成功，下次启动时生效');
+    }
   }
 
   void onReorderItem(int oldIndex, int newIndex) {

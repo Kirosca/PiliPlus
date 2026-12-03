@@ -1,3 +1,4 @@
+import 'package:PiliPlus/bili_feed/page/bili_feed_channels_view.dart';
 import 'package:PiliPlus/pages/article/view.dart';
 import 'package:PiliPlus/pages/article_list/view.dart';
 import 'package:PiliPlus/pages/audio/view.dart';
@@ -160,7 +161,7 @@ class Routes {
     GetPage(name: '/barSetting', page: () => const BarSetPage()),
     GetPage(
       name: '/curatedFeedSetting',
-      page: () => const CuratedFeedSettingPage(),
+      page: () => const CuratedFeedChannelsPage(),
     ),
     GetPage(name: '/upowerRank', page: () => const UpowerRankPage()),
     GetPage(name: '/spaceSetting', page: () => const SpaceSettingPage()),
