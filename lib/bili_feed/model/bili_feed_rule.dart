@@ -2,11 +2,21 @@ import 'package:PiliPlus/bili_feed/model/bili_feed_video_item.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 
+/// 选推单条订阅规则模型（对应设置页中的一条关键词/语法规则）
 class BiliFeedRule {
+  /// 规则唯一标识
   final String id;
+
+  /// 搜索词或高级筛选表达式（支持 `@UP主`、`#标签`、`-排除`、`|` 等语法）
   String keyword;
+
+  /// 是否启用该规则参与信息流拉取
   bool enabled;
+
+  /// 规则排序序号（越小越靠前）
   int order;
+
+  /// 该规则当前的分页游标，用于断点续翻，刷新后会持久化
   int currentPage;
 
   BiliFeedRule({
@@ -35,13 +45,16 @@ class BiliFeedRule {
       );
 }
 
+/// 选推规则与缓存的本地持久化管理（基于 Hive `GStorage.setting`）
 class BiliFeedStorage {
+  /// 首次使用或重置时的默认推荐词条
   static const List<String> defaultKeywords = [
     '@影视飓风',
     'TED',
     '斯坦福',
   ];
 
+  /// 读取全部选推规则，并按需执行历史版本默认词条迁移；无有效数据时生成默认规则
   static List<BiliFeedRule> getRules() {
     try {
       final raw = GStorage.setting.get(SettingBoxKey.curatedFeedRules);
@@ -62,6 +75,7 @@ class BiliFeedStorage {
         }).toList()
           ..sort((a, b) => a.order.compareTo(b.order));
 
+        // 历史版本旧默认词条迁移：清理或替换为当前版本默认规则
         bool migrated = false;
         final initialLen = rules.length;
         rules.removeWhere((rule) =>
@@ -130,11 +144,13 @@ class BiliFeedStorage {
     return defaults;
   }
 
+  /// 持久化保存规则列表
   static Future<void> saveRules(List<BiliFeedRule> rules) async {
     final list = rules.map((r) => r.toJson()).toList();
     await GStorage.setting.put(SettingBoxKey.curatedFeedRules, list);
   }
 
+  /// 更新单条规则的分页游标
   static Future<void> updateRulePage(String ruleId, int page) async {
     final rules = getRules();
     bool found = false;
@@ -166,6 +182,7 @@ class BiliFeedStorage {
     }
   }
 
+  /// 缓存最近一批信息流视频（最多保留前 100 条），用于冷启动秒开展示
   static Future<void> saveLastFeedItems(
       List<BiliFeedVideoItemModel> items) async {
     try {
@@ -174,6 +191,7 @@ class BiliFeedStorage {
     } catch (_) {}
   }
 
+  /// 读取本地缓存的上次信息流列表
   static List<BiliFeedVideoItemModel> getLastFeedItems() {
     try {
       final raw = GStorage.setting.get(SettingBoxKey.curatedFeedLastData);
@@ -187,6 +205,7 @@ class BiliFeedStorage {
     return [];
   }
 
+  /// 清空本地信息流缓存（规则变更后调用，避免旧规则视频残留）
   static Future<void> clearLastFeedItems() async {
     try {
       await GStorage.setting.delete(SettingBoxKey.curatedFeedLastData);

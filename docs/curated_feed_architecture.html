@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+  <title>PiliPlus 选推模块（BiliFeed）原理与流程详解</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#f0f9ff',
+              100: '#e0f2fe',
+              500: '#0284c7',
+              600: '#0369a1',
+              700: '#075985',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* 优化移动端横向滚动条体验 */
+    .table-scroll {
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: thin;
+      scrollbar-color: #cbd5e1 transparent;
+    }
+    .table-scroll::-webkit-scrollbar {
+      height: 6px;
+    }
+    .table-scroll::-webkit-scrollbar-thumb {
+      background-color: #cbd5e1;
+      border-radius: 9999px;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    pre code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased font-sans selection:bg-sky-100 selection:text-sky-900 min-h-screen">
+
+  <!-- 顶部粘性导航栏（支持移动端横向滑动标签） -->
+  <header class="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-slate-200">
+    <div class="max-w-5xl mx-auto px-3.5 sm:px-6">
+      <div class="h-14 sm:h-16 flex items-center justify-between border-b border-slate-100/80">
+        <div class="flex items-center space-x-2.5">
+          <span class="font-extrabold text-lg sm:text-xl tracking-tight text-slate-900">PiliPlus_Custom</span>
+          <span class="text-[11px] sm:text-xs font-semibold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 border border-sky-200 whitespace-nowrap">选推模块架构图解</span>
+        </div>
+        <div class="text-[11px] sm:text-xs text-slate-500 font-mono bg-slate-100 px-2 py-0.5 rounded">dev-sync-2.2.1</div>
+      </div>
+      <!-- 移动端横向滑动目录 -->
+      <nav class="flex items-center space-x-4 sm:space-x-6 text-xs sm:text-sm font-medium text-slate-600 overflow-x-auto py-2.5 no-scrollbar whitespace-nowrap">
+        <a href="#summary" class="hover:text-sky-600 active:text-sky-700 transition">模块速览</a>
+        <a href="#architecture" class="hover:text-sky-600 active:text-sky-700 transition">架构与文件</a>
+        <a href="#pipeline" class="hover:text-sky-600 active:text-sky-700 transition">推送流程图</a>
+        <a href="#filter" class="hover:text-sky-600 active:text-sky-700 transition">过滤语法</a>
+        <a href="#bugs" class="hover:text-sky-600 active:text-sky-700 transition">刷新异常排查</a>
+      </nav>
+    </div>
+  </header>
+
+  <!-- 主体内容容器 -->
+  <main class="max-w-5xl mx-auto px-3.5 sm:px-6 py-6 sm:py-10 space-y-8 sm:space-y-12">
+
+    <!-- Hero 标题区块 -->
+    <section class="border-b border-slate-200 pb-6 sm:pb-8">
+      <div class="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-medium bg-slate-100 text-slate-700 mb-3 sm:mb-4 border border-slate-200">
+        <span>分支：dev-sync-2.2.1</span>
+        <span>•</span>
+        <span>提交号：e84f7fb7e</span>
+      </div>
+      <h1 class="text-xl sm:text-3xl md:text-4xl font-extrabold text-slate-900 tracking-tight leading-snug sm:leading-tight">
+        PiliPlus【选推】模块（BiliFeed）逻辑梳理与原理图解
+      </h1>
+      <p class="mt-2.5 sm:mt-3 text-slate-600 text-sm sm:text-base md:text-lg leading-relaxed">
+        【选推】是一个基于本地自定义关键词规则、多 Worker 均分调度与布尔过滤引擎构建的个性化推荐流。本文档结合源码结构与数据流向，系统拆解其核心机制、推送流程与已知边界问题。
+      </p>
+    </section>
+
+    <!-- 第一部分：2x2 模块速览 -->
+    <section id="summary" class="bg-white rounded-2xl p-4 sm:p-6 md:p-8 shadow-sm border border-slate-200">
+      <div class="flex items-center gap-2 mb-4 sm:mb-5 pb-3 border-b border-slate-100">
+        <div class="w-2 sm:w-2.5 h-5 sm:h-6 bg-sky-600 rounded-full"></div>
+        <h2 class="text-lg sm:text-2xl font-bold text-slate-900 tracking-tight">【简洁版】模块核心速览</h2>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-6 text-sm sm:text-base">
+        <!-- 卡片 1 -->
+        <div class="bg-slate-50 rounded-xl p-4 sm:p-5 border border-slate-200/80 flex flex-col justify-between">
+          <div>
+            <div class="font-bold text-slate-900 flex items-center gap-2 mb-2">
+              <span class="w-5 h-5 sm:w-6 sm:h-6 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center text-xs font-mono font-bold">1</span>
+              首页入口与界面渲染
+            </div>
+            <p class="text-slate-600 text-xs sm:text-sm leading-relaxed mb-3">
+              作为首页独立 Tab 挂载，界面采用响应式多列视频卡片网格（<code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">SliverGrid</code>），通过 GetX 的 <code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">Obx</code> 监听状态变化自动重绘。
+            </p>
+            <div class="bg-white p-3 rounded-lg border border-slate-200 text-xs text-slate-600 space-y-1.5 mb-2">
+              <p><strong>Tab 注册</strong>：<code class="px-1 py-0.5 rounded bg-slate-100 font-mono">HomeTabType.curated</code></p>
+              <p><strong>列表上限</strong>：内存中最多保留 <code class="px-1 py-0.5 rounded bg-slate-100 font-mono">200</code> 条，冷启动缓存前 <code class="px-1 py-0.5 rounded bg-slate-100 font-mono">100</code> 条</p>
+            </div>
+          </div>
+          <p class="text-[11px] sm:text-xs text-slate-500 mt-2">支持下拉刷新头插（带「上次看到这里」分隔卡片）与触底自动加载。</p>
+        </div>
+
+        <!-- 卡片 2 -->
+        <div class="bg-slate-50 rounded-xl p-4 sm:p-5 border border-slate-200/80 flex flex-col justify-between">
+          <div>
+            <div class="font-bold text-slate-900 flex items-center gap-2 mb-2">
+              <span class="w-5 h-5 sm:w-6 sm:h-6 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center text-xs font-mono font-bold">2</span>
+              订阅规则与本地持久化
+            </div>
+            <p class="text-slate-600 text-xs sm:text-sm leading-relaxed mb-3">
+              每条规则包含关键词表达式、启停开关、排序序号与分页游标 <code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">currentPage</code>，全部保存在 Hive 本地数据库。
+            </p>
+            <div class="bg-white p-3 rounded-lg border border-slate-200 text-xs text-slate-600 space-y-1.5 mb-2">
+              <p><strong>默认词条</strong>：<code class="px-1 py-0.5 rounded bg-slate-100 font-mono">@影视飓风</code>、<code class="px-1 py-0.5 rounded bg-slate-100 font-mono">TED</code>、<code class="px-1 py-0.5 rounded bg-slate-100 font-mono">斯坦福</code></p>
+              <p><strong>存储键名</strong>：<code class="px-1 py-0.5 rounded bg-slate-100 font-mono">curatedFeedRules</code> / <code class="px-1 py-0.5 rounded bg-slate-100 font-mono">curatedFeedLastData</code></p>
+            </div>
+          </div>
+          <p class="text-[11px] sm:text-xs text-slate-500 mt-2">设置页退出时若规则发生变更，会自动清空旧缓存并重置拉取进度。</p>
+        </div>
+
+        <!-- 卡片 3 -->
+        <div class="bg-slate-50 rounded-xl p-4 sm:p-5 border border-slate-200/80 flex flex-col justify-between">
+          <div>
+            <div class="font-bold text-slate-900 flex items-center gap-2 mb-2">
+              <span class="w-5 h-5 sm:w-6 sm:h-6 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center text-xs font-mono font-bold">3</span>
+              多 Worker 均分调度与打散
+            </div>
+            <p class="text-slate-600 text-xs sm:text-sm leading-relaxed mb-3">
+              每条启用规则对应一个独立 <code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">_KeywordWorker</code>，单次拉取目标 <code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">21</code> 条，按规则数平均分配基础配额并做余数补位。
+            </p>
+            <div class="bg-white p-3 rounded-lg border border-slate-200 text-xs text-slate-600 space-y-1.5 mb-2">
+              <p><strong>防风控机制</strong>：串行补仓 + 翻页/Worker 间 <code class="px-1 py-0.5 rounded bg-slate-100 font-mono">100ms</code> 间隔</p>
+              <p><strong>防死循环</strong>：单次 <code class="px-1 py-0.5 rounded bg-slate-100 font-mono">replenish</code> 最多翻 <code class="px-1 py-0.5 rounded bg-slate-100 font-mono">4</code> 页</p>
+            </div>
+          </div>
+          <p class="text-[11px] sm:text-xs text-slate-500 mt-2">各词条抽取完毕后执行 <code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">shuffle()</code> 随机交织，避免同类视频扎堆。</p>
+        </div>
+
+        <!-- 卡片 4 -->
+        <div class="bg-slate-50 rounded-xl p-4 sm:p-5 border border-slate-200/80 flex flex-col justify-between">
+          <div>
+            <div class="font-bold text-slate-900 flex items-center gap-2 mb-2">
+              <span class="w-5 h-5 sm:w-6 sm:h-6 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center text-xs font-mono font-bold">4</span>
+              四维布尔过滤与内容净化
+            </div>
+            <p class="text-slate-600 text-xs sm:text-sm leading-relaxed mb-3">
+              底层复用 <code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">BiliFilterEngine</code>，在发送请求前清洗搜索词，在收到响应后执行黑名单、排除、分支匹配与跨词条去重。
+            </p>
+            <div class="bg-white p-3 rounded-lg border border-slate-200 text-xs text-slate-600 space-y-1.5 mb-2">
+              <p><strong>选推专属净化</strong>：自动剔除课堂视频（PUGV）与充电专属视频</p>
+              <p><strong>全局去重上限</strong>：<code class="px-1 py-0.5 rounded bg-slate-100 font-mono">1500</code> 条（超限淘汰最早 <code class="px-1 py-0.5 rounded bg-slate-100 font-mono">300</code> 条）</p>
+            </div>
+          </div>
+          <p class="text-[11px] sm:text-xs text-slate-500 mt-2">所有文本对比前均会执行繁简归一化与全角标点标准化。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 第二部分：模块架构与文件清单 -->
+    <section id="architecture" class="bg-white rounded-2xl p-4 sm:p-6 md:p-8 shadow-sm border border-slate-200">
+      <div class="flex items-center gap-2 mb-4 sm:mb-5 pb-3 border-b border-slate-100">
+        <div class="w-2 sm:w-2.5 h-5 sm:h-6 bg-sky-600 rounded-full"></div>
+        <h2 class="text-lg sm:text-2xl font-bold text-slate-900 tracking-tight">第一部分：模块架构与核心文件</h2>
+      </div>
+
+      <p class="text-slate-600 text-xs sm:text-sm leading-relaxed mb-4">
+        选推模块采用清晰的四层结构：<strong>视图层（View）</strong> 仅负责交互与状态渲染，<strong>控制层（Controller）</strong> 调度多个 <strong>关键词工作器（Worker）</strong> 并行管理缓冲区，底层复用搜索控制器的请求与 <strong>过滤引擎（BiliFilterEngine）</strong>，规则与历史数据由 <strong>存储层（BiliFeedStorage）</strong> 持久化。
+      </p>
+
+      <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 sm:p-5 mb-6 flex justify-center overflow-x-auto table-scroll">
+        <div class="mermaid text-xs sm:text-sm min-w-[340px] max-w-3xl w-full">
+flowchart LR
+    UI["BiliFeedPage<br/>(信息流网格视图)"] <-->|"Obx 状态 / 下拉刷新 / 触底"| CTRL["BiliFeedController<br/>(调度中心 &amp; 全局去重)"]
+    SET["BiliFeedSettingPage<br/>(规则管理设置页)"] -->|"修改规则触发 onRulesChanged"| CTRL
+    SET <-->|"增删改/导入导出"| STORE["BiliFeedStorage<br/>(Hive 本地存储)"]
+    CTRL <-->|"读写游标 &amp; 缓存前100条"| STORE
+    CTRL -->|"管理多个"| WORKER["_KeywordWorker 池<br/>(每条启用规则 1 个)"]
+    WORKER -->|"实例化"| SEARCH["SearchVideoController<br/>(titleMatchOnly=true)"]
+    SEARCH -->|"请求 SearchHttp"| API["B站视频搜索接口"]
+    API -->|"原始结果"| ENGINE["BiliFilterEngine<br/>(四维布尔过滤 &amp; 净化)"]
+    ENGINE -->|"合格视频"| WORKER
+
+    classDef baseStyle fill:#f8fafc,stroke:#94a3b8,stroke-width:2px,color:#0f172a;
+    classDef upstreamStyle fill:#f0fdf4,stroke:#22c55e,stroke-width:1.5px,color:#14532d;
+    classDef customStyle fill:#f0f9ff,stroke:#0284c7,stroke-width:1.5px,color:#0c4a6e;
+    classDef targetStyle fill:#0284c7,stroke:#0369a1,stroke-width:2px,color:#ffffff;
+
+    class UI,SET customStyle;
+    class CTRL targetStyle;
+    class WORKER,ENGINE,STORE customStyle;
+    class SEARCH,API upstreamStyle;
+        </div>
+      </div>
+
+      <!-- 移动端横向滑动提示 -->
+      <div class="text-[11px] text-slate-400 mb-2 flex items-center gap-1 sm:hidden">
+        <span>👉</span><span>表格较宽，左右滑动可查看完整内容</span>
+      </div>
+
+      <div class="overflow-x-auto border border-slate-200 rounded-xl table-scroll">
+        <table class="min-w-[660px] w-full text-left border-collapse text-xs sm:text-sm">
+          <thead>
+            <tr class="border-b border-slate-200 bg-slate-50 text-slate-700">
+              <th class="py-3 px-3.5 sm:px-4 font-semibold whitespace-nowrap min-w-[160px] bg-slate-100/50">模块层级 / 类名</th>
+              <th class="py-3 px-3.5 sm:px-4 font-semibold whitespace-nowrap min-w-[200px]">文件路径</th>
+              <th class="py-3 px-3.5 sm:px-4 font-semibold whitespace-nowrap min-w-[260px]">核心职责</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 text-slate-600">
+            <tr>
+              <td class="py-3 px-3.5 sm:px-4 font-semibold text-slate-900 whitespace-nowrap bg-slate-50/40">BiliFeedController</td>
+              <td class="py-3 px-3.5 sm:px-4 font-mono text-xs text-sky-700">lib/bili_feed/page/bili_feed_controller.dart</td>
+              <td class="py-3 px-3.5 sm:px-4">管理 Worker 池、21 条均分与补位调度、全局去重与缓存读写</td>
+            </tr>
+            <tr>
+              <td class="py-3 px-3.5 sm:px-4 font-semibold text-slate-900 whitespace-nowrap bg-slate-50/40">BiliFeedPage</td>
+              <td class="py-3 px-3.5 sm:px-4 font-mono text-xs text-sky-700">lib/bili_feed/page/bili_feed_view.dart</td>
+              <td class="py-3 px-3.5 sm:px-4">渲染视频网格、骨架屏、空态页及「上次看到这里」分隔卡片</td>
+            </tr>
+            <tr>
+              <td class="py-3 px-3.5 sm:px-4 font-semibold text-slate-900 whitespace-nowrap bg-slate-50/40">BiliFeedSettingPage</td>
+              <td class="py-3 px-3.5 sm:px-4 font-mono text-xs text-sky-700">lib/bili_feed/page/bili_feed_setting_view.dart</td>
+              <td class="py-3 px-3.5 sm:px-4">规则增删改、拖拽排序、实时语法解析预览、5 秒撤回重置与导入导出</td>
+            </tr>
+            <tr>
+              <td class="py-3 px-3.5 sm:px-4 font-semibold text-slate-900 whitespace-nowrap bg-slate-50/40">BiliFilterEngine</td>
+              <td class="py-3 px-3.5 sm:px-4 font-mono text-xs text-sky-700">lib/bili_feed/core/bili_filter_engine.dart</td>
+              <td class="py-3 px-3.5 sm:px-4">关键词清洗、词法切词、四维布尔匹配、课堂/充电视频识别</td>
+            </tr>
+            <tr>
+              <td class="py-3 px-3.5 sm:px-4 font-semibold text-slate-900 whitespace-nowrap bg-slate-50/40">BiliFeedStorage</td>
+              <td class="py-3 px-3.5 sm:px-4 font-mono text-xs text-sky-700">lib/bili_feed/model/bili_feed_rule.dart</td>
+              <td class="py-3 px-3.5 sm:px-4">规则模型序列化、历史默认词条迁移、页码游标与冷启动列表缓存</td>
+            </tr>
+            <tr>
+              <td class="py-3 px-3.5 sm:px-4 font-semibold text-slate-900 whitespace-nowrap bg-slate-50/40">BiliFeedVideoItemModel</td>
+              <td class="py-3 px-3.5 sm:px-4 font-mono text-xs text-sky-700">lib/bili_feed/model/bili_feed_video_item.dart</td>
+              <td class="py-3 px-3.5 sm:px-4">继承通用推荐视频模型，将搜索条目适配为通用 <code class="px-1 py-0.5 rounded bg-slate-100 font-mono">VideoCardV</code> 数据</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 第三部分：推送与刷新流程图 -->
+    <section id="pipeline" class="bg-white rounded-2xl p-4 sm:p-6 md:p-8 shadow-sm border border-slate-200">
+      <div class="flex items-center gap-2 mb-4 sm:mb-5 pb-3 border-b border-slate-100">
+        <div class="w-2 sm:w-2.5 h-5 sm:h-6 bg-sky-600 rounded-full"></div>
+        <h2 class="text-lg sm:text-2xl font-bold text-slate-900 tracking-tight">第二部分：推送与刷新全流程图</h2>
+      </div>
+
+      <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 sm:p-5 mb-6 flex justify-center overflow-x-auto table-scroll">
+        <div class="mermaid text-xs sm:text-sm min-w-[360px] max-w-3xl w-full">
+flowchart TD
+    INIT["BiliFeedController.onInit()"] --> CACHE{"读取 curatedFeedLastData"}
+    CACHE -- "有缓存" --> LOAD_C["过滤课堂/充电视频 -> 填充 items &amp; _globalSeenIds"]
+    CACHE -- "无缓存" --> LM["onLoadMore()"]
+
+    T1["下拉刷新 / 点击分隔卡片"] --> RF["onRefresh()"]
+    T2["滑到底部 index == length - 1"] --> LM
+    T3["规则变更 onRulesChanged / 重试"] --> RL["onReload(): 清空列表与页码置 1"] --> LM
+
+    RF --> LOCK{"_isLoading ?"}
+    LM --> LOCK
+    LOCK -- "true" --> DROP["直接 return 丢弃本次请求"]
+    LOCK -- "false" --> FB["_fetchBatch() 批次调度"]
+
+    subgraph FB ["_fetchBatch 批次拉取与调度（目标 21 条）"]
+        FP["1. 比对 _rulesFingerprint<br/>变化则重建 Workers"] --> LOOP["2. 串行遍历 _KeywordWorker"]
+        LOOP --> NEED{"buffer.length &lt; minTarget ?"}
+        NEED -- "否" --> P1
+        NEED -- "是" --> REP["3. worker.replenish() 最多翻 4 页"]
+        REP --> ENDCHK{"isEnd ?"}
+        ENDCHK -- "是" --> WRAP["重置 page=1, isEnd=false<br/>(注: _seenVideoIds 未清空)"] --> API
+        ENDCHK -- "否" --> API["SearchVideoController.customGetData()"]
+        API --> RES{"返回状态"}
+        RES -- "Error / 风控 / 412" --> BRK["break 静默终止该 Worker"]
+        RES -- "rawList 为空" --> EMPTY_END["置 isEnd=true, page=1, break"]
+        RES -- "Success" --> FLT["getDataList(): 布尔过滤 + _seenVideoIds 去重"]
+        FLT --> PUGV["剔除课堂/充电视频 -> 入 buffer, page++"]
+        PUGV --> MORE{"attempts &lt; 4 且不足 ?"}
+        MORE -- "是" --> DLY["延时 100ms 继续翻页"] --> REP
+        MORE -- "否" --> P1
+
+        BRK --> P1
+        EMPTY_END --> P1
+        P1["4. 阶段1: 每 Worker 最多取 baseQuota=21~/n 条<br/>经 _globalSeenIds 去重"] --> P2["5. 阶段2: 不足 21 条时<br/>按 buffer.length 降序补位"]
+        P2 --> SAVE["6. updateRulePages 批量落盘 + 7. shuffle 打散"]
+    end
+
+    SAVE --> OUT{"newBatch.isNotEmpty ?"}
+    OUT -- "是 &amp; onRefresh" --> INS["头插至 items[0], 更新 lastRefreshAt<br/>截断至 200 条并写缓存"]
+    OUT -- "是 &amp; onLoadMore" --> ADD["尾插至 items, 超 200 条裁剪头部"]
+    OUT -- "否 &amp; items.isEmpty" --> SHOW_EMPTY["置为空列表 Success (显示空/错误页)"]
+    OUT -- "否 &amp; items.isNotEmpty" --> SILENT["无状态更新、无 Toast 静默结束"]
+
+    classDef baseStyle fill:#f8fafc,stroke:#94a3b8,stroke-width:2px,color:#0f172a;
+    classDef upstreamStyle fill:#f0fdf4,stroke:#22c55e,stroke-width:1.5px,color:#14532d;
+    classDef customStyle fill:#f0f9ff,stroke:#0284c7,stroke-width:1.5px,color:#0c4a6e;
+    classDef targetStyle fill:#0284c7,stroke:#0369a1,stroke-width:2px,color:#ffffff;
+
+    class INIT,T1,T2,T3 baseStyle;
+    class RF,LM,RL,FB,P1,P2,SAVE customStyle;
+    class INS,ADD targetStyle;
+    class API,FLT upstreamStyle;
+        </div>
+      </div>
+
+      <!-- 流水线步骤 Callout -->
+      <div class="bg-sky-50/60 rounded-xl p-3.5 sm:p-5 border border-sky-100">
+        <h4 class="text-xs sm:text-sm font-bold text-sky-950 mb-3 flex items-center gap-1.5">
+          <svg class="w-4 h-4 text-sky-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+          _fetchBatch() 核心调度 6 步拆解
+        </h4>
+        <div class="space-y-2.5 text-xs sm:text-sm text-slate-700">
+          <div class="flex items-start gap-2.5">
+            <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-sky-200 text-sky-800 text-[11px] font-bold shrink-0 mt-0.5">1</span>
+            <div><strong class="text-slate-900">规则指纹校验</strong>：计算当前启用规则的拼接指纹，若与上次不同则重建 <code class="px-1 py-0.5 rounded bg-white border border-sky-100 font-mono">_workers</code>。</div>
+          </div>
+          <div class="flex items-start gap-2.5">
+            <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-sky-200 text-sky-800 text-[11px] font-bold shrink-0 mt-0.5">2</span>
+            <div><strong class="text-slate-900">计算配额并串行补仓</strong>：单批上限 <code class="px-1 py-0.5 rounded bg-white border border-sky-100 font-mono">21</code> 条，基础配额 <code class="px-1 py-0.5 rounded bg-white border border-sky-100 font-mono">baseQuota = 21 ~/ n</code>。缓冲区不足的 Worker 会串行调用 <code class="px-1 py-0.5 rounded bg-white border border-sky-100 font-mono">replenish</code> 最多翻 4 页。</div>
+          </div>
+          <div class="flex items-start gap-2.5">
+            <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-sky-200 text-sky-800 text-[11px] font-bold shrink-0 mt-0.5">3</span>
+            <div><strong class="text-slate-900">阶段 1 均分抽取</strong>：从每个 Worker 缓冲区最多取出 <code class="px-1 py-0.5 rounded bg-white border border-sky-100 font-mono">baseQuota</code> 条视频，并通过 <code class="px-1 py-0.5 rounded bg-white border border-sky-100 font-mono">_globalSeenIds</code> 过滤跨词条重复视频。</div>
+          </div>
+          <div class="flex items-start gap-2.5">
+            <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-sky-200 text-sky-800 text-[11px] font-bold shrink-0 mt-0.5">4</span>
+            <div><strong class="text-slate-900">阶段 2 余数补位</strong>：若因除不尽或冷门词条缺货导致不足 21 条，按 <code class="px-1 py-0.5 rounded bg-white border border-sky-100 font-mono">worker.buffer.length</code> 降序从存量最充足的 Worker 补齐。</div>
+          </div>
+          <div class="flex items-start gap-2.5">
+            <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-sky-200 text-sky-800 text-[11px] font-bold shrink-0 mt-0.5">5</span>
+            <div><strong class="text-slate-900">游标批量落盘与打散</strong>：通过 <code class="px-1 py-0.5 rounded bg-white border border-sky-100 font-mono">updateRulePages</code> 一次性写入所有规则的最新页码，并对结果执行 <code class="px-1 py-0.5 rounded bg-white border border-sky-100 font-mono">batch.shuffle()</code> 随机交织。</div>
+          </div>
+          <div class="flex items-start gap-2.5">
+            <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-sky-200 text-sky-800 text-[11px] font-bold shrink-0 mt-0.5">6</span>
+            <div><strong class="text-slate-900">视图更新与缓存</strong>：<code class="px-1 py-0.5 rounded bg-white border border-sky-100 font-mono">onRefresh</code> 头插并记录 <code class="px-1 py-0.5 rounded bg-white border border-sky-100 font-mono">lastRefreshAt</code>；<code class="px-1 py-0.5 rounded bg-white border border-sky-100 font-mono">onLoadMore</code> 尾插；总列表截断至 200 条并缓存前 100 条。</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 第四部分：过滤语法与示例 -->
+    <section id="filter" class="bg-white rounded-2xl p-4 sm:p-6 md:p-8 shadow-sm border border-slate-200">
+      <div class="flex items-center gap-2 mb-4 sm:mb-5 pb-3 border-b border-slate-100">
+        <div class="w-2 sm:w-2.5 h-5 sm:h-6 bg-sky-600 rounded-full"></div>
+        <h2 class="text-lg sm:text-2xl font-bold text-slate-900 tracking-tight">第三部分：2.2 布尔过滤引擎与语法示例</h2>
+      </div>
+
+      <p class="text-slate-600 text-xs sm:text-sm leading-relaxed mb-5">
+        <code class="px-1 py-0.5 rounded bg-slate-100 font-mono">BiliFilterEngine</code> 先执行 <code class="px-1 py-0.5 rounded bg-slate-100 font-mono">cleanKeyword</code> 剥离语法符号发往 B 站接口，再对返回结果按「<strong>黑名单否决 → 全局 NOT 排除 → OR 分支（分支内 AND）</strong>」顺序本地精筛。
+      </p>
+
+      <!-- 三栏语义卡 -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3 text-xs sm:text-sm mb-5">
+        <div class="bg-slate-50 p-3 sm:p-3.5 rounded-xl border border-slate-200">
+          <span class="text-slate-900 font-semibold block mb-1">全局排除（NOT 优先）</span>
+          <code class="text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200 font-mono text-xs">-标题  -#标签  -@UP主</code>
+          <p class="text-slate-500 mt-1.5 text-xs">无论写在哪个分支，只要视频命中任一负向条件即一票否决。</p>
+        </div>
+        <div class="bg-slate-50 p-3 sm:p-3.5 rounded-xl border border-slate-200">
+          <span class="text-slate-900 font-semibold block mb-1">维度限定与精确匹配</span>
+          <code class="text-sky-700 bg-sky-50 px-1.5 py-0.5 rounded border border-sky-200 font-mono text-xs">@UP主  #标签  "短语"</code>
+          <p class="text-slate-500 mt-1.5 text-xs">成对双引号启用精确匹配，未闭合引号自动容错退化为模糊包含。</p>
+        </div>
+        <div class="bg-slate-50 p-3 sm:p-3.5 rounded-xl border border-slate-200">
+          <span class="text-slate-900 font-semibold block mb-1">逻辑组合（AND / OR）</span>
+          <code class="text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 font-mono text-xs">空格(且)   |(或)</code>
+          <p class="text-slate-500 mt-1.5 text-xs">同一分支内标题与标签为 AND、多个 @UP 主为 OR；分支间为 OR。</p>
+        </div>
+      </div>
+
+      <!-- 示例卡 -->
+      <div class="bg-slate-50 p-3.5 sm:p-4 rounded-xl border border-slate-200">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="font-bold text-slate-900 text-xs sm:text-sm">组合语法实战示例</span>
+          <span class="text-[11px] text-slate-400">出站清洗 + 本地精筛</span>
+        </div>
+        <div class="flex items-center gap-2 mb-2">
+          <code class="bg-white px-2.5 py-1 rounded border border-slate-200 font-mono text-xs sm:text-sm text-sky-800">@影视飓风 相机 | 评测 #"数码" -广告 -@营销号</code>
+        </div>
+        <p class="text-xs sm:text-sm text-slate-600">
+          <strong>出站请求词</strong>：剥离符号与负向词后仅发送 <code class="px-1 py-0.5 rounded bg-white border border-slate-200 font-mono">影视飓风 相机 评测 数码</code>；<br>
+          <strong>入站过滤效果</strong>：首先剔除标题含「广告」或作者为「营销号」的视频，随后保留「作者含影视飓风且标题含相机」或「标题含评测且标签精确包含数码」的视频。
+        </p>
+      </div>
+    </section>
+
+    <!-- 第五部分：已知刷新异常排查汇总 -->
+    <section id="bugs" class="bg-white rounded-2xl p-4 sm:p-6 md:p-8 shadow-sm border border-slate-200">
+      <div class="flex items-center gap-2 mb-4 sm:mb-5 pb-3 border-b border-slate-100">
+        <div class="w-2 sm:w-2.5 h-5 sm:h-6 bg-sky-600 rounded-full"></div>
+        <h2 class="text-lg sm:text-2xl font-bold text-slate-900 tracking-tight">第四部分：「刷新没反应」原因排查速查表</h2>
+      </div>
+
+      <!-- 移动端横向滑动提示 -->
+      <div class="text-[11px] text-slate-400 mb-2 flex items-center gap-1 sm:hidden">
+        <span>👉</span><span>表格较宽，左右滑动可查看完整内容</span>
+      </div>
+
+      <div class="overflow-x-auto border border-slate-200 rounded-xl table-scroll">
+        <table class="min-w-[680px] w-full text-left border-collapse text-xs sm:text-sm">
+          <thead>
+            <tr class="border-b border-slate-200 bg-slate-50 text-slate-700">
+              <th class="py-3 px-3.5 sm:px-4 font-semibold whitespace-nowrap min-w-[140px] bg-slate-100/50">问题根因</th>
+              <th class="py-3 px-3.5 sm:px-4 font-semibold whitespace-nowrap min-w-[230px]">触发机制与代码位置</th>
+              <th class="py-3 px-3.5 sm:px-4 font-semibold whitespace-nowrap min-w-[180px]">表现症状</th>
+              <th class="py-3 px-3.5 sm:px-4 font-semibold whitespace-nowrap min-w-[170px]">修复方向</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 text-slate-600">
+            <tr>
+              <td class="py-3 px-3.5 sm:px-4 font-semibold text-rose-700 whitespace-nowrap bg-slate-50/40">1. 回绕未清去重集</td>
+              <td class="py-3 px-3.5 sm:px-4"><code class="px-1 py-0.5 rounded bg-slate-100 font-mono">replenish</code> 回绕第 1 页时未清空 <code class="px-1 py-0.5 rounded bg-slate-100 font-mono">_seenVideoIds</code>（单关键词通常 &lt;1500 条达不到淘汰线）</td>
+              <td class="py-3 px-3.5 sm:px-4">老规则刷完一轮后返回空批次，已有列表静默无变化</td>
+              <td class="py-3 px-3.5 sm:px-4 font-medium text-sky-700">回绕第 1 页时同步清理对应去重集合</td>
+            </tr>
+            <tr>
+              <td class="py-3 px-3.5 sm:px-4 font-semibold text-slate-900 whitespace-nowrap bg-slate-50/40">2. 风控/网络错误吞没</td>
+              <td class="py-3 px-3.5 sm:px-4"><code class="px-1 py-0.5 rounded bg-slate-100 font-mono">SearchHttp</code> 返回 <code class="px-1 py-0.5 rounded bg-slate-100 font-mono">Error</code> 对象而非抛异常，<code class="px-1 py-0.5 rounded bg-slate-100 font-mono">replenish</code> 直接 <code class="px-1 py-0.5 rounded bg-slate-100 font-mono">break</code></td>
+              <td class="py-3 px-3.5 sm:px-4">触发 412 / <code class="px-1 py-0.5 rounded bg-slate-100 font-mono">v_voucher</code> 风控或全禁用规则时无 Toast 提示</td>
+              <td class="py-3 px-3.5 sm:px-4 font-medium text-sky-700">在 <code class="px-1 py-0.5 rounded bg-slate-100 font-mono">onRefresh</code> 空批次与错误分支补充 Toast 提示</td>
+            </tr>
+            <tr>
+              <td class="py-3 px-3.5 sm:px-4 font-semibold text-slate-900 whitespace-nowrap bg-slate-50/40">3. 缺少刷新指示器</td>
+              <td class="py-3 px-3.5 sm:px-4"><code class="px-1 py-0.5 rounded bg-slate-100 font-mono">BiliFeedController</code> 未混入 <code class="px-1 py-0.5 rounded bg-slate-100 font-mono">RefreshImplMixin</code> 且未绑定 <code class="px-1 py-0.5 rounded bg-slate-100 font-mono">refreshKey</code></td>
+              <td class="py-3 px-3.5 sm:px-4">底栏点击或点「点击刷新」卡片无顶部转圈动画</td>
+              <td class="py-3 px-3.5 sm:px-4 font-medium text-sky-700">混入 <code class="px-1 py-0.5 rounded bg-slate-100 font-mono">RefreshImplMixin</code> 并改用 <code class="px-1 py-0.5 rounded bg-slate-100 font-mono">showRefresh()</code></td>
+            </tr>
+            <tr>
+              <td class="py-3 px-3.5 sm:px-4 font-semibold text-slate-900 whitespace-nowrap bg-slate-50/40">4. 并发锁静默丢弃</td>
+              <td class="py-3 px-3.5 sm:px-4">触底加载进行中时 <code class="px-1 py-0.5 rounded bg-slate-100 font-mono">_isLoading == true</code>，<code class="px-1 py-0.5 rounded bg-slate-100 font-mono">onRefresh</code> 首行直接 <code class="px-1 py-0.5 rounded bg-slate-100 font-mono">return</code></td>
+              <td class="py-3 px-3.5 sm:px-4">刚进入或滑到底部时点击刷新毫无反应</td>
+              <td class="py-3 px-3.5 sm:px-4 font-medium text-sky-700">区分刷新与加载状态或给出轻提示</td>
+            </tr>
+            <tr>
+              <td class="py-3 px-3.5 sm:px-4 font-semibold text-slate-900 whitespace-nowrap bg-slate-50/40">5. 桌面端入口缺失</td>
+              <td class="py-3 px-3.5 sm:px-4">未适配 <code class="px-1 py-0.5 rounded bg-slate-100 font-mono">Pref.showRefreshFAB</code>，<code class="px-1 py-0.5 rounded bg-slate-100 font-mono">Cmd+R</code> 仅匹配 <code class="px-1 py-0.5 rounded bg-slate-100 font-mono">HomeTabType.rcmd</code></td>
+              <td class="py-3 px-3.5 sm:px-4">桌面端无右下角刷新按钮且快捷键无效</td>
+              <td class="py-3 px-3.5 sm:px-4 font-medium text-sky-700">补齐悬浮刷新按钮与快捷键 Tab 分支</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 页脚 -->
+  <footer class="border-t border-slate-200 bg-white py-6 sm:py-8 text-center text-xs text-slate-500">
+    <div class="max-w-5xl mx-auto px-4">
+      <p>PiliPlus_Custom 选推模块（BiliFeed）架构说明文档</p>
+      <p class="mt-1">构建版本：dev-sync-2.2.1 (e84f7fb7e) • 2026</p>
+    </div>
+  </footer>
+
+  <script>
+    mermaid.initialize({
+      startOnLoad: true,
+      securityLevel: 'loose',
+      theme: 'base',
+      flowchart: {
+        useMaxWidth: true,
+        htmlLabels: true,
+        curve: 'basis'
+      }
+    });
+  </script>
+</body>
+</html>
