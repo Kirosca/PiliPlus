@@ -9,6 +9,8 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// 选推规则管理设置页（路由 `/curatedFeedSetting`）
+/// 支持规则增删改、开关启停、拖拽排序、语法实时解析预览及 JSON 导入导出。
 class BiliFeedSettingPage extends StatefulWidget {
   const BiliFeedSettingPage({super.key});
 
@@ -17,7 +19,7 @@ class BiliFeedSettingPage extends StatefulWidget {
 }
 
 class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
-
+  /// 实时解析输入框中的布尔筛选语法，渲染为可读的维度说明卡片（输入为空时展示语法帮助）
   Widget _buildRuleExplanation(String text, ColorScheme colorScheme) {
     final query = BiliFilterEngine.parseSearchQuery(text);
     if (!query.hasRules && text.trim().isEmpty) {
@@ -332,6 +334,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
   @override
   void dispose() {
     SmartDialog.dismiss(tag: 'feed_rule_reset_undo');
+    // 退出设置页时若规则有改动，清空旧缓存并通知选推控制器重置拉取
     if (_hasChanged) {
       BiliFeedStorage.clearLastFeedItems();
       if (Get.isRegistered<BiliFeedController>()) {
@@ -341,11 +344,13 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
     super.dispose();
   }
 
+  /// 从本地存储读取规则列表并刷新界面
   void _loadRules() {
     rules = BiliFeedStorage.getRules();
     setState(() {});
   }
 
+  /// 重新计算排序序号并持久化保存规则列表
   Future<void> _saveRules() async {
     _hasChanged = true;
     for (int i = 0; i < rules.length; i++) {
@@ -354,6 +359,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
     await BiliFeedStorage.saveRules(rules);
   }
 
+  /// 弹出添加或编辑规则对话框（内含实时语法解析预览）
   void _addOrEditRule([BiliFeedRule? existingRule]) {
     final textController =
         TextEditingController(text: existingRule?.keyword ?? '');
@@ -431,6 +437,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
     );
   }
 
+  /// 删除指定索引的规则并立即持久化
   void _deleteRule(int index) {
     rules.removeAt(index);
     _saveRules();
@@ -438,6 +445,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
     SmartDialog.showToast('已删除');
   }
 
+  /// 弹出二次确认对话框，防止误触清空自定义规则
   void _resetDefaults() {
     showDialog(
       context: context,
@@ -471,7 +479,9 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
     );
   }
 
+  /// 执行重置为默认规则，并保留原规则快照以支持 5 秒内撤回
   void _executeResetWithUndo() {
+    // 深拷贝当前规则列表作为撤回备份
     final backupRules = rules
         .map((r) => BiliFeedRule(
               id: r.id,
@@ -482,6 +492,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
             ))
         .toList();
 
+    // 生成默认规则并持久化
     rules = BiliFeedStorage.defaultKeywords.asMap().entries.map((entry) {
       return BiliFeedRule(
         id: 'default_${entry.key}',
@@ -496,6 +507,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
     _showUndoToast(backupRules);
   }
 
+  /// 在底部弹出带「撤回」按钮的 5 秒悬浮提示条
   void _showUndoToast(List<BiliFeedRule> backupRules) {
     SmartDialog.dismiss(tag: 'feed_rule_reset_undo');
     final theme = Theme.of(context);
@@ -570,6 +582,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
     );
   }
 
+  /// 打开规则 JSON 导入/导出弹窗（支持纯数组、`curatedFeedRules` 或 `rules` 包装对象）
   void _showImportExport() {
     showImportExportDialog<dynamic>(
       context,
@@ -650,9 +663,11 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
       ),
       body: CustomScrollView(
         slivers: [
+          // 可拖拽排序的规则列表，支持长按/拖动手柄调整优先级顺序
           SliverReorderableList(
             itemCount: rules.length,
             onReorder: (oldIndex, newIndex) {
+              // Flutter ReorderableList 向下拖拽时 newIndex 包含原占位，需减 1 修正
               if (oldIndex < newIndex) {
                 newIndex -= 1;
               }

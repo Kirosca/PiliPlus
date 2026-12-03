@@ -3,6 +3,7 @@ import 'package:PiliPlus/models/model_rec_video_item.dart';
 import 'package:PiliPlus/models/model_video.dart';
 import 'package:PiliPlus/models/search/result.dart';
 
+/// 选推视频作者信息模型（继承通用 BaseOwner 以复用视频卡片组件）
 class BiliFeedOwner extends BaseOwner {
   BiliFeedOwner({int? mid, String? name}) {
     this.mid = mid;
@@ -20,6 +21,7 @@ class BiliFeedOwner extends BaseOwner {
       );
 }
 
+/// 选推视频统计数据模型（播放量、弹幕数、点赞数）
 class BiliFeedStat extends BaseStat {
   BiliFeedStat({int? view, int? danmu, int? like}) {
     this.view = view;
@@ -40,7 +42,9 @@ class BiliFeedStat extends BaseStat {
       );
 }
 
+/// 选推信息流视频卡片模型（继承 BaseRcmdVideoItemModel，直接兼容通用 VideoCardV 渲染）
 class BiliFeedVideoItemModel extends BaseRcmdVideoItemModel {
+  /// 命中该视频的选推规则关键词（用于溯源）
   String? fromKeyword;
 
   BiliFeedVideoItemModel({
@@ -72,6 +76,7 @@ class BiliFeedVideoItemModel extends BaseRcmdVideoItemModel {
     this.rcmdReason = rcmdReason;
   }
 
+  /// 将搜索接口返回的 SearchVideoItemModel 转换为选推卡片模型
   factory BiliFeedVideoItemModel.fromSearchItem(
     SearchVideoItemModel item, [
     String? keyword,

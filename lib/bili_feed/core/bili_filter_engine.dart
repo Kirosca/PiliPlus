@@ -3,12 +3,21 @@ import 'package:PiliPlus/models/search/result.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 
+/// 过滤条件的作用目标维度：标题、视频标签、UP 主名称
 enum FilterTarget { title, tag, author }
 
+/// 词法解析后的单个过滤词元
 class FilterToken {
+  /// 是否为负向排除条件（以 `-` 开头）
   final bool isNeg;
+
+  /// 匹配目标维度（标题 / Tag / UP 主）
   final FilterTarget target;
+
+  /// 是否启用引号精确匹配
   final bool isExact;
+
+  /// 清洗并归一化（转简体、小写）后的匹配文本
   final String val;
 
   const FilterToken({
@@ -23,9 +32,15 @@ class FilterToken {
       'FilterToken(isNeg: $isNeg, target: $target, isExact: $isExact, val: $val)';
 }
 
+/// 解析后的结构化布尔查询对象
 class SearchFilterQuery {
+  /// 全局排除条件列表（任意命中即剔除，优先级最高）
   final List<FilterToken> exclusions;
+
+  /// `|` 分隔的正向分支列表（分支间为 OR 关系，分支内为 AND 关系）
   final List<List<FilterToken>> branches;
+
+  /// 是否包含有效筛选规则
   final bool hasRules;
 
   const SearchFilterQuery({
@@ -57,7 +72,7 @@ abstract final class BiliFilterEngine {
         .toLowerCase();
   }
 
-  /// 顶层按 | 切分分支
+  /// 顶层按 `|` 切分 OR 分支（例如 `A B | C` 会拆分为 `["A B", "C"]`）
   static List<String> splitByTopLevelPipe(String str) {
     final branches = <String>[];
     final buffer = StringBuffer();
@@ -77,7 +92,8 @@ abstract final class BiliFilterEngine {
     return branches;
   }
 
-  /// 带引号容错的分支词法切词
+  /// 带引号容错的分支词法切词（将单个分支字符串拆分为独立词元列表）
+  /// 支持将引号内的空格视为同一词元，例如 `-"ai 绘图"` 不会被空格拆开
   static List<String> tokenizeBranch(String branchStr) {
     final tokens = <String>[];
     final buffer = StringBuffer();
@@ -175,6 +191,7 @@ abstract final class BiliFilterEngine {
   }
 
   /// 结构化解析检索式为布尔查询对象
+  /// 规则：负向词元（`-` 开头）统一归入全局 `exclusions`；正向词元按 `|` 分支归入 `branches`
   static SearchFilterQuery parseSearchQuery(String keyword) {
     final cleaned = cleanText(keyword);
     if (cleaned.isEmpty) {
@@ -185,10 +202,12 @@ abstract final class BiliFilterEngine {
       );
     }
 
+    // 1. 先按顶层 | 切分多个 OR 分支
     final branchStrings = splitByTopLevelPipe(cleaned);
     final exclusions = <FilterToken>[];
     final branches = <List<FilterToken>>[];
 
+    // 2. 对每个分支做词法切词与 Token 解析，分离负向排除与正向条件
     for (final bStr in branchStrings) {
       final rawTokens = tokenizeBranch(bStr);
       final posTokens = <FilterToken>[];
@@ -215,6 +234,7 @@ abstract final class BiliFilterEngine {
   }
 
   /// 提取用于发送给 B 站 API 的搜索词（智能脱壳与负向规则剥离）
+  /// 例如输入 `@影视飓风 "相机" -广告` -> 剥离语法符号后发送 `影视飓风 相机` 给 B 站接口
   static String cleanKeyword(String keyword) {
     if (keyword.trim().isEmpty) return '';
     final query = parseSearchQuery(keyword);
@@ -250,7 +270,7 @@ abstract final class BiliFilterEngine {
     final query = parseSearchQuery(keyword);
 
     final filteredList = list.where((item) {
-      // 0. 黑名单 UP 主一票否决
+      // 0. 黑名单 UP 主一票否决（检查全局黑名单与本地偏好黑名单）
       final authorMid = item.owner?.mid;
       if (authorMid != null &&
           (GlobalData().blackMids.contains(authorMid) ||
@@ -258,7 +278,7 @@ abstract final class BiliFilterEngine {
         return false;
       }
 
-      // 规则存在时执行安检过滤
+      // 规则存在时执行安检过滤（将视频标题、UP 主名、Tag 列表统一转简体小写后比对）
       if (query.hasRules) {
         final videoTitle = cleanText(item.title ?? '');
         final videoAuthor = cleanText(item.owner?.name ?? '');
