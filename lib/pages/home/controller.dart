@@ -61,6 +61,9 @@ class HomeController extends GetxController
   }
 
   @override
+  void animateToTop() => controller.animateToTop();
+
+  @override
   Future<void> onRefresh() => controller.onRefresh();
 
   @override
