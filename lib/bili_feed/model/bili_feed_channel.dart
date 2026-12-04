@@ -1,5 +1,11 @@
 /// 选推频道配置模型：首页每个独立的「选推」Tab 对应一个频道实例
 class BiliFeedChannel {
+  /// 频道名称最大字数（含默认频道）
+  static const int maxNameLength = 5;
+
+  /// 选推频道数量上限（含默认频道）
+  static const int maxCount = 10;
+
   /// 频道唯一标识（默认频道为 `'default'`，新建频道使用时间戳生成）
   final String id;
 
@@ -30,10 +36,17 @@ class BiliFeedChannel {
       BiliFeedChannel(
         id: json['id'] as String? ??
             DateTime.now().millisecondsSinceEpoch.toString(),
-        name: (json['name'] as String?)?.trim().isNotEmpty == true
-            ? (json['name'] as String).trim()
-            : '选推',
+        name: normalizeName(json['name'] as String?),
         enabled: json['enabled'] as bool? ?? true,
         order: json['order'] as int? ?? 0,
       );
+
+  /// 规范化频道名称：去除首尾空白、空值回退为「选推」并截断至 [maxNameLength]
+  static String normalizeName(String? raw) {
+    final name = raw?.trim() ?? '';
+    if (name.isEmpty) return '选推';
+    return name.length > maxNameLength
+        ? name.substring(0, maxNameLength)
+        : name;
+  }
 }

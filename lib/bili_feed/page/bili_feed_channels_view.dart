@@ -94,6 +94,12 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
   }
 
   void _addChannel() {
+    if (channels.length >= BiliFeedChannel.maxCount) {
+      SmartDialog.showToast(
+        '最多支持 ${BiliFeedChannel.maxCount} 个选推频道',
+      );
+      return;
+    }
     final nameController = TextEditingController();
     bool useDefaultTemplate = true;
 
@@ -110,10 +116,10 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                   TextField(
                     controller: nameController,
                     autofocus: true,
-                    maxLength: 12,
+                    maxLength: BiliFeedChannel.maxNameLength,
                     decoration: const InputDecoration(
                       labelText: '频道名称（显示在首页顶部 Tab）',
-                      hintText: '例如：科技、摄影、学习',
+                      hintText: '例如：科技、摄影、学习（最多 5 字）',
                       border: OutlineInputBorder(),
                     ),
                   ),
@@ -142,6 +148,18 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                     final name = nameController.text.trim();
                     if (name.isEmpty) {
                       SmartDialog.showToast('请输入频道名称');
+                      return;
+                    }
+                    if (name.length > BiliFeedChannel.maxNameLength) {
+                      SmartDialog.showToast(
+                        '频道名称最多 ${BiliFeedChannel.maxNameLength} 个字',
+                      );
+                      return;
+                    }
+                    if (channels.length >= BiliFeedChannel.maxCount) {
+                      SmartDialog.showToast(
+                        '最多支持 ${BiliFeedChannel.maxCount} 个选推频道',
+                      );
                       return;
                     }
                     final id = DateTime.now().millisecondsSinceEpoch.toString();
@@ -182,9 +200,9 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
           content: TextField(
             controller: nameController,
             autofocus: true,
-            maxLength: 12,
+            maxLength: BiliFeedChannel.maxNameLength,
             decoration: const InputDecoration(
-              labelText: '频道名称',
+              labelText: '频道名称（最多 5 字）',
               border: OutlineInputBorder(),
             ),
           ),
@@ -198,6 +216,12 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                 final newName = nameController.text.trim();
                 if (newName.isEmpty) {
                   SmartDialog.showToast('频道名称不能为空');
+                  return;
+                }
+                if (newName.length > BiliFeedChannel.maxNameLength) {
+                  SmartDialog.showToast(
+                    '频道名称最多 ${BiliFeedChannel.maxNameLength} 个字',
+                  );
                   return;
                 }
                 channel.name = newName;
@@ -315,7 +339,8 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
               child: Text(
-                '启用的频道将按顺序显示在首页顶部 Tab 栏，点击频道可独立配置筛选规则。',
+                '启用的频道将按顺序显示在首页顶部 Tab 栏，点击频道可独立配置筛选规则。'
+                '最多支持 ${BiliFeedChannel.maxCount} 个频道，名称最多 ${BiliFeedChannel.maxNameLength} 个字。',
                 style: TextStyle(
                   fontSize: 12.5,
                   color: colorScheme.onSurfaceVariant,
