@@ -122,7 +122,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                     contentPadding: EdgeInsets.zero,
                     value: useDefaultTemplate,
                     title: const Text('使用默认推荐词条模板', style: TextStyle(fontSize: 14)),
-                    subtitle: const Text('勾选后自动填入 @影视飓风 / TED / 斯坦福',
+                    subtitle: const Text('勾选后自动填入 @影视飓风 / TED 演讲 / 斯坦福',
                         style: TextStyle(fontSize: 12)),
                     onChanged: (val) {
                       setDialogState(() {
