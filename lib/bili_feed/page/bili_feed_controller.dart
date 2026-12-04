@@ -286,9 +286,9 @@ class BiliFeedController extends GetxController
   }
 
   @override
-  void dispose() {
+  void onClose() {
     scrollController.dispose();
-    super.dispose();
+    super.onClose();
   }
 
   /// 根据本地最新启用的规则列表重建所有 Worker
@@ -312,7 +312,7 @@ class BiliFeedController extends GetxController
             : item.id?.toString() ?? '';
   }
 
-  /// 调度多词条 Worker 拉取并组装一批新视频（单批上限 21 条）
+  /// 调度多词条 Worker 拉取并组装一批新视频（单批上限 15 条）
   /// 流程：检测规则指纹 -> 串行补仓 -> 均分配额抽取 -> 余数按存量降序补位 -> 落盘页码 -> 随机打散
   Future<List<BiliFeedVideoItemModel>> _fetchBatch() async {
     // 1. 每次拉取前比对规则指纹，若设置页外围修改了规则则自动重建 Worker 池
@@ -327,8 +327,8 @@ class BiliFeedController extends GetxController
     // 所有规则均被禁用时直接返回空批次
     if (_workers.isEmpty) return [];
 
-    // 2. 计算单批配额：每批最多 21 条（适配 3 列/多列网格排版），按启用规则数均分
-    const int maxTotal = 21;
+    // 2. 计算单批配额：每批最多 15 条（适配 3 列/多列网格排版），按启用规则数均分
+    const int maxTotal = 15;
     final int n = _workers.length;
     final int baseQuota = maxTotal ~/ n;
     final int minTargetPerWorker = math.max(1, baseQuota);
@@ -393,8 +393,8 @@ class BiliFeedController extends GetxController
       }
     }
 
-    // 5. 第二阶段补位：如果除不尽（21 % n != 0）或某些冷门规则出货不足，
-    //    按缓冲区剩余存量从高到低排序，依次补足剩余空位直至凑满 21 条
+    // 5. 第二阶段补位：如果除不尽（15 % n != 0）或某些冷门规则出货不足，
+    //    按缓冲区剩余存量从高到低排序，依次补足剩余空位直至凑满 15 条
     int remainingSlots = maxTotal - batch.length;
     if (remainingSlots > 0) {
       final sortedWorkers = List<_KeywordWorker>.from(_workers)
@@ -664,7 +664,7 @@ class BiliFeedController extends GetxController
     final int epoch = _requestEpoch;
     _isLoading = true;
     try {
-      final int quota = math.max(1, 21 ~/ math.max(1, _workers.length));
+      final int quota = math.max(1, 15 ~/ math.max(1, _workers.length));
       for (final worker in addedWorkers) {
         await worker.replenish(quota);
         await Future.delayed(const Duration(milliseconds: 100));

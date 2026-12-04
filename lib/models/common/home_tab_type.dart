@@ -31,7 +31,10 @@ enum HomeTabType implements EnumWithLabel {
   const HomeTabType(this.label);
 
   ScrollOrRefreshMixin Function() get ctr => switch (this) {
-    HomeTabType.curated => () => Get.putOrFind(CuratedFeedController.new),
+    HomeTabType.curated => () => Get.putOrFind(
+      CuratedFeedController.new,
+      tag: 'curated_${BiliFeedStorage.defaultChannelId}',
+    ),
     HomeTabType.live => Get.find<LiveController>,
     HomeTabType.rcmd => Get.find<RcmdController>,
     HomeTabType.hot => Get.find<HotController>,
