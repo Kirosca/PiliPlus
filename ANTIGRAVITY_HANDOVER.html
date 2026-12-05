@@ -236,8 +236,8 @@
   <header>
     <div class="badge-bar">
       <span class="badge badge-primary">PiliPlus Custom</span>
-      <span class="badge badge-success">Branch: dev-sync-2.1.4</span>
-      <span class="badge badge-warning">Commit: 4aefecf</span>
+      <span class="badge badge-success">Branch: dev-sync-2.2.1</span>
+      <span class="badge badge-warning">Commit: 4fca035be</span>
       <span class="badge badge-danger">Strict Handover</span>
     </div>
     <h1>Antigravity 跨机迁移完整项目交接文档</h1>
@@ -255,6 +255,7 @@
       <li><a href="#git">Git 分支状态与 CI/CD 构建历史</a></li>
       <li><a href="#pitfalls">避坑指南与常见故障自愈手册</a></li>
       <li><a href="#todo">新电脑接管后续待办事项</a></li>
+      <li><a href="#update-1205">2026-12-05 增量更新与品质评分调研</a></li>
     </ol>
   </nav>
 
@@ -265,7 +266,7 @@
       <li><strong>项目名称</strong>：<code>PiliPlus_Custom</code>（B 站定制化纯净/极客第三方客户端）</li>
       <li><strong>本地工作目录</strong>：<code>C:\Users\DS\.gemini\antigravity\scratch\PiliPlus_Custom</code></li>
       <li><strong>远端仓库</strong>：<code>https://github.com/Kirosca/PiliPlus.git</code></li>
-      <li><strong>核心开发分支</strong>：<code>dev-sync-2.1.4</code>（⚠️ <strong>铁律：所有代码均在此分支演进，未经指令绝不合并</strong>）</li>
+      <li><strong>核心开发分支</strong>：<code>dev-sync-2.2.1</code>（⚠️ <strong>铁律：所有代码均在此分支演进，未经指令绝不合并</strong>）</li>
       <li><strong>本地网络环境</strong>：Clash 代理端口 <code>http://127.0.0.1:7897</code>。在执行 Git/REST 请求前必须移除冲突环境变量：
         <pre><code>powershell -Command "Remove-Item Env:NO_PROXY -ErrorAction SilentlyContinue; git -c http.proxy=http://127.0.0.1:7897 &lt;命令&gt;"</code></pre>
       </li>
@@ -309,11 +310,18 @@ if (uri.contains('/cheese/') || uri.contains('bilibili://cheese')) {
 
     <h3>3.3 全链路繁简体中文通搜与过滤归一化（重点）</h3>
     <ul>
-      <li><strong>新增模块</strong>：<code>lib/utils/chinese_converter.dart</code>
+      <li><strong>新增模块</strong>：<code>lib/bili_feed/core/chinese_converter.dart</code>
         <br>基于 MediaWiki / OpenCC 标准构建（<strong>4,704 个汉字 + 367 个常用词组</strong>）。采用 Dart <code>runes</code> 逐码点精准映射，规避 UTF-16 Surrogate Pairs 拆分错位。<strong>未压缩源码 40.17 KB，打包进 APK 压缩后仅约 25.79 KB（不到 0.03 MB）</strong>。
       </li>
       <li><strong>扩展方法</strong>：<code>lib/utils/extension/string_ext.dart</code> 增加 <code>toSimplified()</code>。</li>
       <li><strong>最上游搜索</strong>：<code>SearchVideoController.cleanSearchKeyword</code> 发送前统一转为简体，获取最大化候选池；<code>_applyCustomFilter</code> 比对时全部转为简体做 <code>AND</code> 与 <code>-</code> 排除。</li>
+    </ul>
+
+    <h3>3.4 近期增量（2026-12-05）</h3>
+    <ul>
+      <li><strong>多选推频道</strong>：首页支持按频道展开多个「选推」Tab，支持新建/重命名/启停/拖拽排序/删除及全频道导入导出；频道总数上限 <strong>10 个</strong>，名称上限 <strong>5 字</strong>。</li>
+      <li><strong>分享码</strong>：支持单频道与多频道紧凑分享码导入/导出。</li>
+      <li><strong>品质评分调研</strong>：完成搜索 / 推荐 / 选推三处数据源实测，记录见 <code>docs/quality_scoring_api_probe.md</code>。</li>
     </ul>
   </section>
 
@@ -413,13 +421,16 @@ if (uri.contains('/cheese/') || uri.contains('bilibili://cheese')) {
   <section id="git">
     <h2>6. Git 分支状态与 CI/CD 构建历史</h2>
     <ul>
-      <li><strong>当前分支</strong>：<code>dev-sync-2.1.4</code></li>
+      <li><strong>当前分支</strong>：<code>dev-sync-2.2.1</code>（与 <code>origin/dev-sync-2.2.1</code> 对齐）</li>
       <li><strong>最新 Commit</strong>：
-        <br><code>4aefecf</code> - <em>feat(search,curated): normalize simplified and traditional Chinese characters for consistent search and filtering</em>
-        <br><code>5430127</code> - <em>feat(curated): exclude charging-exclusive videos from curated feed</em>
+        <br><code>4fca035be</code> - <em>Add project handover documentation</em>
+        <br><code>10cac67af</code> - <em>Document quality scoring API data probe</em>
+        <br><code>5b681d5f6</code> - <em>Limit curated feed channel count and name length</em>
+        <br><code>9a0521e38</code> - <em>Fix curated feed template description</em>（本轮拉取前远端最新）
       </li>
+      <li><strong>本轮拉取</strong>：<code>865dc4d3a</code> → <code>9a0521e38</code>，共 12 个提交（多频道、分享码、搜索过滤与刷新修复）。</li>
       <li><strong>云端打包机制</strong>：通过 <code>workflow_dispatch</code> 手动触发，不打 Git Tag，不污染 Release。</li>
-      <li><strong>最近任务</strong>：<a href="https://github.com/Kirosca/PiliPlus/actions/runs/35961783744" target="_blank" style="color:#38bdf8;">GitHub Actions Run #35961783744</a>（产物名为 <code>PiliPlus-Test-APK</code>）。</li>
+      <li><strong>最近任务</strong>：<a href="https://github.com/Kirosca/PiliPlus/actions/runs/47441031335" target="_blank" style="color:#38bdf8;">GitHub Actions Run #47441031335</a>（产物名为 <code>PiliPlus-Test-APK</code>）。</li>
     </ul>
   </section>
 
@@ -438,17 +449,59 @@ if (uri.contains('/cheese/') || uri.contains('bilibili://cheese')) {
   <section id="todo">
     <h2>8. 新电脑接管后续待办事项</h2>
     <p>当换至新电脑继续对话时，可直接向 Antigravity 发送指令：</p>
-    <pre><code>请阅读项目根目录下的 ANTIGRAVITY_HANDOVER.md，在 dev-sync-2.1.4 分支上继续开发。</code></pre>
+    <pre><code>请阅读项目根目录下的 ANTIGRAVITY_HANDOVER.md，在 dev-sync-2.2.1 分支上继续开发。</code></pre>
     <ul>
-      <li>[ ] 验证 Run #35961783744 打包出的 APK，真机测试简繁通搜与选推过滤。</li>
+      <li>[x] 多规则流横滑子 Tab（已完成：多频道选推，最多 10 个、名称最多 5 字）。</li>
+      <li>[ ] 修复 <code>SearchStat.fromJson</code> 收藏字段（<code>favorites</code> 复数）。</li>
+      <li>[ ] 实施视频品质评分算法移植与三处独立开关。</li>
+      <li>[ ] 验证 Run #47441031335 打包产物，真机回归选推与搜索。</li>
       <li>[ ] 将【选推】UI 与设置文案规范化为【主题订阅】或【定制流】。</li>
-      <li>[ ] 规划多规则流横滑子 Tab（Custom Feeds）的架构设计。</li>
       <li>[ ] 评估在设置中加入全局黑名单词库拦截面板的可行性。</li>
     </ul>
   </section>
 
+  <!-- 9. 2026-12-05 增量更新 -->
+  <section id="update-1205">
+    <h2>9. 2026-12-05 增量更新与品质评分调研</h2>
+
+    <h3>9.1 选推频道限制</h3>
+    <ul>
+      <li><strong>频道名称</strong>：最多 5 字；新建、重命名、导入均生效（导入超长自动截断）。</li>
+      <li><strong>频道总数</strong>：最多 10 个（含默认「选推」频道）；新建与导入均校验。</li>
+      <li><strong>实现位置</strong>：<code>lib/bili_feed/model/bili_feed_channel.dart</code>、<code>lib/bili_feed/page/bili_feed_channels_view.dart</code>、<code>lib/bili_feed/model/bili_feed_rule.dart</code>。</li>
+      <li><strong>提交</strong>：<code>5b681d5f6</code>。</li>
+    </ul>
+
+    <h3>9.2 视频品质评分数据源实测</h3>
+    <p>完整记录已归档：<code>docs/quality_scoring_api_probe.md</code>（提交 <code>10cac67af</code>）。核心结论：</p>
+    <table>
+      <thead>
+        <tr><th>指标</th><th>搜索</th><th>选推</th><th>推荐 App</th><th>推荐 Web / 桌面</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>播放 / 弹幕</strong></td><td>✅</td><td>✅</td><td>✅</td><td>✅</td></tr>
+        <tr><td><strong>点赞</strong></td><td>✅</td><td>✅</td><td>⚠️ 约 1/3</td><td>✅</td></tr>
+        <tr><td><strong>收藏</strong></td><td>✅ <code>favorites</code></td><td>✅（需修 key）</td><td>❌</td><td>❌</td></tr>
+        <tr><td><strong>评论</strong></td><td>✅ <code>review</code></td><td>✅</td><td>❌</td><td>❌</td></tr>
+        <tr><td><strong>分区</strong></td><td>✅ <code>typename</code></td><td>✅</td><td>✅ <code>args.tname</code></td><td>❌</td></tr>
+        <tr><td><strong>发布时间</strong></td><td>✅</td><td>✅</td><td>❌</td><td>✅</td></tr>
+      </tbody>
+    </table>
+    <div class="alert alert-warning">
+      <strong>结论</strong>：推荐页三个来源均不返回收藏/评论，只能做「有限评分 + 数据有限标注」；不要为每张卡片追加详情请求，避免触发风控。
+    </div>
+
+    <h3>9.3 待修复与实施顺序</h3>
+    <ol>
+      <li>修复 <code>SearchStat.fromJson</code> 收藏字段：<code>favorites</code>（复数），当前误读为 <code>favorite</code>。</li>
+      <li>补解析 <code>SearchVideoItemModel.typename</code> 与 App 推荐 <code>args.tname</code>。</li>
+      <li>算法移植到 <code>lib/bili_feed/core/bili_quality_scoring.dart</code>。</li>
+      <li>三处独立开关（推荐设置 ×2、搜索筛选面板 ×1）+ 卡片左上角徽章；筛选功能第二阶段再做。</li>
+    </ol>
+  </section>
+
   <footer>
-    <p>PiliPlus Custom Handover Documentation · Generated by Antigravity AI Pair Programmer</p>
+    <p>PiliPlus Custom Handover Documentation · Generated by Antigravity AI Pair Programmer · 最后更新 2026-12-05</p>
   </footer>
 </div>
 
