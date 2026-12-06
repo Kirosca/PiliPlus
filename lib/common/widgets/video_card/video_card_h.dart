@@ -22,11 +22,13 @@ class VideoCardH extends StatelessWidget {
     this.onTap,
     this.onViewLater,
     this.onRemove,
+    this.qualityBadge,
   });
   final HorizontalVideoModel videoItem;
   final VoidCallback? onTap;
   final ValueChanged<int>? onViewLater;
   final VoidCallback? onRemove;
+  final Widget? qualityBadge;
 
   void onLongPress() => imageSaveDialog(
     bvid: videoItem.bvid,
@@ -71,6 +73,18 @@ class VideoCardH extends StatelessWidget {
                               width: maxWidth,
                               height: maxHeight,
                             ),
+                            if (qualityBadge case final qBadge?)
+                              Positioned(
+                                top: 6,
+                                left: 6,
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxWidth: (maxWidth - 12)
+                                        .clamp(0.0, double.infinity),
+                                  ),
+                                  child: qBadge,
+                                ),
+                              ),
                             if (videoItem.badge case final badge?)
                               PBadge(
                                 text: badge,

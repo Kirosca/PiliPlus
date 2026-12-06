@@ -24,9 +24,11 @@ class SearchArchiveGrpc extends StatelessWidget {
   const SearchArchiveGrpc({
     super.key,
     required this.item,
+    this.qualityBadge,
   });
 
   final Arc item;
+  final Widget? qualityBadge;
 
   @override
   Widget build(BuildContext context) {
@@ -86,6 +88,18 @@ class SearchArchiveGrpc extends StatelessWidget {
                               width: maxWidth,
                               height: maxHeight,
                             ),
+                            if (qualityBadge case final qBadge?)
+                              Positioned(
+                                top: 6,
+                                left: 6,
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxWidth: (maxWidth - 12)
+                                        .clamp(0.0, double.infinity),
+                                  ),
+                                  child: qBadge,
+                                ),
+                              ),
                             if (item.isPugv)
                               const PBadge(
                                 text: '课堂',
