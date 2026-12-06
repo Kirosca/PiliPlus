@@ -23,11 +23,13 @@ import 'package:material_ui/material_ui.dart';
 class VideoCardV extends StatelessWidget {
   final BaseRcmdVideoItemModel videoItem;
   final VoidCallback? onRemove;
+  final Widget? qualityBadge;
 
   const VideoCardV({
     super.key,
     required this.videoItem,
     this.onRemove,
+    this.qualityBadge,
   });
 
   Future<void> onPushDetail() async {
@@ -113,6 +115,18 @@ class VideoCardV extends StatelessWidget {
                             height: maxHeight,
                             borderRadius: const .vertical(top: .circular(12)),
                           ),
+                          if (qualityBadge case final qBadge?)
+                            Positioned(
+                              top: 6,
+                              left: 6,
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxWidth: (maxWidth - 12)
+                                      .clamp(0.0, double.infinity),
+                                ),
+                                child: qBadge,
+                              ),
+                            ),
                           if (videoItem.duration > 0)
                             PBadge(
                               bottom: 6,

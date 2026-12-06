@@ -133,15 +133,15 @@
 
 新增 `lib/common/widgets/video_card/quality_badge.dart`：
 
-- [ ] 左上角定位（`top: 6, left: 6`）
-- [ ] 内容：分类 emoji + 名称 + 分数
-- [ ] 按 12 类品级配色
-- [ ] 限制宽度并省略，避免遮挡
-- [ ] 长按 / 点击展示评分明细
-- [ ] `VideoCardV` 增加可选 `qualityBadge`
-- [ ] `VideoCardH` 增加可选 `qualityBadge`
-- [ ] `SearchArchiveGrpc` 增加可选徽章参数
-- [ ] 参数默认 `null`，不影响其他页面
+- [x] 左上角定位（`top: 6, left: 6`）
+- [x] 内容：分类 emoji + 名称 + 分数
+- [x] 按 12 类品级配色
+- [x] 限制宽度并省略，避免遮挡
+- [x] 长按 / 点击展示评分明细
+- [x] `VideoCardV` 增加可选 `qualityBadge`
+- [x] `VideoCardH` 增加可选 `qualityBadge`
+- [x] `SearchArchiveGrpc` 增加可选徽章参数
+- [x] 参数默认 `null`，不影响其他页面
 
 ---
 
