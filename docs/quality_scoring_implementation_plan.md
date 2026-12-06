@@ -100,32 +100,32 @@
 
 新增 `lib/bili_feed/core/bili_quality_scoring.dart`：
 
-- [ ] 常量：
+- [x] 常量：
   - `QUALITY_FILTER_OPTIONS`
   - `QUALITY_CATEGORY_KEYS`
   - `HEALTH_SCORE_TRACKS` / `DEFAULT_HEALTH_TRACK`
   - `SCORE_TIER_BANDS`
   - 分区 / 教程 / 合集正则
-- [ ] 数据模型：
+- [x] 数据模型：
   - `QualityMetrics`
   - `QualityQuadrant`
   - `QualityBonus`
   - `QualityScoreDetail`
   - `QualityVideoData`
-- [ ] 函数：
+- [x] 函数：
   - `computeQualityMetrics`
   - `getQualityQuadrant`
   - `computeScoreBreakdown`
   - `computeHealthScore`
   - `formatTrackWeights`
-- [ ] 严格校验：`play <= 0` 或 `like/favorites/review` 为 `null` 时不返回评分
-- [ ] 保持脚本行为：
+- [x] 严格校验：`play <= 0` 或 `like/favorites/review` 为 `null` 时不返回评分
+- [x] 保持脚本行为：
   - 时长 / 播放加权
   - 三层评分：品级底分 + 赛道浮动 + 词条加减
   - `q-warning` 谨慎观看
   - 所有词条与阈值不裁剪、不修改
-- [ ] 用 Node 从原 JS 生成 golden vectors
-- [ ] Dart 单测逐项对拍 metrics、分类、分数、bonuses
+- [x] 用 Node 从原 JS 生成 golden vectors
+- [x] Dart 单测逐项对拍 metrics、分类、分数、bonuses
 
 ---
 
