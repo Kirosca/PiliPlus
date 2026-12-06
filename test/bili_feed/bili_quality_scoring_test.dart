@@ -11,7 +11,7 @@ void main() {
     );
     final fixtureJson =
         jsonDecode(fixtureFile.readAsStringSync()) as Map<String, dynamic>;
-    final fixedNowSec = (fixtureJson['nowMs'] as int) ~/ 1000;
+    final fixedNowMs = fixtureJson['nowMs'] as int;
     final vectors =
         (fixtureJson['vectors'] as List).cast<Map<String, dynamic>>();
 
@@ -64,7 +64,7 @@ void main() {
 
         final eval = evaluateVideoQuality(
           data,
-          nowEpochSeconds: fixedNowSec,
+          nowMs: fixedNowMs,
         );
         expect(eval, isNotNull);
 
