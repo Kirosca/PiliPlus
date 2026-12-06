@@ -179,9 +179,9 @@
 | 每周必看 | `VideoCardH` | `HotVideoItemModel` |
 | 空间内视频搜索 | `SearchArchiveGrpc` | gRPC `Arc.archive` |
 
-- [ ] 每处读取对应开关
-- [ ] 计算后把 `qualityBadge` 传给卡片
-- [ ] 开关关闭时跳过计算
+- [x] 每处读取对应开关
+- [x] 计算后把 `qualityBadge` 传给卡片
+- [x] 开关关闭时跳过计算
 
 ---
 

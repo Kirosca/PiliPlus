@@ -1,11 +1,15 @@
+import 'package:PiliPlus/bili_feed/model/bili_quality_video_data.dart';
+import 'package:PiliPlus/bili_feed/page/bili_quality_setting_view.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
+import 'package:PiliPlus/common/widgets/video_card/quality_badge.dart';
 import 'package:PiliPlus/common/widgets/video_card/video_card_h.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/model_hot_video_item.dart';
 import 'package:PiliPlus/pages/rank/zone/controller.dart';
 import 'package:PiliPlus/pages/rank/zone/widget/pgc_rank_item.dart';
 import 'package:PiliPlus/utils/grid.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -47,7 +51,10 @@ class _ZonePageState extends State<ZonePage>
         slivers: [
           SliverPadding(
             padding: const EdgeInsets.only(top: 7, bottom: 100),
-            sliver: Obx(() => _buildBody(controller.loadingState.value)),
+            sliver: Obx(() {
+              BiliQualityPrefs.version.value;
+              return _buildBody(controller.loadingState.value);
+            }),
           ),
         ],
       ),
@@ -55,6 +62,7 @@ class _ZonePageState extends State<ZonePage>
   }
 
   Widget _buildBody(LoadingState<List<dynamic>?> loadingState) {
+    final showQualityBadge = Pref.qualityBadgeRank;
     return switch (loadingState) {
       Loading() => gridSkeleton,
       Success(:final response) =>
@@ -66,6 +74,12 @@ class _ZonePageState extends State<ZonePage>
                   if (item is HotVideoItemModel) {
                     return VideoCardH(
                       videoItem: item,
+                      qualityBadge: showQualityBadge
+                          ? QualityBadge.fromData(
+                              QualityVideoData.fromHotItem(item),
+                              compact: true,
+                            )
+                          : null,
                       onRemove: () => controller.loadingState
                         ..value.data!.removeAt(index)
                         ..refresh(),
