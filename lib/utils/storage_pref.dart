@@ -1135,4 +1135,28 @@ abstract final class Pref {
 
   static bool get autoWearMedal =>
       _setting.get(SettingBoxKey.autoWearMedal, defaultValue: false);
+
+  static bool get qualityBadgeSearch =>
+      _setting.get(SettingBoxKey.qualityBadgeSearch, defaultValue: true);
+
+  static bool get qualityBadgeCurated =>
+      _setting.get(SettingBoxKey.qualityBadgeCurated, defaultValue: true);
+
+  static bool get qualityBadgeHot =>
+      _setting.get(SettingBoxKey.qualityBadgeHot, defaultValue: true);
+
+  static bool get qualityBadgeRank =>
+      _setting.get(SettingBoxKey.qualityBadgeRank, defaultValue: true);
+
+  static bool get qualityBadgeRelated =>
+      _setting.get(SettingBoxKey.qualityBadgeRelated, defaultValue: true);
+
+  static bool get qualityBadgePrecious =>
+      _setting.get(SettingBoxKey.qualityBadgePrecious, defaultValue: true);
+
+  static bool get qualityBadgeWeekly =>
+      _setting.get(SettingBoxKey.qualityBadgeWeekly, defaultValue: true);
+
+  static bool get qualityBadgeSpaceSearch =>
+      _setting.get(SettingBoxKey.qualityBadgeSpaceSearch, defaultValue: true);
 }

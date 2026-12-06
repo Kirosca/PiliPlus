@@ -1,106 +1,194 @@
 import 'package:PiliPlus/bili_feed/core/bili_quality_scoring.dart';
+import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
-class _QualityBadgeStyle {
-  final List<Color> gradient;
-  final Color borderColor;
+/// 12 类品质品级配色定义（与 JS 原版 CSS 保持一致）
+class _QualityBadgePalette {
+  final Color start;
+  final Color end;
+  final Color border;
   final Color textColor;
 
-  const _QualityBadgeStyle({
-    required this.gradient,
-    required this.borderColor,
+  const _QualityBadgePalette({
+    required this.start,
+    required this.end,
+    required this.border,
     this.textColor = Colors.white,
   });
 }
 
-/// 12 类品级配色表（1:1 对齐 bilibili-quality-scoring.js 胶囊样式）
-const Map<String, _QualityBadgeStyle> _badgeStyles = {
-  'q-hall-of-fame': _QualityBadgeStyle(
-    gradient: [Color(0xF2FFAA00), Color(0xF2FF6600)],
-    borderColor: Color(0xB3FFEBB4),
+const Map<String, _QualityBadgePalette> _palettes = {
+  'q-hall-of-fame': _QualityBadgePalette(
+    start: Color.fromRGBO(255, 170, 0, 0.95),
+    end: Color.fromRGBO(255, 102, 0, 0.95),
+    border: Color.fromRGBO(255, 235, 180, 0.70),
   ),
-  'q-viral-short': _QualityBadgeStyle(
-    gradient: [Color(0xF206B6D4), Color(0xF210B981)],
-    borderColor: Color(0xB3A5F3FC),
+  'q-viral-short': _QualityBadgePalette(
+    start: Color.fromRGBO(6, 182, 212, 0.95),
+    end: Color.fromRGBO(16, 185, 129, 0.95),
+    border: Color.fromRGBO(165, 243, 252, 0.70),
   ),
-  'q-hardcore': _QualityBadgeStyle(
-    gradient: [Color(0xEBF59E0B), Color(0xEBD97706)],
-    borderColor: Color(0x80FFD700),
+  'q-hardcore': _QualityBadgePalette(
+    start: Color.fromRGBO(245, 158, 11, 0.92),
+    end: Color.fromRGBO(217, 119, 6, 0.92),
+    border: Color.fromRGBO(255, 215, 0, 0.50),
   ),
-  'q-high-reputation': _QualityBadgeStyle(
-    gradient: [Color(0xEB00AEEC), Color(0xEB0078D7)],
-    borderColor: Color(0x80B4E6FF),
+  'q-high-reputation': _QualityBadgePalette(
+    start: Color.fromRGBO(0, 174, 236, 0.92),
+    end: Color.fromRGBO(0, 120, 215, 0.92),
+    border: Color.fromRGBO(180, 230, 255, 0.50),
   ),
-  'q-hidden-gem': _QualityBadgeStyle(
-    gradient: [Color(0xEB9333EA), Color(0xEB6366F1)],
-    borderColor: Color(0x80DCB4FF),
+  'q-hidden-gem': _QualityBadgePalette(
+    start: Color.fromRGBO(147, 51, 234, 0.92),
+    end: Color.fromRGBO(99, 102, 241, 0.92),
+    border: Color.fromRGBO(220, 180, 255, 0.50),
   ),
-  'q-balanced-masterpiece': _QualityBadgeStyle(
-    gradient: [Color(0xF2475569), Color(0xFA1E293B)],
-    borderColor: Color(0xBFE2E8F0),
+  'q-balanced-masterpiece': _QualityBadgePalette(
+    start: Color.fromRGBO(71, 85, 105, 0.95),
+    end: Color.fromRGBO(30, 41, 59, 0.98),
+    border: Color.fromRGBO(226, 232, 240, 0.75),
   ),
-  'q-opinion-storm': _QualityBadgeStyle(
-    gradient: [Color(0xF2EC4899), Color(0xF2A855F7)],
-    borderColor: Color(0xB3FBCFE8),
+  'q-opinion-storm': _QualityBadgePalette(
+    start: Color.fromRGBO(236, 72, 153, 0.95),
+    end: Color.fromRGBO(168, 85, 247, 0.95),
+    border: Color.fromRGBO(251, 207, 232, 0.70),
   ),
-  'q-heated-debate': _QualityBadgeStyle(
-    gradient: [Color(0xF22563EB), Color(0xF24F46E5)],
-    borderColor: Color(0xB3BFDBFE),
+  'q-heated-debate': _QualityBadgePalette(
+    start: Color.fromRGBO(37, 99, 235, 0.95),
+    end: Color.fromRGBO(79, 70, 229, 0.95),
+    border: Color.fromRGBO(191, 219, 254, 0.70),
   ),
-  'q-danmaku-carnival': _QualityBadgeStyle(
-    gradient: [Color(0xEBFF4466), Color(0xEBFF7828)],
-    borderColor: Color(0x80FFC8D2),
+  'q-danmaku-carnival': _QualityBadgePalette(
+    start: Color.fromRGBO(255, 68, 102, 0.92),
+    end: Color.fromRGBO(255, 120, 40, 0.92),
+    border: Color.fromRGBO(255, 200, 210, 0.50),
   ),
-  'q-warning': _QualityBadgeStyle(
-    gradient: [Color(0xEBDC2626), Color(0xEB991B1B)],
-    borderColor: Color(0x80FECACA),
+  'q-warning': _QualityBadgePalette(
+    start: Color.fromRGBO(220, 38, 38, 0.92),
+    end: Color.fromRGBO(153, 27, 27, 0.92),
+    border: Color.fromRGBO(254, 202, 202, 0.50),
   ),
-  'q-routine': _QualityBadgeStyle(
-    gradient: [Color(0xE0106E4B), Color(0xEB0A4632)],
-    borderColor: Color(0x594ADE80),
+  'q-routine': _QualityBadgePalette(
+    start: Color.fromRGBO(16, 110, 75, 0.88),
+    end: Color.fromRGBO(10, 70, 50, 0.92),
+    border: Color.fromRGBO(74, 222, 128, 0.35),
   ),
-  'q-low-sample': _QualityBadgeStyle(
-    gradient: [Color(0xD11E293B), Color(0xD11E293B)],
-    borderColor: Color(0x4094A3B8),
-    textColor: Color(0xF294A3B8),
+  'q-low-sample': _QualityBadgePalette(
+    start: Color.fromRGBO(30, 41, 59, 0.82),
+    end: Color.fromRGBO(30, 41, 59, 0.82),
+    border: Color.fromRGBO(148, 163, 184, 0.25),
+    textColor: Color.fromRGBO(203, 213, 225, 0.95),
   ),
 };
 
-const _defaultBadgeStyle = _QualityBadgeStyle(
-  gradient: [Color(0xE0106E4B), Color(0xEB0A4632)],
-  borderColor: Color(0x594ADE80),
-);
-
 /// 视频封面左上角品质评分胶囊徽章
 ///
-/// 展示「品级 emoji + 名称 + 综合参考分」，点击或长按弹出完整评分明细。
+/// - 展示品级 emoji + 名称 + 综合参考分（样本较少时隐藏分数）
+/// - 点击或长按弹出三层评分拆解明细弹窗
 class QualityBadge extends StatelessWidget {
   final QualityEvaluationResult result;
+
+  /// 是否使用更紧凑的尺寸（用于横向小封面卡片）
+  final bool compact;
 
   const QualityBadge({
     super.key,
     required this.result,
+    this.compact = false,
   });
 
-  /// 便捷构造：仅当数据完整且评分成功时返回徽章，否则返回 `null`
-  static Widget? fromVideoData(QualityVideoData data) {
-    final res = evaluateVideoQuality(data);
-    if (res == null) return null;
-    return QualityBadge(result: res);
+  /// 便捷构造：若输入数据不完整或评估返回 null，直接返回 null
+  static Widget? fromData(
+    QualityVideoData data, {
+    bool compact = false,
+  }) {
+    final evaluated = evaluateVideoQuality(data);
+    if (evaluated == null) return null;
+    return QualityBadge(result: evaluated, compact: compact);
   }
 
-  static String _formatCount(int value) {
-    if (value >= 100000000) {
-      return '${(value / 100000000).toStringAsFixed(1)}亿';
-    }
-    if (value >= 10000) {
-      return '${(value / 10000).toStringAsFixed(1)}万';
-    }
-    return value.toString();
+  @override
+  Widget build(BuildContext context) {
+    final quadrant = result.quadrant;
+    final palette =
+        _palettes[quadrant.className] ?? _palettes['q-routine']!;
+    final showScore = result.showScore;
+    final fontSize = compact ? 9.5 : 10.5;
+    final scoreFontSize = compact ? 9.0 : 10.0;
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _showDetailDialog(context),
+      onLongPress: () => _showDetailDialog(context),
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 5 : 6.5,
+          vertical: compact ? 2 : 2.5,
+        ),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [palette.start, palette.end],
+          ),
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(color: palette.border, width: 0.75),
+          boxShadow: const [
+            BoxShadow(
+              color: Color.fromRGBO(0, 0, 0, 0.28),
+              blurRadius: 6,
+              offset: Offset(0, 1.5),
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                quadrant.tag,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: palette.textColor,
+                  fontSize: fontSize,
+                  fontWeight: FontWeight.w700,
+                  height: 1.15,
+                  letterSpacing: 0.15,
+                ),
+              ),
+            ),
+            if (showScore) ...[
+              const SizedBox(width: 3),
+              Text(
+                '· ${result.scoreDetail.score}',
+                maxLines: 1,
+                style: TextStyle(
+                  color: palette.textColor.withValues(alpha: 0.92),
+                  fontSize: scoreFontSize,
+                  fontWeight: FontWeight.w600,
+                  height: 1.15,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 
-  static String _formatPubDate(int pubdate) {
-    if (pubdate <= 0) return '';
+  static String _formatNum(int num) {
+    if (num >= 100000000) {
+      return '${(num / 100000000).toStringAsFixed(1)}亿';
+    }
+    if (num >= 10000) {
+      return '${(num / 10000).toStringAsFixed(1)}万';
+    }
+    return num.toString();
+  }
+
+  static String _formatDate(int pubdate) {
     final dt = DateTime.fromMillisecondsSinceEpoch(pubdate * 1000);
     final m = dt.month.toString().padLeft(2, '0');
     final d = dt.day.toString().padLeft(2, '0');
@@ -108,10 +196,11 @@ class QualityBadge extends StatelessWidget {
   }
 
   void _showDetailDialog(BuildContext context) {
+    final colorScheme = ColorScheme.of(context);
     final quadrant = result.quadrant;
     final metrics = result.metrics;
     final detail = result.scoreDetail;
-    final colorScheme = Theme.of(context).colorScheme;
+    final data = result.data;
     final trackWeights = formatTrackWeights(quadrant.className);
 
     final bonusSummary = detail.bonusTotal != 0
@@ -120,7 +209,7 @@ class QualityBadge extends StatelessWidget {
             : ' - 词条 ${detail.bonusTotal.abs()}')
         : '';
 
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (dialogCtx) {
         return AlertDialog(
@@ -141,11 +230,11 @@ class QualityBadge extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
-                    vertical: 2,
+                    vertical: 3,
                   ),
                   decoration: BoxDecoration(
                     color: colorScheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
                     '${detail.score} 分',
@@ -160,8 +249,8 @@ class QualityBadge extends StatelessWidget {
           ),
           content: SingleChildScrollView(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   quadrant.desc,
@@ -170,12 +259,12 @@ class QualityBadge extends StatelessWidget {
                     color: colorScheme.onSurfaceVariant,
                   ),
                 ),
-                const Divider(height: 18),
+                const SizedBox(height: 10),
                 if (result.showScore) ...[
                   Text(
                     '综合参考分：${detail.score}（底分 ${detail.base} + 表现 ${detail.floatScore}$bonusSummary）',
                     style: const TextStyle(
-                      fontSize: 13,
+                      fontSize: 12.5,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -187,71 +276,67 @@ class QualityBadge extends StatelessWidget {
                       color: colorScheme.onSurfaceVariant,
                     ),
                   ),
-                ],
-                if (detail.bonuses.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: detail.bonuses.map((b) {
-                      final isPos = b.delta >= 0;
-                      final bg = isPos
-                          ? Colors.green.withValues(alpha: 0.14)
-                          : colorScheme.errorContainer;
-                      final fg = isPos
-                          ? Colors.green.shade700
-                          : colorScheme.onErrorContainer;
-                      final sign = isPos ? '+${b.delta}' : '${b.delta}';
-                      return Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: bg,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          '${b.label} $sign',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: fg,
+                  if (detail.bonuses.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: detail.bonuses.map((b) {
+                        final isPos = b.delta >= 0;
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2.5,
                           ),
-                        ),
-                      );
-                    }).toList(),
-                  ),
+                          decoration: BoxDecoration(
+                            color: isPos
+                                ? colorScheme.secondaryContainer
+                                : colorScheme.errorContainer,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            '${b.label} ${isPos ? '+${b.delta}' : '${b.delta}'}',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: isPos
+                                  ? colorScheme.onSecondaryContainer
+                                  : colorScheme.onErrorContainer,
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ],
+                  const Divider(height: 18),
                 ],
-                const Divider(height: 18),
-                if (result.data.typename?.isNotEmpty == true)
-                  _metricRow('分区', result.data.typename!),
-                _metricRow('播放量', _formatCount(metrics.play)),
-                _metricRow(
-                  '赞播比',
-                  '${(metrics.likeRatio * 100).toStringAsFixed(1)}%（${_formatCount(metrics.like)}）',
+                if (data.typename != null && data.typename!.isNotEmpty)
+                  _infoLine('📂 分区', data.typename!),
+                _infoLine('▶️ 播放量', _formatNum(metrics.play)),
+                _infoLine(
+                  '👍 赞播比',
+                  '${(metrics.likeRatio * 100).toStringAsFixed(1)}%（${_formatNum(metrics.like)}）',
                 ),
-                _metricRow(
-                  '藏播比',
-                  '${(metrics.favRatio * 100).toStringAsFixed(1)}%（${_formatCount(metrics.favorites)}）',
+                _infoLine(
+                  '⭐ 藏播比',
+                  '${(metrics.favRatio * 100).toStringAsFixed(1)}%（${_formatNum(metrics.favorites)}）',
                 ),
-                _metricRow(
-                  '藏赞比',
-                  '${(metrics.favLikeRatio * 100).toStringAsFixed(1)}%',
+                _infoLine(
+                  '💬 弹幕数',
+                  metrics.durationMinutes > 0
+                      ? '${_formatNum(metrics.danmaku)}（${metrics.danmakuDensity.toStringAsFixed(1)} 条/分）'
+                      : _formatNum(metrics.danmaku),
                 ),
-                _metricRow(
-                  '评播比',
-                  '${(metrics.reviewRatio * 100).toStringAsFixed(2)}%（${_formatCount(metrics.review)}）',
+                _infoLine(
+                  '📝 评论数',
+                  '${_formatNum(metrics.review)}（评播比 ${(metrics.reviewRatio * 100).toStringAsFixed(2)}%）',
                 ),
-                if (metrics.danmaku > 0)
-                  _metricRow(
-                    '弹幕数',
-                    metrics.durationMinutes > 0
-                        ? '${_formatCount(metrics.danmaku)}（${metrics.danmakuDensity.toStringAsFixed(1)} 条/分）'
-                        : _formatCount(metrics.danmaku),
+                if (data.duration != null && data.duration! > 0)
+                  _infoLine(
+                    '⏱️ 视频时长',
+                    DurationUtils.formatDuration(data.duration!),
                   ),
                 if (metrics.pubdate > 0)
-                  _metricRow('发布时间', _formatPubDate(metrics.pubdate)),
+                  _infoLine('📅 发布时间', _formatDate(metrics.pubdate)),
               ],
             ),
           ),
@@ -266,73 +351,26 @@ class QualityBadge extends StatelessWidget {
     );
   }
 
-  Widget _metricRow(String label, String value) {
+  Widget _infoLine(String label, String value) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 64,
-            child: Text(
-              label,
-              style: const TextStyle(fontSize: 12, color: Colors.grey),
-            ),
+          Text(
+            '$label：',
+            style: const TextStyle(fontSize: 12.5),
           ),
           Expanded(
             child: Text(
               value,
-              style: const TextStyle(fontSize: 12.5),
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final style =
-        _badgeStyles[result.quadrant.className] ?? _defaultBadgeStyle;
-    final text = result.showScore
-        ? '${result.quadrant.tag} · ${result.scoreDetail.score}'
-        : result.quadrant.tag;
-
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => _showDetailDialog(context),
-      onLongPress: () => _showDetailDialog(context),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: style.gradient,
-          ),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: style.borderColor, width: 0.7),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x47000000),
-              blurRadius: 6,
-              offset: Offset(0, 1.5),
-            ),
-          ],
-        ),
-        child: Text(
-          text,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: style.textColor,
-            fontSize: 10,
-            fontWeight: FontWeight.w700,
-            height: 1.2,
-            letterSpacing: 0.1,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
       ),
     );
   }
