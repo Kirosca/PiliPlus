@@ -187,6 +187,7 @@ class SearchVideoItemModel extends HorizontalVideoModel {
   int? id;
   String? arcurl;
   String? tag;
+  String? typename;
   int? ctime;
   bool isCharging = false;
 
@@ -197,6 +198,7 @@ class SearchVideoItemModel extends HorizontalVideoModel {
     id = json['id'];
     arcurl = json['arcurl'];
     tag = (json['tag'] as String?) ?? (json['keywords'] as String?);
+    typename = json['typename'] as String?;
     aid = json['aid'];
     bvid = json['bvid'];
     titleList = Em.regTitle(json['title']);
@@ -242,7 +244,7 @@ class SearchStat extends BaseStat {
   SearchStat.fromJson(Map<String, dynamic> json) {
     view = safeToInt(json['play']);
     danmu = safeToInt(json['danmaku']);
-    favorite = safeToInt(json['favorite']);
+    favorite = safeToInt(json['favorites'] ?? json['favorite']);
     reply = safeToInt(json['review']);
     like = safeToInt(json['like']);
   }
