@@ -149,7 +149,7 @@
 
 新增设置页 `lib/bili_feed/page/bili_quality_setting_view.dart`：
 
-- [ ] 设置键：
+- [x] 设置键：
   - `qualityBadgeSearch`
   - `qualityBadgeCurated`
   - `qualityBadgeHot`
@@ -158,11 +158,11 @@
   - `qualityBadgePrecious`
   - `qualityBadgeWeekly`
   - `qualityBadgeSpaceSearch`
-- [ ] 默认全部开启
-- [ ] 搜索页：在「仅匹配标题」下方增加快捷开关
-- [ ] 选推：在「选推频道与规则管理」同级下方增加快捷开关
-- [ ] 热门 / 排行榜 / 相关视频 / 入站必刷 / 每周必看 / 空间搜索：集中在品质设置页
-- [ ] 关闭时完全不计算、不渲染徽章
+- [x] 默认全部开启
+- [x] 搜索页：在「仅匹配标题」下方增加快捷开关
+- [x] 选推：在「选推频道与规则管理」同级下方增加快捷开关
+- [x] 热门 / 排行榜 / 相关视频 / 入站必刷 / 每周必看 / 空间搜索：集中在品质设置页
+- [x] 关闭时完全不计算、不渲染徽章
 
 ---
 

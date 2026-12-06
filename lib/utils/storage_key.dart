@@ -261,6 +261,14 @@ abstract final class SettingBoxKey {
       curatedFeedChannels = 'curatedFeedChannels',
       curatedFeedRules = 'curatedFeedRules',
       curatedFeedLastData = 'curatedFeedLastData',
+      qualityBadgeSearch = 'qualityBadgeSearch',
+      qualityBadgeCurated = 'qualityBadgeCurated',
+      qualityBadgeHot = 'qualityBadgeHot',
+      qualityBadgeRank = 'qualityBadgeRank',
+      qualityBadgeRelated = 'qualityBadgeRelated',
+      qualityBadgePrecious = 'qualityBadgePrecious',
+      qualityBadgeWeekly = 'qualityBadgeWeekly',
+      qualityBadgeSpaceSearch = 'qualityBadgeSpaceSearch',
       appFont = 'appFont',
       foldDepth = 'foldDepth';
 }

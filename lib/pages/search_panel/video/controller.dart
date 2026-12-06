@@ -7,9 +7,12 @@ import 'package:PiliPlus/models/search/result.dart';
 import 'package:PiliPlus/pages/search/widgets/search_text.dart';
 import 'package:PiliPlus/pages/search_panel/controller.dart';
 import 'package:PiliPlus/bili_feed/bili_feed_hook.dart';
+import 'package:PiliPlus/bili_feed/page/bili_quality_setting_view.dart';
 import 'package:PiliPlus/utils/app_scheme.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
+import 'package:PiliPlus/utils/storage.dart';
+import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
@@ -333,6 +336,25 @@ class SearchVideoController
                         },
                       ),
                     ),
+                  ],
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('显示视频品质徽章', style: TextStyle(fontSize: 16)),
+                    Obx(() {
+                      BiliQualityPrefs.version.value;
+                      return Switch(
+                        value: Pref.qualityBadgeSearch,
+                        onChanged: (val) async {
+                          await BiliQualityPrefs.setEnabled(
+                            SettingBoxKey.qualityBadgeSearch,
+                            val,
+                          );
+                          loadingState.refresh();
+                        },
+                      );
+                    }),
                   ],
                 ),
                 const Divider(),
