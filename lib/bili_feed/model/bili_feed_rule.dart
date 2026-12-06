@@ -131,10 +131,6 @@ class BiliFeedStorage {
       throw '数据格式错误，须为频道数组';
     }
 
-    if (list.whereType<Map>().length > BiliFeedChannel.maxCount) {
-      throw '频道数量超过上限（最多 ${BiliFeedChannel.maxCount} 个）';
-    }
-
     final newChannels = <BiliFeedChannel>[];
     for (int i = 0; i < list.length; i++) {
       final entry = list[i];

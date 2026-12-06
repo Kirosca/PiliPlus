@@ -3,9 +3,6 @@ class BiliFeedChannel {
   /// 频道名称最大字数（含默认频道）
   static const int maxNameLength = 5;
 
-  /// 选推频道数量上限（含默认频道）
-  static const int maxCount = 10;
-
   /// 频道唯一标识（默认频道为 `'default'`，新建频道使用时间戳生成）
   final String id;
 

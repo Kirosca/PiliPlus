@@ -21,6 +21,7 @@ class HomeController extends GetxController
   late List<HomeTabEntry> tabEntries;
   List<HomeTabType> get tabs => tabEntries.map((e) => e.type).toList();
   final RxInt tabsRevision = 0.obs;
+  final RxInt activeTabIndex = 0.obs;
   late TabController tabController;
 
   RxBool? showTopBar;
@@ -123,14 +124,22 @@ class HomeController extends GetxController
     return entries;
   }
 
+  void _onTabChanged() {
+    if (activeTabIndex.value != tabController.index) {
+      activeTabIndex.value = tabController.index;
+    }
+  }
+
   void setTabConfig() {
     tabEntries = _buildTabEntries();
     final rcmdIdx = tabEntries.indexWhere((e) => e.type == HomeTabType.rcmd);
+    final initIdx = max(0, rcmdIdx);
     tabController = TabController(
-      initialIndex: max(0, rcmdIdx),
+      initialIndex: initIdx,
       length: tabEntries.length,
       vsync: this,
-    );
+    )..addListener(_onTabChanged);
+    activeTabIndex.value = initIdx;
   }
 
   /// 热更新首页 Tab 栏（在选推频道增删、改名、排序或启停后调用，无需重启 App）
@@ -148,18 +157,21 @@ class HomeController extends GetxController
     }
 
     final oldController = tabController;
+    oldController.removeListener(_onTabChanged);
     tabEntries = newEntries;
     tabController = TabController(
       initialIndex: newIndex,
       length: tabEntries.length,
       vsync: this,
-    );
+    )..addListener(_onTabChanged);
+    activeTabIndex.value = newIndex;
     tabsRevision.value++;
     WidgetsBinding.instance.addPostFrameCallback((_) => oldController.dispose());
   }
 
   @override
   void dispose() {
+    tabController.removeListener(_onTabChanged);
     tabController.dispose();
     super.dispose();
   }

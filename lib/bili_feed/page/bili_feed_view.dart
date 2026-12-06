@@ -8,6 +8,7 @@ import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/common/widgets/video_card/video_card_v.dart';
 import 'package:PiliPlus/http/loading_state.dart';
+import 'package:PiliPlus/pages/home/controller.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -29,14 +30,64 @@ class BiliFeedPage extends StatefulWidget {
 
 class _BiliFeedPageState extends State<BiliFeedPage>
     with AutomaticKeepAliveClientMixin {
-  late final controller = Get.putOrFind(
+  /// 仅保活当前 Tab 及左右相邻 2 个 Tab 的控制器，其余远端频道自动回收（切回时由 100 条本地缓存秒开）
+  static const int _keepAliveRadius = 2;
+
+  String get _controllerTag => 'curated_${widget.channelId}';
+
+  late final BiliFeedController controller = Get.putOrFind(
     () => BiliFeedController(channelId: widget.channelId),
-    tag: 'curated_${widget.channelId}',
+    tag: _controllerTag,
   );
 
-  /// 保持 Tab 页签切换时滚动位置与列表状态不被销毁
+  bool _shouldKeepAlive = true;
+  Worker? _tabIndexWorker;
+  Worker? _tabsRevWorker;
+
   @override
-  bool get wantKeepAlive => true;
+  void initState() {
+    super.initState();
+    _shouldKeepAlive = _computeShouldKeepAlive();
+    if (Get.isRegistered<HomeController>()) {
+      final homeCtr = Get.find<HomeController>();
+      _tabIndexWorker = ever(homeCtr.activeTabIndex, (_) => _syncKeepAlive());
+      _tabsRevWorker = ever(homeCtr.tabsRevision, (_) => _syncKeepAlive());
+    }
+  }
+
+  bool _computeShouldKeepAlive() {
+    if (!Get.isRegistered<HomeController>()) return true;
+    final homeCtr = Get.find<HomeController>();
+    final myIdx = homeCtr.tabEntries.indexWhere(
+      (e) => e.channelId == widget.channelId,
+    );
+    if (myIdx < 0) return false;
+    return (myIdx - homeCtr.activeTabIndex.value).abs() <= _keepAliveRadius;
+  }
+
+  void _syncKeepAlive() {
+    final next = _computeShouldKeepAlive();
+    if (next != _shouldKeepAlive) {
+      _shouldKeepAlive = next;
+      updateKeepAlive();
+    }
+  }
+
+  @override
+  void dispose() {
+    _tabIndexWorker?.dispose();
+    _tabsRevWorker?.dispose();
+    // 离开保活窗口被释放时同步回收对应频道控制器，控制无限频道场景下的内存占用
+    if (!_shouldKeepAlive &&
+        Get.isRegistered<BiliFeedController>(tag: _controllerTag)) {
+      Get.delete<BiliFeedController>(tag: _controllerTag, force: true);
+    }
+    super.dispose();
+  }
+
+  /// 在保活窗口内保持 Tab 页签切换时滚动位置与列表状态不被销毁
+  @override
+  bool get wantKeepAlive => _shouldKeepAlive;
 
   @override
   Widget build(BuildContext context) {
