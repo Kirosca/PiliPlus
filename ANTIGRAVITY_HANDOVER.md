@@ -1,7 +1,7 @@
 # Antigravity 会话与跨机交接文档 (Project Handover)
 
-> **更新时间**：2026-12-05  
-> **当前分支**：`dev-sync-2.2.1` (已与远端 `origin/dev-sync-2.2.1` 完全对齐，Commit: `4fca035be`)  
+> **更新时间**：2026-12-07  
+> **当前分支**：`dev-sync-2.2.1` (本地领先 `origin/dev-sync-2.2.1`，包含视频品质评分与选推无限频道 Phase 1–7 全部提交，尚未推送)  
 > **分支现状总览**：
 > - `dev-sync-2.2.1`：**当前主力开发分支**（Commit `4fca035be`；已合入上游官方 **2.2.1 正式版**、后续 12 个远端提交，并包含频道上限、品质评分调研与交接文档提交，对齐 `origin/dev-sync-2.2.1`）；
 > - `dev-sync-2.2.0.2`：2.2.0.2 开发分支（历史记录，远端状态需按需核对）；
@@ -32,10 +32,12 @@
 - **自研信息流引擎（`bili_feed`）**：
   - 检索过滤、多维度打分、规则引擎及设置界面均完整就绪。
 - **多选推频道（Custom Feed）**：
-  - 支持多个首页选推 Tab，频道管理页支持新建/重命名/启停/排序/删除及整体导入导出；最多 10 个频道，名称最多 5 字。
-- **视频品质评分（调研完成，待实施）**：
-  - 已实测搜索 / 推荐 / 选推三处接口字段，记录见 `docs/quality_scoring_api_probe.md`；
-  - 结论：搜索与选推数据完整；推荐页缺少收藏/评论，只能做有限评分并标注「数据有限」。
+  - 支持无限个首页选推 Tab（名称最多 5 字），频道管理页支持新建/重命名/启停/排序/删除及整体导入导出；
+  - 已接入全局单并发有序请求调度器（`BiliFeedRequestScheduler`：刷新优先、按频道 `order` 升序、180ms 间隔、同频道合并与取消）与远端 Tab 控制器回收（保留当前及相邻 ±2 个 Tab）。
+- **视频品质评分（一期代码与单测已完成，待 IDE/CI 验证与真机验收）**：
+  - 1:1 移植 `bilibili-quality-scoring.js` v3.1.3 核心算法至 `lib/bili_feed/core/bili_quality_scoring.dart`，并用 Node 生成覆盖 12 类品级的 golden vectors 对拍单测；
+  - 修复 `SearchStat.fromJson` 收藏字段（`favorites` 复数），补齐 `typename` / `tag` / `favorite` / `reply` 及 gRPC `Arc.archive` 适配器；
+  - 封面左上角 `QualityBadge` 已接入 8 个数据完整页面（搜索、选推、热门、排行榜/分区、相关视频、入站必刷、每周必看、UP 主空间内视频搜索），设置页 `BiliQualitySettingPage`（路由 `/qualityBadgeSetting`）与搜索/选推快捷开关默认全开。
 - **离线缓存无损 MP4 导出服务**：
   - `lib/bili_feed/core/bili_export_service.dart` 正常。
   - 原生交互通道 `AndroidHelper.java` 与 `MediaHelper.java` 均已完成适配。
@@ -65,15 +67,6 @@
 ### 📌 备忘需求 6：可远程动态更新的社区信息流订阅体系 (Community Feeds & Remote Sync)
 - **目标**：对标 Bluesky Feed Generator，用户可订阅远程规则源并静默自动热同步。
 
-### 📌 备忘需求 7：视频品质评分与筛选（进行中）
-- **状态**：调研完成，待实施。
-- **实测结论**：
-  - 搜索/选推：具备播放、点赞、收藏、评论、弹幕、分区、发布时间；
-  - 推荐 App：仅播放、弹幕、分区（`args.tname`）、时长，点赞约 1/3 可从文案解析；
-  - 推荐 Web/桌面：播放、点赞、弹幕、发布时间，无分区；
-  - 推荐三源均无收藏/评论，只能做「有限评分 + 数据有限标注」。
-- **实施顺序**：
-  1. 修复 `SearchStat.fromJson` 收藏字段（接口为 `favorites` 复数）；
-  2. 补解析 `SearchVideoItemModel.typename` 与 App 推荐 `args.tname`；
-  3. 算法移植至 `lib/bili_feed/core/bili_quality_scoring.dart`；
-  4. 三处独立开关 + 卡片左上角徽章（先展示，后筛选）。
+### 📌 备忘需求 7：视频品质评分与筛选（一期已完成，二期筛选待启动）
+- **状态**：✅ 一期（选推无限频道 + 1:1 打分引擎 + 封面左上角徽章 + 8 页独立开关与接入 + 单测）已实施并本地提交，待 IDE/CI 执行 `flutter analyze` / `flutter test` 与手工验收；详见 `docs/quality_scoring_implementation_plan.md`。
+- **二期待办**：基于品质分类与分数的筛选、排序、最低分门槛。
