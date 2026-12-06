@@ -1,8 +1,8 @@
 # 视频品质评分数据源实测记录
 
 > 测试日期：2026-12-05
-> 测试目的：确认「搜索页 / 选推 / 首页推荐」三处视频卡片是否具备品质评分所需的互动数据
-> 测试方式：Node.js 直接请求 B 站真实接口（未登录、带 WBI 签名、随机 buvid3）
+> 测试目的：确认搜索 / 选推 / 首页推荐 / UP 主空间等视频场景是否具备品质评分所需数据
+> 测试方式：Node.js 直接请求 B 站真实接口（未登录；WBI 签名、真实 buvid3/buvid4 指纹、App appkey/ts/sign）
 > 测试脚本：临时文件，运行后已删除
 
 ---
@@ -13,9 +13,10 @@
 2. 推荐页能拿到的数据因来源而异：
    - **App 推荐**：播放、弹幕、分区（`args.tname`）、时长；点赞约 1/3 可从「X万点赞」文案解析；**无发布时间**。
    - **Web / 桌面端推荐**：播放、点赞、弹幕、时长、发布时间；**无分区**。
-3. **搜索页字段最完整**：包含 `play / like / favorites / review / danmaku / typename / tag / pubdate / duration`。
+3. **搜索页、热门、排行榜/分区、相关视频、入站必刷等公开接口字段完整**：搜索包含 `play / like / favorites / review / danmaku / typename / tag / pubdate / duration`；其余场景的 `stat` 含 `view / like / danmaku / reply / favorite / coin / share`，并带 `tname`、`pubdate`，可直接做完整评分。
 4. 发现一个现有解析问题：搜索接口返回的是 **`favorites`（复数）**，而当前 `SearchStat.fromJson` 读取的是 `json['favorite']`（单数），导致收藏数实际永远取不到。**接入品质评分前必须先修。**
 5. 要补齐推荐页的收藏/评论，只能对每条视频额外请求详情/统计接口（一页 20–30 次），存在明显限流风险，不建议采用。
+6. **UP 主空间主视频列表同样缺少点赞/收藏**：Web 与 App 空间接口实测均只有播放、弹幕（Web 另有评论），只能做有限评分；但**空间内的视频搜索**走 gRPC，`stat` 字段完整，可做完整评分。
 
 ---
 
@@ -110,6 +111,17 @@ favorite = safeToInt(json['favorite']); // 实际应为 favorites
 
 - 第二次搜索请求被限流返回 0 条，说明连续请求需控制频率；本次结论以首次成功的 20 条为准。
 
+### 3.5 其他完整数据场景（补充实测）
+
+| 场景 | 接口 | 视频条数 | `stat` 字段 |
+|---|---|---|---|
+| 热门 | `/x/web-interface/popular` | 20 / 20 | `view, danmaku, reply, favorite, coin, share, like, ...` |
+| 排行榜 / 首页分区 | `/x/web-interface/ranking/v2` | 100 / 100 | 同上 |
+| 视频详情页相关视频 | `/x/web-interface/archive/related` | 40 / 40 | 同上 |
+| 入站必刷 | `/x/web-interface/popular/precious` | 98 / 98 | 同上 |
+
+以上场景均含 `tname`（分区）与 `pubdate`（发布时间），可直接做完整评分；项目里对应模型为 `HotVideoItemModel` / `HotStat`。
+
 ---
 
 ## 4. 对品质评分功能的影响
@@ -158,13 +170,71 @@ favorite = safeToInt(json['favorite']); // 实际应为 favorites
 
 本次探测脚本为临时文件（`tool/_probe_*.mjs`），运行后已删除。复现时按第 2 节参数与 WBI 签名流程请求即可；注意：
 
-- 未登录请求可能遇到 `-412 / -352` 风控，需要合理 UA、`Referer` 与随机 `buvid3`。
+- 未登录请求可能遇到 `-412 / -352` 风控，需要合理 UA、`Referer` 与指纹 Cookie。
+- 空间接口需要真实 `buvid3` / `buvid4`（`/x/frontend/finger/spi`）与 `dm_img_*` 参数；App 空间还需 `appkey + ts + sign`。
 - 搜索/推荐接口连续请求可能返回空列表，应加间隔并避免高频调用。
 - 接口字段可能随 B 站版本调整，接入前建议再次抽样验证。
 
 ---
 
-## 6. 相关代码位置
+## 6. UP 主空间视频专项实测（2026-12-05 追加）
+
+### 6.1 测试突破
+
+前几轮空间接口返回 `-352` / `-400`，原因是缺少真实设备指纹与 App 签名。补齐后均返回 `code 0`：
+
+1. 请求 `/x/frontend/finger/spi` 获取真实 `b_3` / `b_4`，作为 `buvid3` / `buvid4` Cookie，并附带 `b_nut`。
+2. Web 空间接口：在 WBI 签名基础上补齐 `dm_img_list`、`dm_img_str`、`dm_cover_img_str`、`dm_img_inter`、`platform=web`、`web_location`、`order_avoided` 等参数。
+3. App 空间接口：参数追加 `appkey`、`ts`、`sign`（`md5(query + appsec)`），并携带指纹 Cookie。
+
+### 6.2 Web 空间投稿 `/x/space/wbi/arc/search`
+
+- 返回：`code 0`，30 条视频
+- 原始字段：
+
+```
+play, video_review, comment, review, created, length, author,
+typeid, title, description, pic, mid, aid, bvid, ...
+```
+
+- 实测示例：`play=1989078`、`video_review=6286`、`comment=2837`、`length="19:30"`
+- **缺少**：`like`、`favorite`、`coin`、`share`
+- 项目模型 `VListItemModel` / `VListStat` 只解析 `play`、`video_review`；`comment`、`created`、`length`、`typeid` 未解析。
+
+### 6.3 App 空间投稿 `/x/v2/space/archive/cursor`
+
+- 返回：`code 0`，20 条视频
+- 原始字段：
+
+```
+play, danmaku, ctime, tname, duration, bvid, author,
+title, cover, uri, badges, ...
+```
+
+- 实测示例：`play=1989078`、`danmaku=6286`、`tname="数码"`
+- **缺少**：`like`、`favorite`、`reply`、`coin`、`share`
+- 项目模型 `SpaceArchiveItem` 通过 `PlayStat` 只解析 `play`、`danmaku`；`tname`、`ctime`、`duration` 未解析。
+
+### 6.4 空间内其他场景
+
+| 场景 | 模型 | 可用统计字段 | 结论 |
+|---|---|---|---|
+| 空间内视频搜索 | gRPC `Arc.archive.stat` | `view / danmaku / reply / fav / coin / share / like` | **完整评分** |
+| 合集 / 系列 | `SeasonArchive` → `ArchiveStat` | `view / danmaku` | 有限评分 |
+| 最近投币 / 点赞 | `CoinLikeArcItem` | `play / danmaku` | 有限评分 |
+| 空间动态中的视频 | 动态 `Stat` | `play / danmaku` | 有限评分 |
+
+### 6.5 结论
+
+- **空间主投稿列表数据不全面**：缺点赞、收藏、投币、分享，无法支撑脚本中的硬核干货、冷门宝藏、综合标杆、高口碑等核心分类。
+- 最多只能做很弱的有限评分：播放、弹幕、时长、发布时间（Web 另有评论，App 另有分区）。
+- **空间内视频搜索可以完整评分**：gRPC 返回的 `stat` 字段齐全，只是当前卡片只展示了播放/弹幕。
+- 若要在空间主列表做有限评分，可先补解析现有接口已返回但未使用的字段：Web 的 `comment`、`created`、`length`、`typeid`；App 的 `tname`、`ctime`、`duration`。
+- 不建议对空间主列表逐条追加详情请求（N+1，存在限流与风控风险）。
+
+---
+
+## 7. 相关代码位置
 
 | 内容 | 位置 |
 |---|---|
@@ -174,3 +244,9 @@ favorite = safeToInt(json['favorite']); // 实际应为 favorites
 | Web/桌面推荐解析 | `lib/models/model_rec_video_item.dart` → `RcmdVideoItemModel` / `Stat` |
 | 推荐请求参数 | `lib/http/video.dart` → `rcmdVideoList` / `rcmdVideoListApp` |
 | 选推统计模型（需补 `favorite/reply`） | `lib/bili_feed/model/bili_feed_video_item.dart` → `BiliFeedStat` |
+| App 空间投稿解析 | `lib/models_new/space/space_archive/item.dart` → `SpaceArchiveItem` / `PlayStat` |
+| Web 空间投稿解析 | `lib/models_new/member/search_archive/vlist.dart` → `VListItemModel` / `VListStat` |
+| 空间内视频搜索（gRPC） | `lib/grpc/bilibili/app/interfaces/v1.pb.dart` → `Arc`；`lib/grpc/bilibili/app/archive/v1.pb.dart` → `Stat` |
+| 空间合集 / 系列 | `lib/models_new/member/season_web/archive.dart` → `SeasonArchive` / `ArchiveStat` |
+| 空间投币 / 点赞视频 | `lib/models_new/member/coin_like_arc/item.dart` → `CoinLikeArcItem` |
+| 空间动态视频 | `lib/models/dynamics/result.dart` → `Stat` |
