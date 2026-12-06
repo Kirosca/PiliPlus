@@ -1,7 +1,10 @@
+import 'package:PiliPlus/bili_feed/model/bili_quality_video_data.dart';
+import 'package:PiliPlus/bili_feed/page/bili_quality_setting_view.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
+import 'package:PiliPlus/common/widgets/video_card/quality_badge.dart';
 import 'package:PiliPlus/common/widgets/video_card/video_card_h.dart';
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:PiliPlus/http/loading_state.dart';
@@ -111,9 +114,10 @@ class _HotPageState extends State<HotPage>
             ),
           SliverPadding(
             padding: const EdgeInsets.only(top: 7, bottom: 100),
-            sliver: Obx(
-              () => _buildBody(controller.loadingState.value),
-            ),
+            sliver: Obx(() {
+              BiliQualityPrefs.version.value;
+              return _buildBody(controller.loadingState.value);
+            }),
           ),
         ],
       ),
@@ -121,6 +125,7 @@ class _HotPageState extends State<HotPage>
   }
 
   Widget _buildBody(LoadingState<List<HotVideoItemModel>?> loadingState) {
+    final showQualityBadge = Pref.qualityBadgeHot;
     return switch (loadingState) {
       Loading() => gridSkeleton,
       Success(:final response) =>
@@ -131,8 +136,15 @@ class _HotPageState extends State<HotPage>
                   if (index == response.length - 1) {
                     controller.onLoadMore();
                   }
+                  final item = response[index];
                   return VideoCardH(
-                    videoItem: response[index],
+                    videoItem: item,
+                    qualityBadge: showQualityBadge
+                        ? QualityBadge.fromData(
+                            QualityVideoData.fromHotItem(item),
+                            compact: true,
+                          )
+                        : null,
                     onRemove: () => controller.loadingState
                       ..value.data!.removeAt(index)
                       ..refresh(),

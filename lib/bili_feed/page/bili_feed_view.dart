@@ -1,11 +1,14 @@
 import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_video_item.dart';
+import 'package:PiliPlus/bili_feed/model/bili_quality_video_data.dart';
 import 'package:PiliPlus/bili_feed/page/bili_feed_controller.dart';
+import 'package:PiliPlus/bili_feed/page/bili_quality_setting_view.dart';
 import 'package:PiliPlus/common/skeleton/video_card_v.dart';
 import 'package:PiliPlus/common/sliver_single_child_delegate.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
+import 'package:PiliPlus/common/widgets/video_card/quality_badge.dart';
 import 'package:PiliPlus/common/widgets/video_card/video_card_v.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/pages/home/controller.dart';
@@ -115,10 +118,11 @@ class _BiliFeedPageState extends State<BiliFeedPage>
           slivers: [
             SliverPadding(
               padding: const .only(top: Style.cardSpace, bottom: 100),
-              // 监听 controller.loadingState 变化，自动切换骨架屏 / 网格列表 / 错误页
-              sliver: Obx(
-                () => _buildBody(colorScheme, controller.loadingState.value),
-              ),
+              // 监听 controller.loadingState 与品质开关变化，自动切换骨架屏 / 网格列表 / 错误页
+              sliver: Obx(() {
+                BiliQualityPrefs.version.value;
+                return _buildBody(colorScheme, controller.loadingState.value);
+              }),
             ),
           ],
         ),
@@ -140,6 +144,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
     ColorScheme colorScheme,
     LoadingState<List<BiliFeedVideoItemModel>?> loadingState,
   ) {
+    final showQualityBadge = Pref.qualityBadgeCurated;
     return switch (loadingState) {
       Loading() => _buildSkeleton,
       Success(:final response) =>
@@ -177,13 +182,25 @@ class _BiliFeedPageState extends State<BiliFeedPage>
                     final actualIndex = index > controller.lastRefreshAt!
                         ? index - 1
                         : index;
+                    final item = response[actualIndex];
                     return VideoCardV(
-                      videoItem: response[actualIndex],
+                      videoItem: item,
+                      qualityBadge: showQualityBadge
+                          ? QualityBadge.fromData(
+                              QualityVideoData.fromFeedItem(item),
+                            )
+                          : null,
                       onRemove: () => controller.removeItem(actualIndex),
                     );
                   } else {
+                    final item = response[index];
                     return VideoCardV(
-                      videoItem: response[index],
+                      videoItem: item,
+                      qualityBadge: showQualityBadge
+                          ? QualityBadge.fromData(
+                              QualityVideoData.fromFeedItem(item),
+                            )
+                          : null,
                       onRemove: () => controller.removeItem(index),
                     );
                   }

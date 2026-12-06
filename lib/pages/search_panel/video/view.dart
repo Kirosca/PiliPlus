@@ -1,4 +1,7 @@
+import 'package:PiliPlus/bili_feed/model/bili_quality_video_data.dart';
+import 'package:PiliPlus/bili_feed/page/bili_quality_setting_view.dart';
 import 'package:PiliPlus/common/widgets/sliver/sliver_floating_header.dart';
+import 'package:PiliPlus/common/widgets/video_card/quality_badge.dart';
 import 'package:PiliPlus/common/widgets/video_card/video_card_h.dart';
 import 'package:PiliPlus/models/common/search/video_search_type.dart';
 import 'package:PiliPlus/models/search/result.dart';
@@ -6,6 +9,7 @@ import 'package:PiliPlus/pages/search/widgets/search_text.dart';
 import 'package:PiliPlus/pages/search_panel/video/controller.dart';
 import 'package:PiliPlus/pages/search_panel/view.dart';
 import 'package:PiliPlus/utils/grid.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -111,14 +115,23 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
 
   @override
   Widget buildList(List<SearchVideoItemModel> list) {
+    BiliQualityPrefs.version.value;
+    final showQualityBadge = Pref.qualityBadgeSearch;
     return SliverGrid.builder(
       gridDelegate: gridDelegate,
       itemBuilder: (context, index) {
         if (index == list.length - 1) {
           controller.onLoadMore();
         }
+        final item = list[index];
         return VideoCardH(
-          videoItem: list[index],
+          videoItem: item,
+          qualityBadge: showQualityBadge
+              ? QualityBadge.fromData(
+                  QualityVideoData.fromSearchItem(item),
+                  compact: true,
+                )
+              : null,
           onRemove: () => controller.loadingState
             ..value.data!.removeAt(index)
             ..refresh(),

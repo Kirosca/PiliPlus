@@ -1,6 +1,9 @@
+import 'package:PiliPlus/bili_feed/model/bili_quality_video_data.dart';
+import 'package:PiliPlus/bili_feed/page/bili_quality_setting_view.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
+import 'package:PiliPlus/common/widgets/video_card/quality_badge.dart';
 import 'package:PiliPlus/common/widgets/video_card/video_card_h.dart';
 import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
 import 'package:PiliPlus/http/loading_state.dart';
@@ -9,6 +12,7 @@ import 'package:PiliPlus/models/model_hot_video_item.dart';
 import 'package:PiliPlus/pages/popular_precious/controller.dart';
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -33,7 +37,10 @@ class _PopularPreciousPageState extends State<PopularPreciousPage>
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             ViewSliverSafeArea(
-              sliver: Obx(() => _buildBody(_controller.loadingState.value)),
+              sliver: Obx(() {
+                BiliQualityPrefs.version.value;
+                return _buildBody(_controller.loadingState.value);
+              }),
             ),
           ],
         ),
@@ -42,6 +49,7 @@ class _PopularPreciousPageState extends State<PopularPreciousPage>
   }
 
   Widget _buildBody(LoadingState<List<HotVideoItemModel>?> value) {
+    final showQualityBadge = Pref.qualityBadgePrecious;
     switch (value) {
       case Loading():
         return gridSkeleton;
@@ -53,6 +61,12 @@ class _PopularPreciousPageState extends State<PopularPreciousPage>
             final item = response[index];
             return VideoCardH(
               videoItem: item,
+              qualityBadge: showQualityBadge
+                  ? QualityBadge.fromData(
+                      QualityVideoData.fromHotItem(item),
+                      compact: true,
+                    )
+                  : null,
               onTap: () {
                 PageUtils.toVideoPage(
                   bvid: item.bvid,
