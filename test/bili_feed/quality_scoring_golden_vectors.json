@@ -1,0 +1,1116 @@
+{
+  "nowMs": 1796572800000,
+  "count": 17,
+  "vectors": [
+    {
+      "name": "low_sample_tiny",
+      "input": {
+        "name": "low_sample_tiny",
+        "stat": {
+          "play": 500,
+          "like": 10,
+          "favorites": 5,
+          "danmaku": 2,
+          "review": 1,
+          "duration": 300,
+          "pubdate": 1796400000,
+          "typename": "科技"
+        },
+        "ctx": {
+          "title": "测试视频",
+          "tags": ""
+        }
+      },
+      "expected": {
+        "metrics": {
+          "play": 500,
+          "like": 10,
+          "favorites": 5,
+          "danmaku": 2,
+          "review": 1,
+          "pubdate": 1796400000,
+          "ageDays": 2,
+          "durationMinutes": 5,
+          "likeRatio": 0.02,
+          "favRatio": 0.01,
+          "favLikeRatio": 0.5,
+          "reviewRatio": 0.002,
+          "reviewLikeRatio": 0.1,
+          "danmakuDensity": 0.4,
+          "durFactor": 1,
+          "playFactor": 1,
+          "normLikeRatio": 0.02,
+          "normFavRatio": 0.01
+        },
+        "quadrant": {
+          "className": "q-low-sample",
+          "tag": "🌱 样本较少",
+          "desc": "数据样本量较少（播放量 < 3000），暂不作定性评级"
+        },
+        "scoreDetail": {
+          "score": 28,
+          "base": 20,
+          "floatScore": 8,
+          "bonusTotal": 0,
+          "rawBonusTotal": 0,
+          "capType": "",
+          "bonuses": []
+        },
+        "trackWeights": "赞50% · 藏35% · 弹幕15%"
+      }
+    },
+    {
+      "name": "low_sample_gem_override",
+      "input": {
+        "name": "low_sample_gem_override",
+        "stat": {
+          "play": 1500,
+          "like": 180,
+          "favorites": 90,
+          "danmaku": 10,
+          "review": 5,
+          "duration": 300,
+          "pubdate": 1796000000,
+          "typename": "科普"
+        },
+        "ctx": {
+          "title": "冷门干货",
+          "tags": ""
+        }
+      },
+      "expected": {
+        "metrics": {
+          "play": 1500,
+          "like": 180,
+          "favorites": 90,
+          "danmaku": 10,
+          "review": 5,
+          "pubdate": 1796000000,
+          "ageDays": 6.62962962962963,
+          "durationMinutes": 5,
+          "likeRatio": 0.12,
+          "favRatio": 0.06,
+          "favLikeRatio": 0.5,
+          "reviewRatio": 0.0033333333333333335,
+          "reviewLikeRatio": 0.027777777777777776,
+          "danmakuDensity": 2,
+          "durFactor": 1,
+          "playFactor": 1,
+          "normLikeRatio": 0.12,
+          "normFavRatio": 0.06
+        },
+        "quadrant": {
+          "className": "q-hidden-gem",
+          "tag": "💎 冷门宝藏",
+          "desc": "小众高纯度佳品，播放虽少但互动扎实"
+        },
+        "scoreDetail": {
+          "score": 74,
+          "base": 60,
+          "floatScore": 10,
+          "bonusTotal": 4,
+          "rawBonusTotal": 4,
+          "capType": "",
+          "bonuses": [
+            {
+              "label": "🔥 三连拉满",
+              "delta": 3
+            },
+            {
+              "label": "📂 干货分区",
+              "delta": 1
+            }
+          ]
+        },
+        "trackWeights": "赞50% · 藏35% · 弹幕15%"
+      }
+    },
+    {
+      "name": "warning_short_low_interact",
+      "input": {
+        "name": "warning_short_low_interact",
+        "stat": {
+          "play": 50000,
+          "like": 200,
+          "favorites": 50,
+          "danmaku": 10,
+          "review": 20,
+          "duration": 300,
+          "pubdate": 1790000000,
+          "typename": "日常"
+        },
+        "ctx": {
+          "title": "标题党视频",
+          "tags": ""
+        }
+      },
+      "expected": {
+        "metrics": {
+          "play": 50000,
+          "like": 200,
+          "favorites": 50,
+          "danmaku": 10,
+          "review": 20,
+          "pubdate": 1790000000,
+          "ageDays": 76.07407407407408,
+          "durationMinutes": 5,
+          "likeRatio": 0.004,
+          "favRatio": 0.001,
+          "favLikeRatio": 0.25,
+          "reviewRatio": 0.0004,
+          "reviewLikeRatio": 0.1,
+          "danmakuDensity": 2,
+          "durFactor": 1,
+          "playFactor": 1,
+          "normLikeRatio": 0.004,
+          "normFavRatio": 0.001
+        },
+        "quadrant": {
+          "className": "q-warning",
+          "tag": "⚠️ 谨慎观看",
+          "desc": "高播放低评价，含金量较低谨慎点击"
+        },
+        "scoreDetail": {
+          "score": 7,
+          "base": 4,
+          "floatScore": 3,
+          "bonusTotal": 0,
+          "rawBonusTotal": 0,
+          "capType": "",
+          "bonuses": []
+        },
+        "trackWeights": "赞60% · 藏40%"
+      }
+    },
+    {
+      "name": "warning_long_low_interact",
+      "input": {
+        "name": "warning_long_low_interact",
+        "stat": {
+          "play": 20000,
+          "like": 60,
+          "favorites": 20,
+          "danmaku": 5,
+          "review": 10,
+          "duration": 1500,
+          "pubdate": 1790000000,
+          "typename": "生活"
+        },
+        "ctx": {
+          "title": "超长低质",
+          "tags": ""
+        }
+      },
+      "expected": {
+        "metrics": {
+          "play": 20000,
+          "like": 60,
+          "favorites": 20,
+          "danmaku": 5,
+          "review": 10,
+          "pubdate": 1790000000,
+          "ageDays": 76.07407407407408,
+          "durationMinutes": 25,
+          "likeRatio": 0.003,
+          "favRatio": 0.001,
+          "favLikeRatio": 0.3333333333333333,
+          "reviewRatio": 0.0005,
+          "reviewLikeRatio": 0.16666666666666666,
+          "danmakuDensity": 0.2,
+          "durFactor": 2,
+          "playFactor": 1,
+          "normLikeRatio": 0.006,
+          "normFavRatio": 0.002
+        },
+        "quadrant": {
+          "className": "q-warning",
+          "tag": "⚠️ 谨慎观看",
+          "desc": "高播放低评价，含金量较低谨慎点击"
+        },
+        "scoreDetail": {
+          "score": 7,
+          "base": 4,
+          "floatScore": 3,
+          "bonusTotal": 0,
+          "rawBonusTotal": 0,
+          "capType": "",
+          "bonuses": []
+        },
+        "trackWeights": "赞60% · 藏40%"
+      }
+    },
+    {
+      "name": "hall_of_fame_phenomenal",
+      "input": {
+        "name": "hall_of_fame_phenomenal",
+        "stat": {
+          "play": 5000000,
+          "like": 450000,
+          "favorites": 280000,
+          "danmaku": 50000,
+          "review": 18000,
+          "duration": 1800,
+          "pubdate": 1650000000,
+          "typename": "科普"
+        },
+        "ctx": {
+          "title": "三年经典全套合集",
+          "tags": "教程"
+        }
+      },
+      "expected": {
+        "metrics": {
+          "play": 5000000,
+          "like": 450000,
+          "favorites": 280000,
+          "danmaku": 50000,
+          "review": 18000,
+          "pubdate": 1650000000,
+          "ageDays": 1696.4444444444443,
+          "durationMinutes": 30,
+          "likeRatio": 0.09,
+          "favRatio": 0.056,
+          "favLikeRatio": 0.6222222222222222,
+          "reviewRatio": 0.0036,
+          "reviewLikeRatio": 0.04,
+          "danmakuDensity": 1666.6666666666667,
+          "durFactor": 2,
+          "playFactor": 1.4,
+          "normLikeRatio": 0.252,
+          "normFavRatio": 0.1568
+        },
+        "quadrant": {
+          "className": "q-hall-of-fame",
+          "tag": "🏆 殿堂神作",
+          "desc": "殿堂级神作，三连爆满无需犹豫"
+        },
+        "scoreDetail": {
+          "score": 98,
+          "base": 68,
+          "floatScore": 22,
+          "bonusTotal": 12,
+          "rawBonusTotal": 19,
+          "capType": "max",
+          "bonuses": [
+            {
+              "label": "👑 现象级破圈",
+              "delta": 4
+            },
+            {
+              "label": "⏱️ 长篇硬核",
+              "delta": 2
+            },
+            {
+              "label": "📑 系统合集",
+              "delta": 1
+            },
+            {
+              "label": "⚖️ 六边形平衡",
+              "delta": 2
+            },
+            {
+              "label": "💬 满屏名场面",
+              "delta": 2
+            },
+            {
+              "label": "💬 热评如潮",
+              "delta": 3
+            },
+            {
+              "label": "🏛️ 三年经典",
+              "delta": 4
+            },
+            {
+              "label": "📂 干货分区",
+              "delta": 1
+            }
+          ]
+        },
+        "trackWeights": "赞50% · 藏35% · 弹幕15%"
+      }
+    },
+    {
+      "name": "viral_short_high",
+      "input": {
+        "name": "viral_short_high",
+        "stat": {
+          "play": 80000,
+          "like": 8000,
+          "favorites": 2500,
+          "danmaku": 400,
+          "review": 120,
+          "duration": 45,
+          "pubdate": 1796500000,
+          "typename": "搞笑"
+        },
+        "ctx": {
+          "title": "45秒高能短片",
+          "tags": ""
+        }
+      },
+      "expected": {
+        "metrics": {
+          "play": 80000,
+          "like": 8000,
+          "favorites": 2500,
+          "danmaku": 400,
+          "review": 120,
+          "pubdate": 1796500000,
+          "ageDays": 0.8425925925925926,
+          "durationMinutes": 0.75,
+          "likeRatio": 0.1,
+          "favRatio": 0.03125,
+          "favLikeRatio": 0.3125,
+          "reviewRatio": 0.0015,
+          "reviewLikeRatio": 0.015,
+          "danmakuDensity": 533.3333333333334,
+          "durFactor": 0.4,
+          "playFactor": 1.040823996531185,
+          "normLikeRatio": 0.041632959861247404,
+          "normFavRatio": 0.013010299956639812
+        },
+        "quadrant": {
+          "className": "q-viral-short",
+          "tag": "⚡ 爆款短片",
+          "desc": "高能快节奏短片，互动爆棚完播极高"
+        },
+        "scoreDetail": {
+          "score": 73,
+          "base": 60,
+          "floatScore": 18,
+          "bonusTotal": -5,
+          "rawBonusTotal": -5,
+          "capType": "",
+          "bonuses": [
+            {
+              "label": "⏳ 新片冷静",
+              "delta": -3
+            },
+            {
+              "label": "🎈 娱乐微调",
+              "delta": -2
+            }
+          ]
+        },
+        "trackWeights": "赞55% · 藏25% · 弹幕20%，无时长惩罚"
+      }
+    },
+    {
+      "name": "hidden_gem_mid",
+      "input": {
+        "name": "hidden_gem_mid",
+        "stat": {
+          "play": 8000,
+          "like": 900,
+          "favorites": 450,
+          "danmaku": 50,
+          "review": 30,
+          "duration": 420,
+          "pubdate": 1780000000,
+          "typename": "设计"
+        },
+        "ctx": {
+          "title": "宝藏冷门解析",
+          "tags": ""
+        }
+      },
+      "expected": {
+        "metrics": {
+          "play": 8000,
+          "like": 900,
+          "favorites": 450,
+          "danmaku": 50,
+          "review": 30,
+          "pubdate": 1780000000,
+          "ageDays": 191.8148148148148,
+          "durationMinutes": 7,
+          "likeRatio": 0.1125,
+          "favRatio": 0.05625,
+          "favLikeRatio": 0.5,
+          "reviewRatio": 0.00375,
+          "reviewLikeRatio": 0.03333333333333333,
+          "danmakuDensity": 7.142857142857143,
+          "durFactor": 1.1832159566199232,
+          "playFactor": 1,
+          "normLikeRatio": 0.13311179511974136,
+          "normFavRatio": 0.06655589755987068
+        },
+        "quadrant": {
+          "className": "q-hidden-gem",
+          "tag": "💎 冷门宝藏",
+          "desc": "小众冷门宝藏，播放虽少但纯度极高"
+        },
+        "scoreDetail": {
+          "score": 82,
+          "base": 60,
+          "floatScore": 18,
+          "bonusTotal": 4,
+          "rawBonusTotal": 4,
+          "capType": "",
+          "bonuses": [
+            {
+              "label": "🔥 三连拉满",
+              "delta": 3
+            },
+            {
+              "label": "📂 干货分区",
+              "delta": 1
+            }
+          ]
+        },
+        "trackWeights": "赞50% · 藏35% · 弹幕15%"
+      }
+    },
+    {
+      "name": "hardcore_tutorial_zone",
+      "input": {
+        "name": "hardcore_tutorial_zone",
+        "stat": {
+          "play": 30000,
+          "like": 1200,
+          "favorites": 1500,
+          "danmaku": 40,
+          "review": 80,
+          "duration": 1200,
+          "pubdate": 1750000000,
+          "typename": "编程开发"
+        },
+        "ctx": {
+          "title": "保姆级从零安装配置合集",
+          "tags": "教程"
+        }
+      },
+      "expected": {
+        "metrics": {
+          "play": 30000,
+          "like": 1200,
+          "favorites": 1500,
+          "danmaku": 40,
+          "review": 80,
+          "pubdate": 1750000000,
+          "ageDays": 539.0370370370371,
+          "durationMinutes": 20,
+          "likeRatio": 0.04,
+          "favRatio": 0.05,
+          "favLikeRatio": 1.25,
+          "reviewRatio": 0.0026666666666666666,
+          "reviewLikeRatio": 0.06666666666666667,
+          "danmakuDensity": 2,
+          "durFactor": 2,
+          "playFactor": 1,
+          "normLikeRatio": 0.08,
+          "normFavRatio": 0.1
+        },
+        "quadrant": {
+          "className": "q-hardcore",
+          "tag": "💡 硬核干货",
+          "desc": "顶级实用干货，建议立即收藏备用"
+        },
+        "scoreDetail": {
+          "score": 87,
+          "base": 60,
+          "floatScore": 17,
+          "bonusTotal": 10,
+          "rawBonusTotal": 10,
+          "capType": "",
+          "bonuses": [
+            {
+              "label": "📚 压箱宝典",
+              "delta": 4
+            },
+            {
+              "label": "⏱️ 长篇硬核",
+              "delta": 2
+            },
+            {
+              "label": "📑 系统合集",
+              "delta": 1
+            },
+            {
+              "label": "🏛️ 跨年长青",
+              "delta": 2
+            },
+            {
+              "label": "📂 干货分区",
+              "delta": 1
+            }
+          ]
+        },
+        "trackWeights": "赞35% · 藏55% · 弹幕10%"
+      }
+    },
+    {
+      "name": "hardcore_ent_zone",
+      "input": {
+        "name": "hardcore_ent_zone",
+        "stat": {
+          "play": 25000,
+          "like": 1000,
+          "favorites": 1300,
+          "danmaku": 30,
+          "review": 40,
+          "duration": 300,
+          "pubdate": 1790000000,
+          "typename": "美食"
+        },
+        "ctx": {
+          "title": "家常菜做法",
+          "tags": ""
+        }
+      },
+      "expected": {
+        "metrics": {
+          "play": 25000,
+          "like": 1000,
+          "favorites": 1300,
+          "danmaku": 30,
+          "review": 40,
+          "pubdate": 1790000000,
+          "ageDays": 76.07407407407408,
+          "durationMinutes": 5,
+          "likeRatio": 0.04,
+          "favRatio": 0.052,
+          "favLikeRatio": 1.3,
+          "reviewRatio": 0.0016,
+          "reviewLikeRatio": 0.04,
+          "danmakuDensity": 6,
+          "durFactor": 1,
+          "playFactor": 1,
+          "normLikeRatio": 0.04,
+          "normFavRatio": 0.052
+        },
+        "quadrant": {
+          "className": "q-hardcore",
+          "tag": "💡 硬核干货",
+          "desc": "顶级实用干货，建议立即收藏备用"
+        },
+        "scoreDetail": {
+          "score": 72,
+          "base": 60,
+          "floatScore": 10,
+          "bonusTotal": 2,
+          "rawBonusTotal": 2,
+          "capType": "",
+          "bonuses": [
+            {
+              "label": "📚 压箱宝典",
+              "delta": 4
+            },
+            {
+              "label": "🎈 娱乐微调",
+              "delta": -2
+            }
+          ]
+        },
+        "trackWeights": "赞35% · 藏55% · 弹幕10%"
+      }
+    },
+    {
+      "name": "high_reputation",
+      "input": {
+        "name": "high_reputation",
+        "stat": {
+          "play": 60000,
+          "like": 4800,
+          "favorites": 800,
+          "danmaku": 120,
+          "review": 150,
+          "duration": 360,
+          "pubdate": 1770000000,
+          "typename": "日常"
+        },
+        "ctx": {
+          "title": "高口碑日常",
+          "tags": ""
+        }
+      },
+      "expected": {
+        "metrics": {
+          "play": 60000,
+          "like": 4800,
+          "favorites": 800,
+          "danmaku": 120,
+          "review": 150,
+          "pubdate": 1770000000,
+          "ageDays": 307.55555555555554,
+          "durationMinutes": 6,
+          "likeRatio": 0.08,
+          "favRatio": 0.013333333333333334,
+          "favLikeRatio": 0.16666666666666666,
+          "reviewRatio": 0.0025,
+          "reviewLikeRatio": 0.03125,
+          "danmakuDensity": 20,
+          "durFactor": 1.0954451150103321,
+          "playFactor": 1.015836249209525,
+          "normLikeRatio": 0.0890234285477594,
+          "normFavRatio": 0.014837238091293234
+        },
+        "quadrant": {
+          "className": "q-high-reputation",
+          "tag": "⭐ 高口碑佳作",
+          "desc": "观众清一色好评，极高品质无踩雷"
+        },
+        "scoreDetail": {
+          "score": 68,
+          "base": 60,
+          "floatScore": 10,
+          "bonusTotal": -2,
+          "rawBonusTotal": -2,
+          "capType": "",
+          "bonuses": [
+            {
+              "label": "🎈 娱乐微调",
+              "delta": -2
+            }
+          ]
+        },
+        "trackWeights": "赞50% · 藏35% · 弹幕15%"
+      }
+    },
+    {
+      "name": "balanced_masterpiece",
+      "input": {
+        "name": "balanced_masterpiece",
+        "stat": {
+          "play": 40000,
+          "like": 2000,
+          "favorites": 1000,
+          "danmaku": 200,
+          "review": 120,
+          "duration": 300,
+          "pubdate": 1770000000,
+          "typename": "数码"
+        },
+        "ctx": {
+          "title": "六边形评测",
+          "tags": ""
+        }
+      },
+      "expected": {
+        "metrics": {
+          "play": 40000,
+          "like": 2000,
+          "favorites": 1000,
+          "danmaku": 200,
+          "review": 120,
+          "pubdate": 1770000000,
+          "ageDays": 307.55555555555554,
+          "durationMinutes": 5,
+          "likeRatio": 0.05,
+          "favRatio": 0.025,
+          "favLikeRatio": 0.5,
+          "reviewRatio": 0.003,
+          "reviewLikeRatio": 0.06,
+          "danmakuDensity": 40,
+          "durFactor": 1,
+          "playFactor": 1,
+          "normLikeRatio": 0.05,
+          "normFavRatio": 0.025
+        },
+        "quadrant": {
+          "className": "q-balanced-masterpiece",
+          "tag": "🏅 综合标杆",
+          "desc": "赞藏双优全面扎实，六边形无短板综合标杆"
+        },
+        "scoreDetail": {
+          "score": 71,
+          "base": 62,
+          "floatScore": 6,
+          "bonusTotal": 3,
+          "rawBonusTotal": 3,
+          "capType": "",
+          "bonuses": [
+            {
+              "label": "⚖️ 六边形平衡",
+              "delta": 2
+            },
+            {
+              "label": "📂 干货分区",
+              "delta": 1
+            }
+          ]
+        },
+        "trackWeights": "赞50% · 藏35% · 弹幕15%"
+      }
+    },
+    {
+      "name": "opinion_storm",
+      "input": {
+        "name": "opinion_storm",
+        "stat": {
+          "play": 100000,
+          "like": 2500,
+          "favorites": 400,
+          "danmaku": 4000,
+          "review": 600,
+          "duration": 300,
+          "pubdate": 1790000000,
+          "typename": "资讯"
+        },
+        "ctx": {
+          "title": "热点事件讨论",
+          "tags": ""
+        }
+      },
+      "expected": {
+        "metrics": {
+          "play": 100000,
+          "like": 2500,
+          "favorites": 400,
+          "danmaku": 4000,
+          "review": 600,
+          "pubdate": 1790000000,
+          "ageDays": 76.07407407407408,
+          "durationMinutes": 5,
+          "likeRatio": 0.025,
+          "favRatio": 0.004,
+          "favLikeRatio": 0.16,
+          "reviewRatio": 0.006,
+          "reviewLikeRatio": 0.24,
+          "danmakuDensity": 800,
+          "durFactor": 1,
+          "playFactor": 1.0602059991327963,
+          "normLikeRatio": 0.02650514997831991,
+          "normFavRatio": 0.004240823996531185
+        },
+        "quadrant": {
+          "className": "q-opinion-storm",
+          "tag": "💥 话题焦点",
+          "desc": "弹幕刷屏与评论热议齐飞，全网热议/深度探讨话题焦点"
+        },
+        "scoreDetail": {
+          "score": 62,
+          "base": 50,
+          "floatScore": 12,
+          "bonusTotal": 0,
+          "rawBonusTotal": 0,
+          "capType": "",
+          "bonuses": [
+            {
+              "label": "💬 满屏名场面",
+              "delta": 2
+            },
+            {
+              "label": "⚔️ 争议高发",
+              "delta": -2
+            }
+          ]
+        },
+        "trackWeights": "赞30% · 藏15% · 弹幕30% · 评25%"
+      }
+    },
+    {
+      "name": "heated_debate",
+      "input": {
+        "name": "heated_debate",
+        "stat": {
+          "play": 80000,
+          "like": 2000,
+          "favorites": 300,
+          "danmaku": 80,
+          "review": 500,
+          "duration": 600,
+          "pubdate": 1790000000,
+          "typename": "社会"
+        },
+        "ctx": {
+          "title": "深度辩论",
+          "tags": ""
+        }
+      },
+      "expected": {
+        "metrics": {
+          "play": 80000,
+          "like": 2000,
+          "favorites": 300,
+          "danmaku": 80,
+          "review": 500,
+          "pubdate": 1790000000,
+          "ageDays": 76.07407407407408,
+          "durationMinutes": 10,
+          "likeRatio": 0.025,
+          "favRatio": 0.00375,
+          "favLikeRatio": 0.15,
+          "reviewRatio": 0.00625,
+          "reviewLikeRatio": 0.25,
+          "danmakuDensity": 8,
+          "durFactor": 1.4142135623730951,
+          "playFactor": 1.040823996531185,
+          "normLikeRatio": 0.03679868529844423,
+          "normFavRatio": 0.005519802794766634
+        },
+        "quadrant": {
+          "className": "q-heated-debate",
+          "tag": "💬 激辩热议",
+          "desc": "评论区高密度交锋对线，观点碰撞引发深度热议"
+        },
+        "scoreDetail": {
+          "score": 58,
+          "base": 46,
+          "floatScore": 14,
+          "bonusTotal": -2,
+          "rawBonusTotal": -2,
+          "capType": "",
+          "bonuses": [
+            {
+              "label": "⚔️ 争议高发",
+              "delta": -2
+            }
+          ]
+        },
+        "trackWeights": "赞30% · 藏15% · 评55%"
+      }
+    },
+    {
+      "name": "danmaku_carnival",
+      "input": {
+        "name": "danmaku_carnival",
+        "stat": {
+          "play": 50000,
+          "like": 1500,
+          "favorites": 300,
+          "danmaku": 1500,
+          "review": 50,
+          "duration": 240,
+          "pubdate": 1790000000,
+          "typename": "动画"
+        },
+        "ctx": {
+          "title": "名场面合集",
+          "tags": ""
+        }
+      },
+      "expected": {
+        "metrics": {
+          "play": 50000,
+          "like": 1500,
+          "favorites": 300,
+          "danmaku": 1500,
+          "review": 50,
+          "pubdate": 1790000000,
+          "ageDays": 76.07407407407408,
+          "durationMinutes": 4,
+          "likeRatio": 0.03,
+          "favRatio": 0.006,
+          "favLikeRatio": 0.2,
+          "reviewRatio": 0.001,
+          "reviewLikeRatio": 0.03333333333333333,
+          "danmakuDensity": 375,
+          "durFactor": 0.8944271909999159,
+          "playFactor": 1,
+          "normLikeRatio": 0.026832815729997475,
+          "normFavRatio": 0.005366563145999495
+        },
+        "quadrant": {
+          "className": "q-danmaku-carnival",
+          "tag": "🔥 弹幕密集",
+          "desc": "弹幕密集高频，高能互动、乐子或热议焦点"
+        },
+        "scoreDetail": {
+          "score": 68,
+          "base": 44,
+          "floatScore": 22,
+          "bonusTotal": 2,
+          "rawBonusTotal": 2,
+          "capType": "",
+          "bonuses": [
+            {
+              "label": "💬 满屏名场面",
+              "delta": 2
+            }
+          ]
+        },
+        "trackWeights": "赞30% · 藏15% · 弹幕55%"
+      }
+    },
+    {
+      "name": "routine_bland",
+      "input": {
+        "name": "routine_bland",
+        "stat": {
+          "play": 15000,
+          "like": 240,
+          "favorites": 100,
+          "danmaku": 5,
+          "review": 15,
+          "duration": 660,
+          "pubdate": 1790000000,
+          "typename": "搞笑"
+        },
+        "ctx": {
+          "title": "普通视频",
+          "tags": ""
+        }
+      },
+      "expected": {
+        "metrics": {
+          "play": 15000,
+          "like": 240,
+          "favorites": 100,
+          "danmaku": 5,
+          "review": 15,
+          "pubdate": 1790000000,
+          "ageDays": 76.07407407407408,
+          "durationMinutes": 11,
+          "likeRatio": 0.016,
+          "favRatio": 0.006666666666666667,
+          "favLikeRatio": 0.4166666666666667,
+          "reviewRatio": 0.001,
+          "reviewLikeRatio": 0.0625,
+          "danmakuDensity": 0.45454545454545453,
+          "durFactor": 1.4832396974191326,
+          "playFactor": 1,
+          "normLikeRatio": 0.023731835158706124,
+          "normFavRatio": 0.009888264649460885
+        },
+        "quadrant": {
+          "className": "q-routine",
+          "tag": "🍀 稳健良作",
+          "desc": "各项数据均衡扎实，品质稳健可靠"
+        },
+        "scoreDetail": {
+          "score": 29,
+          "base": 22,
+          "floatScore": 14,
+          "bonusTotal": -7,
+          "rawBonusTotal": -7,
+          "capType": "",
+          "bonuses": [
+            {
+              "label": "🤖 长篇冷清",
+              "delta": -1
+            },
+            {
+              "label": "🎈 娱乐微调",
+              "delta": -2
+            },
+            {
+              "label": "📉 互动平淡",
+              "delta": -4
+            }
+          ]
+        },
+        "trackWeights": "赞50% · 藏35% · 弹幕15%"
+      }
+    },
+    {
+      "name": "routine_solid",
+      "input": {
+        "name": "routine_solid",
+        "stat": {
+          "play": 20000,
+          "like": 600,
+          "favorites": 250,
+          "danmaku": 40,
+          "review": 30,
+          "duration": 300,
+          "pubdate": 1790000000,
+          "typename": "科技"
+        },
+        "ctx": {
+          "title": "稳健科技分享",
+          "tags": ""
+        }
+      },
+      "expected": {
+        "metrics": {
+          "play": 20000,
+          "like": 600,
+          "favorites": 250,
+          "danmaku": 40,
+          "review": 30,
+          "pubdate": 1790000000,
+          "ageDays": 76.07407407407408,
+          "durationMinutes": 5,
+          "likeRatio": 0.03,
+          "favRatio": 0.0125,
+          "favLikeRatio": 0.4166666666666667,
+          "reviewRatio": 0.0015,
+          "reviewLikeRatio": 0.05,
+          "danmakuDensity": 8,
+          "durFactor": 1,
+          "playFactor": 1,
+          "normLikeRatio": 0.03,
+          "normFavRatio": 0.0125
+        },
+        "quadrant": {
+          "className": "q-routine",
+          "tag": "🍀 稳健良作",
+          "desc": "各项数据均衡扎实，品质稳健可靠"
+        },
+        "scoreDetail": {
+          "score": 43,
+          "base": 22,
+          "floatScore": 21,
+          "bonusTotal": 0,
+          "rawBonusTotal": 0,
+          "capType": "",
+          "bonuses": []
+        },
+        "trackWeights": "赞50% · 藏35% · 弹幕15%"
+      }
+    },
+    {
+      "name": "silent_pure_enjoy",
+      "input": {
+        "name": "silent_pure_enjoy",
+        "stat": {
+          "play": 25000,
+          "like": 2000,
+          "favorites": 500,
+          "danmaku": 1,
+          "review": 20,
+          "duration": 300,
+          "pubdate": 1790000000,
+          "typename": "音乐"
+        },
+        "ctx": {
+          "title": "纯音乐欣赏",
+          "tags": ""
+        }
+      },
+      "expected": {
+        "metrics": {
+          "play": 25000,
+          "like": 2000,
+          "favorites": 500,
+          "danmaku": 1,
+          "review": 20,
+          "pubdate": 1790000000,
+          "ageDays": 76.07407407407408,
+          "durationMinutes": 5,
+          "likeRatio": 0.08,
+          "favRatio": 0.02,
+          "favLikeRatio": 0.25,
+          "reviewRatio": 0.0008,
+          "reviewLikeRatio": 0.01,
+          "danmakuDensity": 0.2,
+          "durFactor": 1,
+          "playFactor": 1,
+          "normLikeRatio": 0.08,
+          "normFavRatio": 0.02
+        },
+        "quadrant": {
+          "className": "q-high-reputation",
+          "tag": "⭐ 高口碑佳作",
+          "desc": "观众清一色好评，极高品质无踩雷"
+        },
+        "scoreDetail": {
+          "score": 67,
+          "base": 60,
+          "floatScore": 6,
+          "bonusTotal": 1,
+          "rawBonusTotal": 1,
+          "capType": "",
+          "bonuses": [
+            {
+              "label": "🔇 静默纯享",
+              "delta": 1
+            }
+          ]
+        },
+        "trackWeights": "赞50% · 藏35% · 弹幕15%"
+      }
+    }
+  ]
+}
