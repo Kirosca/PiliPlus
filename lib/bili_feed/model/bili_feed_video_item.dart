@@ -21,9 +21,18 @@ class BiliFeedOwner extends BaseOwner {
       );
 }
 
-/// 选推视频统计数据模型（播放量、弹幕数、点赞数）
+/// 选推视频统计数据模型（播放量、弹幕数、点赞数、收藏数、评论数）
 class BiliFeedStat extends BaseStat {
-  BiliFeedStat({int? view, int? danmu, int? like}) {
+  int? favorite;
+  int? reply;
+
+  BiliFeedStat({
+    int? view,
+    int? danmu,
+    int? like,
+    this.favorite,
+    this.reply,
+  }) {
     this.view = view;
     this.danmu = danmu;
     this.like = like;
@@ -33,12 +42,16 @@ class BiliFeedStat extends BaseStat {
         'view': view,
         'danmu': danmu,
         'like': like,
+        if (favorite != null) 'favorite': favorite,
+        if (reply != null) 'reply': reply,
       };
 
   factory BiliFeedStat.fromJson(Map<String, dynamic> json) => BiliFeedStat(
         view: json['view'] as int?,
         danmu: json['danmu'] as int?,
         like: json['like'] as int?,
+        favorite: json['favorite'] as int?,
+        reply: json['reply'] as int?,
       );
 }
 
@@ -46,6 +59,12 @@ class BiliFeedStat extends BaseStat {
 class BiliFeedVideoItemModel extends BaseRcmdVideoItemModel {
   /// 命中该视频的选推规则关键词（用于溯源）
   String? fromKeyword;
+
+  /// 视频分区名称（供品质评分使用；旧缓存缺失时为 null）
+  String? typename;
+
+  /// 视频标签（逗号分隔字符串，供品质评分使用；旧缓存缺失时为 null）
+  String? tag;
 
   BiliFeedVideoItemModel({
     required String title,
@@ -61,6 +80,8 @@ class BiliFeedVideoItemModel extends BaseRcmdVideoItemModel {
     String? uri,
     String? rcmdReason,
     this.fromKeyword,
+    this.typename,
+    this.tag,
   }) {
     this.title = title;
     this.bvid = bvid;
@@ -81,6 +102,7 @@ class BiliFeedVideoItemModel extends BaseRcmdVideoItemModel {
     SearchVideoItemModel item, [
     String? keyword,
   ]) {
+    final searchStat = item.stat;
     return BiliFeedVideoItemModel(
       title: item.title,
       bvid: item.bvid,
@@ -94,10 +116,14 @@ class BiliFeedVideoItemModel extends BaseRcmdVideoItemModel {
         view: item.stat.view,
         danmu: item.stat.danmu,
         like: item.stat.like,
+        favorite: searchStat is SearchStat ? searchStat.favorite : null,
+        reply: searchStat is SearchStat ? searchStat.reply : null,
       ),
       goto: 'av',
       uri: item.arcurl,
       fromKeyword: keyword,
+      typename: item.typename,
+      tag: item.tag,
     );
   }
 
@@ -119,6 +145,8 @@ class BiliFeedVideoItemModel extends BaseRcmdVideoItemModel {
         'uri': uri,
         'rcmdReason': rcmdReason,
         'fromKeyword': fromKeyword,
+        if (typename != null) 'typename': typename,
+        if (tag != null) 'tag': tag,
       };
 
   factory BiliFeedVideoItemModel.fromJson(Map<String, dynamic> json) =>
@@ -140,6 +168,8 @@ class BiliFeedVideoItemModel extends BaseRcmdVideoItemModel {
         uri: json['uri'] as String?,
         rcmdReason: json['rcmdReason'] as String?,
         fromKeyword: json['fromKeyword'] as String?,
+        typename: json['typename'] as String?,
+        tag: json['tag'] as String?,
       );
 }
 

@@ -86,13 +86,13 @@
 
 ### Phase 2：数据层修复与补齐
 
-- [ ] `SearchStat.fromJson` 收藏改为 `json['favorites'] ?? json['favorite']`
-- [ ] `SearchVideoItemModel` 新增 `typename` 解析
-- [ ] `BiliFeedStat` 增加 `favorite`、`reply`
-- [ ] `BiliFeedVideoItemModel` 增加 `typename`、`tag`，并在 `fromSearchItem` 映射
-- [ ] 旧缓存缺字段按 `null` 处理，不显示徽章，刷新后补齐
-- [ ] 新增 gRPC `Arc.archive` → 评分输入的适配器
-- [ ] 确认 `HotVideoItemModel` / `HotStat` 无需改动
+- [x] `SearchStat.fromJson` 收藏改为 `json['favorites'] ?? json['favorite']`
+- [x] `SearchVideoItemModel` 新增 `typename` 解析
+- [x] `BiliFeedStat` 增加 `favorite`、`reply`
+- [x] `BiliFeedVideoItemModel` 增加 `typename`、`tag`，并在 `fromSearchItem` 映射
+- [x] 旧缓存缺字段按 `null` 处理，不显示徽章，刷新后补齐
+- [x] 新增 gRPC `Arc.archive` → 评分输入的适配器
+- [x] 确认 `HotVideoItemModel` / `HotStat` 无需改动
 
 ---
 
