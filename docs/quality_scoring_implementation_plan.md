@@ -2,7 +2,7 @@
 
 > 更新日期：2026-12-06
 > 分支：`dev-sync-2.2.1`
-> 状态：方案已确认，待实施
+> 状态：实施中（已确认全部决策）
 > 关联实测记录：`docs/quality_scoring_api_probe.md`
 
 ---
@@ -58,29 +58,29 @@
 
 #### 1.1 删除频道数量限制
 
-- [ ] 删除 `BiliFeedChannel.maxCount` 常量，保留 `maxNameLength = 5`
-- [ ] 删除 `_addChannel()` 与创建按钮中的数量校验
-- [ ] 删除 `importAllChannelsData` 的频道数量校验
-- [ ] 删除频道管理页说明文字中的「最多 10 个」
+- [x] 删除 `BiliFeedChannel.maxCount` 常量，保留 `maxNameLength = 5`
+- [x] 删除 `_addChannel()` 与创建按钮中的数量校验
+- [x] 删除 `importAllChannelsData` 的频道数量校验
+- [x] 删除频道管理页说明文字中的「最多 10 个」
 
 #### 1.2 新增有序请求调度器
 
 新增 `lib/bili_feed/core/bili_feed_request_scheduler.dart`：
 
-- [ ] 单例队列，按 `BiliFeedChannel.order` 升序执行
-- [ ] 同一时间最多 1 个频道任务
-- [ ] 频道之间间隔 150–200ms
-- [ ] 同一频道重复请求合并：刷新优先于加载更多
-- [ ] 频道删除 / 禁用时移除排队任务并标记取消
-- [ ] 任务执行前后检查取消状态
-- [ ] `BiliFeedController._fetchBatch()` 统一走调度器
+- [x] 单例队列，按 `BiliFeedChannel.order` 升序执行
+- [x] 同一时间最多 1 个频道任务
+- [x] 频道之间间隔 150–200ms
+- [x] 同一频道重复请求合并：刷新优先于加载更多
+- [x] 频道删除 / 禁用时移除排队任务并标记取消
+- [x] 任务执行前后检查取消状态
+- [x] `BiliFeedController._fetchBatch()` 统一走调度器
 
 #### 1.3 稳定性配套
 
-- [ ] 频道列表页 `getRules(...).length` 改为加载时一次性计算并缓存
-- [ ] `BiliFeedController.onClose()` 补齐 Worker / SearchVideoController 清理与请求世代失效
-- [ ] 控制器回收：只保留当前 Tab 及相邻若干频道的控制器，其余 `Get.delete`
-- [ ] 重新进入频道时由 100 条本地缓存秒开恢复
+- [x] 频道列表页 `getRules(...).length` 改为加载时一次性计算并缓存
+- [x] `BiliFeedController.onClose()` 补齐 Worker / SearchVideoController 清理与请求世代失效
+- [x] 控制器回收：只保留当前 Tab 及相邻若干频道的控制器，其余 `Get.delete`
+- [x] 重新进入频道时由 100 条本地缓存秒开恢复
 
 ---
 
@@ -158,7 +158,7 @@
   - `qualityBadgePrecious`
   - `qualityBadgeWeekly`
   - `qualityBadgeSpaceSearch`
-- [ ] 默认全部关闭
+- [ ] 默认全部开启
 - [ ] 搜索页：在「仅匹配标题」下方增加快捷开关
 - [ ] 选推：在「选推频道与规则管理」同级下方增加快捷开关
 - [ ] 热门 / 排行榜 / 相关视频 / 入站必刷 / 每周必看 / 空间搜索：集中在品质设置页
@@ -286,9 +286,9 @@ lib/utils/storage_pref.dart
 
 ---
 
-## 7. 待确认
+## 7. 待确认（已全部确认）
 
-- [ ] 开关集中在「视频品质评分」设置页，搜索 / 选推保留快捷开关，是否可行？
-- [ ] 默认全部关闭，是否同意？
-- [ ] 「入站必刷」与「每周必看」分开开关还是合并？
-- [ ] 控制器回收是否纳入本次范围？
+- [x] 开关集中在「视频品质评分」设置页，搜索 / 选推保留快捷开关 — **已确认可行**
+- [x] 默认全部开启 — **已确认改为默认全开**
+- [x] 「入站必刷」与「每周必看」分开开关 — **已确认分开**
+- [x] 控制器回收纳入本次范围 — **已确认纳入**

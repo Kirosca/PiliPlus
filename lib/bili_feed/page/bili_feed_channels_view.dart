@@ -1,3 +1,4 @@
+import 'package:PiliPlus/bili_feed/core/bili_feed_request_scheduler.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_channel.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
 import 'package:PiliPlus/bili_feed/page/bili_feed_controller.dart';
@@ -20,6 +21,7 @@ class BiliFeedChannelsPage extends StatefulWidget {
 
 class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
   List<BiliFeedChannel> channels = [];
+  final Map<String, int> _ruleCounts = {};
   final Set<String> _deletedChannelIds = {};
   bool _hasChanged = false;
 
@@ -43,6 +45,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
   /// 立即清理已删除/关闭频道的控制器并热更新首页 TabBar
   void _syncHomeTabs() {
     for (final id in _deletedChannelIds) {
+      BiliFeedRequestScheduler.instance.cancelChannel(id);
       final tag = 'curated_$id';
       if (Get.isRegistered<BiliFeedController>(tag: tag)) {
         Get.delete<BiliFeedController>(tag: tag, force: true);
@@ -51,6 +54,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     _deletedChannelIds.clear();
     for (final ch in channels) {
       if (!ch.enabled) {
+        BiliFeedRequestScheduler.instance.cancelChannel(ch.id);
         final tag = 'curated_${ch.id}';
         if (Get.isRegistered<BiliFeedController>(tag: tag)) {
           Get.delete<BiliFeedController>(tag: tag, force: true);
@@ -62,8 +66,22 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     }
   }
 
+  void _refreshRuleCounts() {
+    _ruleCounts
+      ..clear()
+      ..addEntries(
+        channels.map(
+          (ch) => MapEntry(
+            ch.id,
+            BiliFeedStorage.getRules(channelId: ch.id).length,
+          ),
+        ),
+      );
+  }
+
   void _loadChannels() {
     channels = BiliFeedStorage.getChannels();
+    _refreshRuleCounts();
     setState(() {});
   }
 
@@ -88,18 +106,14 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     )
         .then((_) {
       if (mounted) {
+        _ruleCounts[channel.id] =
+            BiliFeedStorage.getRules(channelId: channel.id).length;
         setState(() {});
       }
     });
   }
 
   void _addChannel() {
-    if (channels.length >= BiliFeedChannel.maxCount) {
-      SmartDialog.showToast(
-        '最多支持 ${BiliFeedChannel.maxCount} 个选推频道',
-      );
-      return;
-    }
     final nameController = TextEditingController();
     bool useDefaultTemplate = true;
 
@@ -156,12 +170,6 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                       );
                       return;
                     }
-                    if (channels.length >= BiliFeedChannel.maxCount) {
-                      SmartDialog.showToast(
-                        '最多支持 ${BiliFeedChannel.maxCount} 个选推频道',
-                      );
-                      return;
-                    }
                     final id = DateTime.now().millisecondsSinceEpoch.toString();
                     final channel = BiliFeedChannel(
                       id: id,
@@ -174,6 +182,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                         : <BiliFeedRule>[];
                     await BiliFeedStorage.saveRules(initialRules, channelId: id);
                     channels.add(channel);
+                    _ruleCounts[id] = initialRules.length;
                     await _saveChannels();
                     if (!mounted) return;
                     Navigator.of(dialogCtx).pop();
@@ -264,6 +273,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
               onPressed: () async {
                 Navigator.of(dialogCtx).pop();
                 channels.removeAt(index);
+                _ruleCounts.remove(target.id);
                 _deletedChannelIds.add(target.id);
                 await BiliFeedStorage.deleteChannelData(target.id);
                 await _saveChannels();
@@ -296,6 +306,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
           }
         }
         channels = imported;
+        _refreshRuleCounts();
         _hasChanged = true;
         _syncHomeTabs();
         if (mounted) {
@@ -340,7 +351,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
               child: Text(
                 '启用的频道将按顺序显示在首页顶部 Tab 栏，点击频道可独立配置筛选规则。'
-                '最多支持 ${BiliFeedChannel.maxCount} 个频道，名称最多 ${BiliFeedChannel.maxNameLength} 个字。',
+                '名称最多 ${BiliFeedChannel.maxNameLength} 个字。',
                 style: TextStyle(
                   fontSize: 12.5,
                   color: colorScheme.onSurfaceVariant,
@@ -361,8 +372,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
             },
             itemBuilder: (context, index) {
               final channel = channels[index];
-              final ruleCount =
-                  BiliFeedStorage.getRules(channelId: channel.id).length;
+              final ruleCount = _ruleCounts[channel.id] ?? 0;
               return Card(
                 key: ValueKey(channel.id),
                 margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),

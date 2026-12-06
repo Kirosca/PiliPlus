@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:PiliPlus/bili_feed/core/bili_feed_request_scheduler.dart';
 import 'package:PiliPlus/bili_feed/core/bili_filter_engine.dart';
 import 'package:PiliPlus/bili_feed/core/chinese_converter.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
@@ -65,14 +66,27 @@ class _KeywordWorker {
     buffer.clear();
   }
 
+  /// 释放内部 SearchVideoController 资源与缓冲区
+  void dispose() {
+    buffer.clear();
+    deliveredIds.clear();
+    try {
+      searchController.onClose();
+    } catch (_) {}
+  }
+
   /// 向接口补充拉取视频，直到缓冲区数量达到 [targetCount] 或达到单次最大翻页次数（4 页）
-  Future<void> replenish(int targetCount) async {
+  Future<void> replenish(
+    int targetCount, {
+    bool Function()? isCancelled,
+  }) async {
     int attempts = 0;
     didWrap = false;
     lastErrorMsg = null;
     bool hasWrappedThisCall = false;
     // 单次补仓最多请求 4 页，避免极端过滤条件导致无限翻页或触发风控
     while (buffer.length < targetCount && attempts < 4) {
+      if (isCancelled?.call() == true) break;
       attempts++;
       if (searchController.isEnd ||
           (searchController.page > maxValidPage && !hasWrappedThisCall)) {
@@ -287,8 +301,26 @@ class BiliFeedController extends GetxController
 
   @override
   void onClose() {
+    _requestEpoch++;
+    BiliFeedRequestScheduler.instance.cancelChannel(channelId);
+    _disposeWorkers();
     scrollController.dispose();
     super.onClose();
+  }
+
+  void _disposeWorkers() {
+    for (final w in _workers) {
+      w.dispose();
+    }
+    _workers.clear();
+  }
+
+  int _resolveChannelOrder() {
+    final channels = BiliFeedStorage.getChannels();
+    for (final ch in channels) {
+      if (ch.id == channelId) return ch.order;
+    }
+    return 9999;
   }
 
   /// 根据本地最新启用的规则列表重建所有 Worker
@@ -297,7 +329,7 @@ class BiliFeedController extends GetxController
         .where((r) => r.enabled)
         .toList();
     _rulesFingerprint = _calcRulesFingerprint(rules);
-    _workers.clear();
+    _disposeWorkers();
     for (final rule in rules) {
       _workers.add(_KeywordWorker(channelId: channelId, rule: rule));
     }
@@ -313,8 +345,28 @@ class BiliFeedController extends GetxController
   }
 
   /// 调度多词条 Worker 拉取并组装一批新视频（单批上限 15 条）
+  /// 统一经由 [BiliFeedRequestScheduler] 串行调度，避免多频道并发触发风控。
+  Future<List<BiliFeedVideoItemModel>?> _fetchBatch({
+    required BiliFeedRequestType requestType,
+    required int epoch,
+  }) {
+    return BiliFeedRequestScheduler.instance.schedule<List<BiliFeedVideoItemModel>>(
+      channelId: channelId,
+      channelOrder: _resolveChannelOrder(),
+      type: requestType,
+      task: (isCancelled) => _executeFetchBatch(
+        isCancelled: () => isCancelled() || epoch != _requestEpoch || isClosed,
+      ),
+    );
+  }
+
+  /// 实际执行单频道批次拉取
   /// 流程：检测规则指纹 -> 串行补仓 -> 均分配额抽取 -> 余数按存量降序补位 -> 落盘页码 -> 随机打散
-  Future<List<BiliFeedVideoItemModel>> _fetchBatch() async {
+  Future<List<BiliFeedVideoItemModel>> _executeFetchBatch({
+    required bool Function() isCancelled,
+  }) async {
+    if (isCancelled()) return [];
+
     // 1. 每次拉取前比对规则指纹，若设置页外围修改了规则则自动重建 Worker 池
     final currentRules = BiliFeedStorage.getRules(channelId: channelId)
         .where((r) => r.enabled)
@@ -336,8 +388,13 @@ class BiliFeedController extends GetxController
     // 3. 串行遍历各 Worker 检查缓冲区，不足 minTargetPerWorker 时向 API 补仓
     //    Worker 间间隔 100ms，降低并发请求触发 B 站风控的概率
     for (final worker in _workers) {
+      if (isCancelled()) return [];
       if (worker.buffer.length < minTargetPerWorker) {
-        await worker.replenish(minTargetPerWorker);
+        await worker.replenish(
+          minTargetPerWorker,
+          isCancelled: isCancelled,
+        );
+        if (isCancelled()) return [];
         // 若该 Worker 在本轮触发了回绕（开启新周期），从 _globalSeenIds 中清除其上一周期的旧 ID，
         // 防止新周期的第 2, 3, ..., N 页被上一周期的全局去重集全部拦截为空
         if (worker.didWrap && worker.deliveredIds.isNotEmpty) {
@@ -353,6 +410,8 @@ class BiliFeedController extends GetxController
         await Future.delayed(const Duration(milliseconds: 100));
       }
     }
+
+    if (isCancelled()) return [];
 
     final List<BiliFeedVideoItemModel> batch = [];
     final Set<String> batchIds = {};
@@ -464,8 +523,11 @@ class BiliFeedController extends GetxController
       if (_workers.isEmpty) {
         _reloadWorkers();
       }
-      final newBatch = await _fetchBatch();
-      if (epoch != _requestEpoch) return;
+      final newBatch = await _fetchBatch(
+        requestType: BiliFeedRequestType.refresh,
+        epoch: epoch,
+      );
+      if (newBatch == null || epoch != _requestEpoch || isClosed) return;
       if (newBatch.isNotEmpty) {
         // 先去掉选推页中与新批次重复的旧视频
         _removeDuplicatesFromItems(newBatch);
@@ -520,8 +582,11 @@ class BiliFeedController extends GetxController
       if (_workers.isEmpty) {
         _reloadWorkers();
       }
-      final newBatch = await _fetchBatch();
-      if (epoch != _requestEpoch) return;
+      final newBatch = await _fetchBatch(
+        requestType: BiliFeedRequestType.loadMore,
+        epoch: epoch,
+      );
+      if (newBatch == null || epoch != _requestEpoch || isClosed) return;
       if (newBatch.isNotEmpty) {
         // 先去掉选推页中与新批次重复的旧视频
         _removeDuplicatesFromItems(newBatch);
@@ -601,6 +666,7 @@ class BiliFeedController extends GetxController
           (newRule.currentPage == 1 && oldW.rule.currentPage != 1)) {
         removedKeywords.add(oldW.rule.keyword);
         _globalSeenIds.removeAll(oldW.deliveredIds);
+        oldW.dispose();
       } else {
         // 同步最新的排序号
         oldW.rule.order = newRule.order;
@@ -665,11 +731,23 @@ class BiliFeedController extends GetxController
     _isLoading = true;
     try {
       final int quota = math.max(1, 15 ~/ math.max(1, _workers.length));
-      for (final worker in addedWorkers) {
-        await worker.replenish(quota);
-        await Future.delayed(const Duration(milliseconds: 100));
-      }
-      if (epoch != _requestEpoch) return;
+      final scheduledOk = await BiliFeedRequestScheduler.instance.schedule<bool>(
+        channelId: channelId,
+        channelOrder: _resolveChannelOrder(),
+        type: BiliFeedRequestType.refresh,
+        task: (isCancelled) async {
+          bool cancelled() =>
+              isCancelled() || epoch != _requestEpoch || isClosed;
+          for (final worker in addedWorkers) {
+            if (cancelled()) return false;
+            await worker.replenish(quota, isCancelled: cancelled);
+            if (cancelled()) return false;
+            await Future.delayed(const Duration(milliseconds: 100));
+          }
+          return !cancelled();
+        },
+      );
+      if (scheduledOk != true || epoch != _requestEpoch || isClosed) return;
 
       final List<BiliFeedVideoItemModel> freshBatch = [];
       final Set<String> batchIds = {};
