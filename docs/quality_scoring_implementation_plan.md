@@ -1,8 +1,8 @@
 # 视频品质评分与选推无限频道实施计划
 
-> 更新日期：2026-12-06
+> 更新日期：2026-12-07
 > 分支：`dev-sync-2.2.1`
-> 状态：实施中（已确认全部决策）
+> 状态：Phase 1–7 代码与单测已实施完成，待 IDE/CI 运行 `flutter analyze` / `flutter test` 及真机验收
 > 关联实测记录：`docs/quality_scoring_api_probe.md`
 
 ---
@@ -189,11 +189,11 @@
 
 #### 单元测试
 
-- [ ] `test/bili_feed/bili_quality_scoring_test.dart`
+- [x] `test/bili_feed/bili_quality_scoring_test.dart`
   - golden vectors 对拍
   - 低播放、爆款短片、殿堂、避坑、冷门宝藏、话题焦点等边界
   - `q-warning` 正常返回
-- [ ] `test/bili_feed/bili_feed_request_scheduler_test.dart`
+- [x] `test/bili_feed/bili_feed_request_scheduler_test.dart`
   - 按频道 `order` 执行
   - 同频道请求合并
   - 刷新优先
