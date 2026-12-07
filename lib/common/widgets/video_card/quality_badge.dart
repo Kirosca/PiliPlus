@@ -110,11 +110,9 @@ class QualityBadge extends StatelessWidget {
   }
 
   /// 强制 BMP 符号类 emoji（如 ⭐ U+2B50、⚡ U+26A1）带上变体选择符 U+FE0F，
-  /// 确保 Windows DirectWrite 统一走全尺寸彩色 Segoe UI Emoji 渲染。
+  /// 确保全平台（Android / iOS / macOS / Windows）统一使用各系统原生的全尺寸彩色 Emoji。
   static String _normalizeEmojiForDisplay(String emoji) {
-    if (emoji.isEmpty || !Platform.isWindows) return emoji;
-    if (emoji.contains('\uFE0F')) return emoji;
-    // BMP 符号区（U+2600..U+2BFF，含 ⭐ ⚡ 等）补 U+FE0F 强制彩色 Emoji 字形
+    if (emoji.isEmpty || emoji.contains('\uFE0F')) return emoji;
     if (emoji.runes.length == 1) {
       final cp = emoji.runes.first;
       if (cp >= 0x2600 && cp <= 0x2BFF) {
@@ -124,6 +122,12 @@ class QualityBadge extends StatelessWidget {
     return emoji;
   }
 
+  static String? get _nativeEmojiFontFamily {
+    if (Platform.isWindows) return 'Segoe UI Emoji';
+    if (Platform.isIOS || Platform.isMacOS) return 'Apple Color Emoji';
+    return null;
+  }
+
   static Widget _buildTagText(
     QualityQuadrant quadrant, {
     required TextStyle baseStyle,
@@ -131,7 +135,7 @@ class QualityBadge extends StatelessWidget {
     TextOverflow? overflow,
   }) {
     final emoji = quadrant.emoji;
-    if (emoji.isEmpty || !Platform.isWindows) {
+    if (emoji.isEmpty) {
       return Text(
         quadrant.tag,
         maxLines: maxLines,
@@ -140,6 +144,7 @@ class QualityBadge extends StatelessWidget {
       );
     }
     final baseFontSize = baseStyle.fontSize ?? 14.0;
+    final nativeEmojiFont = _nativeEmojiFontFamily;
     return Text.rich(
       TextSpan(
         style: baseStyle,
@@ -147,9 +152,10 @@ class QualityBadge extends StatelessWidget {
           TextSpan(
             text: _normalizeEmojiForDisplay(emoji),
             style: baseStyle.copyWith(
-              fontFamily: 'Segoe UI Emoji',
-              fontFamilyFallback: const ['Segoe UI Emoji'],
-              fontSize: baseFontSize + 1.0,
+              fontFamily: nativeEmojiFont,
+              fontFamilyFallback:
+                  nativeEmojiFont != null ? [nativeEmojiFont] : null,
+              fontSize: baseFontSize + (Platform.isWindows ? 1.0 : 0.0),
             ),
           ),
           TextSpan(text: ' ${quadrant.shortName}'),
