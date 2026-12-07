@@ -345,7 +345,7 @@ class SearchVideoController
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('显示视频品质徽章', style: TextStyle(fontSize: 16)),
+                    const Text('显示视频品质标签', style: TextStyle(fontSize: 16)),
                     Obx(() {
                       BiliQualityPrefs.version.value;
                       return Switch(

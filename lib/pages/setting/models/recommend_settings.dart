@@ -21,7 +21,7 @@ List<SettingsModel> get recommendSettings => [
     leading: const Icon(Icons.auto_awesome_motion_outlined),
   ),
   SwitchModel(
-    title: '选推显示视频品质徽章',
+    title: '选推显示视频品质标签',
     subtitle: '在首页选推卡片封面左上角显示品质分类与评分',
     leading: const Icon(Icons.verified_outlined),
     setKey: SettingBoxKey.qualityBadgeCurated,
@@ -31,7 +31,7 @@ List<SettingsModel> get recommendSettings => [
   NormalModel(
     onTap: (context, setState) => Get.toNamed('/qualityBadgeSetting'),
     title: '视频品质评分',
-    subtitle: '管理搜索、选推、热门、榜单、相关视频等 8 处品质徽章开关',
+    subtitle: '管理搜索、选推、热门、榜单、相关视频等 8 处视频品质标签开关',
     leading: const Icon(Icons.workspace_premium_outlined),
   ),
   NormalModel(
