@@ -140,21 +140,25 @@ class QualityBadge extends StatelessWidget {
     return null;
   }
 
-  static Widget _buildTagText(
-    QualityQuadrant quadrant, {
+  /// 通用带前置 emoji 标签渲染（供品质胶囊、明细弹窗、搜索品质筛选药丸栏统一复用）
+  static Widget buildLabelText(
+    String fullLabel, {
     required TextStyle baseStyle,
+    String? suffix,
     int? maxLines,
     TextOverflow? overflow,
   }) {
-    final emoji = quadrant.emoji;
-    if (emoji.isEmpty) {
+    final spaceIdx = fullLabel.indexOf(' ');
+    if (spaceIdx <= 0) {
       return Text(
-        quadrant.tag,
+        suffix != null ? '$fullLabel$suffix' : fullLabel,
         maxLines: maxLines,
         overflow: overflow,
         style: baseStyle,
       );
     }
+    final emoji = fullLabel.substring(0, spaceIdx);
+    final rest = fullLabel.substring(spaceIdx);
     final baseFontSize = baseStyle.fontSize ?? 14.0;
     final nativeEmojiFont = _nativeEmojiFontFamily;
     return Text.rich(
@@ -170,9 +174,23 @@ class QualityBadge extends StatelessWidget {
               fontSize: baseFontSize + (Platform.isWindows ? 1.0 : 0.0),
             ),
           ),
-          TextSpan(text: ' ${quadrant.shortName}'),
+          TextSpan(text: suffix != null ? '$rest$suffix' : rest),
         ],
       ),
+      maxLines: maxLines,
+      overflow: overflow,
+    );
+  }
+
+  static Widget _buildTagText(
+    QualityQuadrant quadrant, {
+    required TextStyle baseStyle,
+    int? maxLines,
+    TextOverflow? overflow,
+  }) {
+    return buildLabelText(
+      quadrant.tag,
+      baseStyle: baseStyle,
       maxLines: maxLines,
       overflow: overflow,
     );

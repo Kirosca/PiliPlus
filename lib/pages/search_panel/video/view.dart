@@ -160,9 +160,11 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
                                 : null,
                           ),
                           alignment: Alignment.center,
-                          child: Text(
-                            '${opt.label} ($count)',
-                            style: TextStyle(
+                          child: QualityBadge.buildLabelText(
+                            opt.label,
+                            suffix: ' ($count)',
+                            maxLines: 1,
+                            baseStyle: TextStyle(
                               fontSize: 11.5,
                               height: 1.1,
                               fontWeight: isSelected
@@ -257,7 +259,7 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
             ..refresh(),
         );
         if (controller.isVideoDimmed(item)) {
-          return Opacity(opacity: 0.30, child: card);
+          return _DimmedVideoCard(child: card);
         }
         return card;
       },
@@ -267,4 +269,52 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
 
   @override
   Widget get buildLoading => gridSkeleton;
+}
+
+/// 1:1 还原油猴脚本 `.bili-cleaner-dimmed` 虚化效果：
+/// 常态 opacity 0.16 + grayscale(85%) contrast(85%)，桌面端鼠标悬停时平滑恢复清晰并轻抬 2px。
+class _DimmedVideoCard extends StatefulWidget {
+  final Widget child;
+
+  const _DimmedVideoCard({required this.child});
+
+  @override
+  State<_DimmedVideoCard> createState() => _DimmedVideoCardState();
+}
+
+class _DimmedVideoCardState extends State<_DimmedVideoCard> {
+  // W3C CSS grayscale(85%) + contrast(85%) 组合色彩矩阵
+  static const ColorFilter _dimmedColorFilter = ColorFilter.matrix(<double>[
+    0.2811, 0.5167, 0.0522, 0, 19.125,
+    0.1807, 0.6442, 0.0522, 0, 19.125,
+    0.1807, 0.5167, 0.1797, 0, 19.125,
+    0, 0, 0, 1, 0,
+  ]);
+
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final content = _hovered
+        ? widget.child
+        : ColorFiltered(
+            colorFilter: _dimmedColorFilter,
+            child: widget.child,
+          );
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.ease,
+        transform: Matrix4.translationValues(0, _hovered ? -2.0 : 0.0, 0),
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.ease,
+          opacity: _hovered ? 0.95 : 0.16,
+          child: content,
+        ),
+      ),
+    );
+  }
 }
