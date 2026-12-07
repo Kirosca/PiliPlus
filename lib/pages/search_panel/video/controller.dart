@@ -326,7 +326,7 @@ class SearchVideoController
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('筛选语法过滤', style: TextStyle(fontSize: 16)),
+                    const Text('🗝️ 筛选语法过滤', style: TextStyle(fontSize: 16)),
                     Obx(
                       () => Switch(
                         value: titleMatchOnly.value,
@@ -345,7 +345,7 @@ class SearchVideoController
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('显示视频品质标签', style: TextStyle(fontSize: 16)),
+                    const Text('🏷️ 视频品质标签', style: TextStyle(fontSize: 16)),
                     Obx(() {
                       BiliQualityPrefs.version.value;
                       return Switch(
