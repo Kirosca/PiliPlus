@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:PiliPlus/bili_feed/core/bili_quality_scoring.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:material_ui/material_ui.dart';
@@ -107,6 +109,57 @@ class QualityBadge extends StatelessWidget {
     return QualityBadge(result: evaluated, compact: compact);
   }
 
+  /// 强制 BMP 符号类 emoji（如 ⭐ U+2B50、⚡ U+26A1）带上变体选择符 U+FE0F，
+  /// 确保 Windows DirectWrite 统一走全尺寸彩色 Segoe UI Emoji 渲染。
+  static String _normalizeEmojiForDisplay(String emoji) {
+    if (emoji.isEmpty || !Platform.isWindows) return emoji;
+    if (emoji.contains('\uFE0F')) return emoji;
+    // BMP 符号区（U+2600..U+2BFF，含 ⭐ ⚡ 等）补 U+FE0F 强制彩色 Emoji 字形
+    if (emoji.runes.length == 1) {
+      final cp = emoji.runes.first;
+      if (cp >= 0x2600 && cp <= 0x2BFF) {
+        return '$emoji\uFE0F';
+      }
+    }
+    return emoji;
+  }
+
+  static Widget _buildTagText(
+    QualityQuadrant quadrant, {
+    required TextStyle baseStyle,
+    int? maxLines,
+    TextOverflow? overflow,
+  }) {
+    final emoji = quadrant.emoji;
+    if (emoji.isEmpty || !Platform.isWindows) {
+      return Text(
+        quadrant.tag,
+        maxLines: maxLines,
+        overflow: overflow,
+        style: baseStyle,
+      );
+    }
+    final baseFontSize = baseStyle.fontSize ?? 14.0;
+    return Text.rich(
+      TextSpan(
+        style: baseStyle,
+        children: [
+          TextSpan(
+            text: _normalizeEmojiForDisplay(emoji),
+            style: baseStyle.copyWith(
+              fontFamily: 'Segoe UI Emoji',
+              fontFamilyFallback: const ['Segoe UI Emoji'],
+              fontSize: baseFontSize + 1.0,
+            ),
+          ),
+          TextSpan(text: ' ${quadrant.shortName}'),
+        ],
+      ),
+      maxLines: maxLines,
+      overflow: overflow,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final quadrant = result.quadrant;
@@ -145,11 +198,11 @@ class QualityBadge extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Flexible(
-              child: Text(
-                quadrant.tag,
+              child: _buildTagText(
+                quadrant,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
+                baseStyle: TextStyle(
                   color: palette.textColor,
                   fontSize: fontSize,
                   fontWeight: FontWeight.w700,
@@ -218,9 +271,9 @@ class QualityBadge extends StatelessWidget {
           title: Row(
             children: [
               Expanded(
-                child: Text(
-                  quadrant.tag,
-                  style: const TextStyle(
+                child: _buildTagText(
+                  quadrant,
+                  baseStyle: const TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
                   ),
