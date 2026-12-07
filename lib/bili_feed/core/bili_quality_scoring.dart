@@ -1,15 +1,104 @@
 import 'dart:math' as math;
 
+import 'package:PiliPlus/bili_feed/core/bili_quality_rules_config.dart';
 import 'package:PiliPlus/bili_feed/model/bili_quality_video_data.dart';
 
+export 'package:PiliPlus/bili_feed/core/bili_quality_rules_config.dart';
 export 'package:PiliPlus/bili_feed/model/bili_quality_video_data.dart';
 
 /// ============================================================================
 /// Bilibili 视频品质分类与三层打分引擎
-/// 1:1 移植自 bilibili-quality-scoring.js (v3.1.3)，保留全部常量、权重、词条与阈值
+/// 1:1 移植自 bilibili-quality-scoring.js (v3.1.3)，支持外部 JSON 规则热更新
 /// ============================================================================
 
 const String qualityScoringVersion = '3.1.3';
+
+BiliQualityRulesConfig? _activeQualityRules;
+
+/// 当前生效的外部规则配置（为 null 时使用内置默认规则）
+BiliQualityRulesConfig? get activeQualityRules => _activeQualityRules;
+
+/// 解析并应用外部规则 JSON（附冒烟试算校验，失败时保持原规则不变）
+bool applyQualityRulesJson(String rawJson) {
+  final parsed = BiliQualityRulesConfig.tryParseJson(
+    rawJson,
+    fallbackHardcoreRe: hardcoreBoostZoneRe,
+    fallbackEntRe: entertainmentZoneRe,
+    fallbackTutorialRe: tutorialIntentRe,
+    fallbackSeriesRe: seriesIntentRe,
+  );
+  if (parsed == null) return false;
+  return applyQualityRulesConfig(parsed);
+}
+
+/// 应用已解析的外部规则配置（附冒烟试算校验）
+bool applyQualityRulesConfig(BiliQualityRulesConfig config) {
+  final prev = _activeQualityRules;
+  _activeQualityRules = config;
+  try {
+    const sample = QualityVideoData(
+      play: 50000,
+      like: 4500,
+      favorites: 2200,
+      danmaku: 300,
+      review: 200,
+      duration: 600,
+      pubdate: 1700000000,
+      typename: '科普',
+      title: '测试教程',
+    );
+    final res = evaluateVideoQuality(sample, nowEpochSeconds: 1710000000);
+    if (res == null || res.quadrant.className.isEmpty) {
+      _activeQualityRules = prev;
+      return false;
+    }
+    return true;
+  } catch (_) {
+    _activeQualityRules = prev;
+    return false;
+  }
+}
+
+/// 恢复内置默认评分规则
+void resetQualityRulesConfig() {
+  _activeQualityRules = null;
+}
+
+double _numOr(Map<String, dynamic> map, String key, double fallback) {
+  final v = map[key];
+  return v is num ? v.toDouble() : fallback;
+}
+
+int _intOr(Map<String, dynamic> map, String key, int fallback) {
+  final v = map[key];
+  return v is num ? v.round() : fallback;
+}
+
+HealthScoreTrack _parseTrackMap(Object? raw, HealthScoreTrack fallback) {
+  if (raw is! Map) return fallback;
+  final m = Map<String, dynamic>.from(raw);
+  return HealthScoreTrack(
+    like: _numOr(m, 'like', fallback.like),
+    fav: _numOr(m, 'fav', fallback.fav),
+    dm: _numOr(m, 'dm', fallback.dm),
+    review: _numOr(m, 'review', fallback.review),
+    noDurPenalty: m['noDurPenalty'] == true,
+    noBonus: m['noBonus'] == true,
+  );
+}
+
+ScoreTierBand _parseBandMap(Object? raw, ScoreTierBand fallback) {
+  if (raw is! Map) return fallback;
+  final m = Map<String, dynamic>.from(raw);
+  return ScoreTierBand(
+    base: _intOr(m, 'base', fallback.base),
+    floatMax: _intOr(m, 'floatMax', fallback.floatMax),
+    min: _intOr(m, 'min', fallback.min),
+    max: _intOr(m, 'max', fallback.max),
+    perfFloor: _numOr(m, 'perfFloor', fallback.perfFloor),
+    perfCeil: _numOr(m, 'perfCeil', fallback.perfCeil),
+  );
+}
 
 /// 品质筛选选项定义
 class QualityFilterOption {
@@ -341,9 +430,13 @@ class QualityEvaluationResult {
     required this.scoreDetail,
   });
 
-  /// 样本不足时不展示参考分
-  bool get showScore =>
-      quadrant.className != 'q-low-sample' && metrics.play > 0;
+  /// 样本不足时不展示参考分（支持外部规则 badgeStyles.showScore 覆盖）
+  bool get showScore {
+    if (metrics.play <= 0) return false;
+    final style = _activeQualityRules?.badgeStyles[quadrant.className];
+    if (style != null) return style.showScore;
+    return quadrant.className != 'q-low-sample';
+  }
 }
 
 int _jsRound(double value) => (value + 0.5).floor();
@@ -418,13 +511,23 @@ QualityMetrics computeQualityMetrics(
   final danmakuDensity =
       durationMinutes > 0 ? (danmaku / durationMinutes) : 0.0;
 
+  final mCfg = _activeQualityRules?.metrics;
+  final durBase = mCfg != null ? _numOr(mCfg, 'durBaseMinutes', 5.0) : 5.0;
+  final durMin = mCfg != null ? _numOr(mCfg, 'durFactorMin', 0.4) : 0.4;
+  final durMax = mCfg != null ? _numOr(mCfg, 'durFactorMax', 2.0) : 2.0;
+  final playPivot =
+      mCfg != null ? _numOr(mCfg, 'playDilutionPivot', 50000.0) : 50000.0;
+  final playSlope =
+      mCfg != null ? _numOr(mCfg, 'playDilutionSlope', 0.2) : 0.2;
+  final playMax = mCfg != null ? _numOr(mCfg, 'playDilutionMax', 1.6) : 1.6;
+
   // 时长加权归一化：5 分钟为标准基准时长（durFactor = 1.0），下限 0.4，上限 2.0
   final durFactor = durationMinutes > 0
-      ? math.min(2.0, math.max(0.4, math.sqrt(durationMinutes / 5.0)))
+      ? math.min(durMax, math.max(durMin, math.sqrt(durationMinutes / durBase)))
       : 1.0;
   // 高播放量稀释修正（5万以下 1.0x，50万 1.20x，500万 1.40x，5000万封顶 1.60x）
-  final playFactor = play > 50000
-      ? math.min(1.6, 1.0 + 0.2 * _log10(play / 50000.0))
+  final playFactor = play > playPivot
+      ? math.min(playMax, 1.0 + playSlope * _log10(play / playPivot))
       : 1.0;
 
   final normLikeRatio = likeRatio * durFactor * playFactor;
@@ -454,7 +557,22 @@ QualityMetrics computeQualityMetrics(
 
 /// 格式化输出当前品级赛道的权重配比文案（对应 JS `formatTrackWeights`）
 String formatTrackWeights(String? qualityClass) {
-  final track = healthScoreTracks[qualityClass] ?? defaultHealthTrack;
+  HealthScoreTrack track =
+      healthScoreTracks[qualityClass] ?? defaultHealthTrack;
+  final rules = _activeQualityRules;
+  if (rules != null) {
+    final sCfg = rules.scoring;
+    final defTrack = _parseTrackMap(
+      sCfg['defaultHealthTrack'],
+      defaultHealthTrack,
+    );
+    final tracksRaw = sCfg['healthScoreTracks'];
+    if (qualityClass != null && tracksRaw is Map && tracksRaw.containsKey(qualityClass)) {
+      track = _parseTrackMap(tracksRaw[qualityClass], defTrack);
+    } else {
+      track = defTrack;
+    }
+  }
   final parts = <String>[];
   if (track.like > 0) parts.add('赞${_jsRound(track.like * 100)}%');
   if (track.fav > 0) parts.add('藏${_jsRound(track.fav * 100)}%');
@@ -480,6 +598,175 @@ QualityScoreDetail computeScoreBreakdown(
       rawBonusTotal: 0,
       capType: '',
       bonuses: [],
+    );
+  }
+  final rules = _activeQualityRules;
+  if (rules != null) {
+    final sCfg = rules.scoring;
+    final defTrack = _parseTrackMap(
+      sCfg['defaultHealthTrack'],
+      defaultHealthTrack,
+    );
+    final hcDefTrack = _parseTrackMap(
+      sCfg['hardcoreDefaultTrack'],
+      const HealthScoreTrack(
+        like: 0.45,
+        fav: 0.50,
+        dm: 0.05,
+        review: 0,
+        noDurPenalty: false,
+      ),
+    );
+    final tracksRaw = sCfg['healthScoreTracks'];
+    final bool hasCustomTrack =
+        tracksRaw is Map && tracksRaw.containsKey(qualityClass);
+    HealthScoreTrack track = hasCustomTrack
+        ? _parseTrackMap(tracksRaw[qualityClass], defTrack)
+        : defTrack;
+
+    final bandsRaw = sCfg['scoreTierBands'];
+    final fallbackBand =
+        scoreTierBands[qualityClass] ?? scoreTierBands['q-routine']!;
+    ScoreTierBand band = fallbackBand;
+    if (bandsRaw is Map) {
+      if (bandsRaw.containsKey(qualityClass)) {
+        band = _parseBandMap(bandsRaw[qualityClass], fallbackBand);
+      } else if (bandsRaw.containsKey('q-routine')) {
+        band = _parseBandMap(
+          bandsRaw['q-routine'],
+          scoreTierBands['q-routine']!,
+        );
+      }
+    }
+
+    final isHardcoreZone =
+        typename.isNotEmpty && rules.hardcoreBoostZoneRe.hasMatch(typename);
+    final isEntZone = !isHardcoreZone &&
+        typename.isNotEmpty &&
+        rules.entertainmentZoneRe.hasMatch(typename);
+
+    if (!hasCustomTrack && isHardcoreZone) {
+      track = hcDefTrack;
+    }
+
+    final effectiveDur =
+        (track.noDurPenalty || track.noBonus) ? 1.0 : metrics.durFactor;
+    final effectivePlay = track.noBonus ? 1.0 : metrics.playFactor;
+
+    final priorPlay = _numOr(sCfg, 'bayesianPriorPlay', 2000.0);
+    final priorLike = _numOr(sCfg, 'bayesianPriorLike', 40.0);
+    final priorFav = _numOr(sCfg, 'bayesianPriorFav', 20.0);
+    final smoothPlay = metrics.play + priorPlay;
+    final smoothLikeRatio =
+        ((metrics.like + priorLike) / smoothPlay) * effectiveDur * effectivePlay;
+    final smoothFavRatio =
+        ((metrics.favorites + priorFav) / smoothPlay) *
+            effectiveDur *
+            effectivePlay;
+
+    final likeScore =
+        100.0 * (1.0 - math.exp(-smoothLikeRatio / _numOr(sCfg, 'satKLike', 0.06)));
+    final favScore =
+        100.0 * (1.0 - math.exp(-smoothFavRatio / _numOr(sCfg, 'satKFav', 0.035)));
+    final dmScore = 100.0 *
+        (1.0 - math.exp(-metrics.danmakuDensity / _numOr(sCfg, 'satKDm', 18.0)));
+    final reviewScore = 100.0 *
+        (1.0 - math.exp(-metrics.reviewRatio / _numOr(sCfg, 'satKReview', 0.006)));
+
+    final perfRatio = math.min(
+      1.0,
+      math.max(
+        0.0,
+        (likeScore * track.like +
+                favScore * track.fav +
+                dmScore * track.dm +
+                reviewScore * track.review) /
+            100.0,
+      ),
+    );
+    final span = math.max(0.05, band.perfCeil - band.perfFloor);
+    final stretchedPerf =
+        math.min(1.0, math.max(0.0, (perfRatio - band.perfFloor) / span));
+    final highThresh = _intOr(sCfg, 'highTierBaseThreshold', 50);
+    final highGamma = _numOr(sCfg, 'highTierGamma', 1.15);
+    final lowGamma = _numOr(sCfg, 'lowTierGamma', 0.90);
+    final curvedPerf = band.base >= highThresh
+        ? math.pow(stretchedPerf, highGamma).toDouble()
+        : math.pow(stretchedPerf, lowGamma).toDouble();
+    final floatScore = _jsRound(curvedPerf * band.floatMax);
+
+    final bonuses = <QualityBonus>[];
+    if (!track.noBonus && qualityClass != 'q-low-sample') {
+      final playLikeRatio = metrics.likeRatio * effectivePlay;
+      final playFavRatio = metrics.favRatio * effectivePlay;
+      final isPhenomenal = metrics.play >= 3000000 &&
+          playLikeRatio >= 0.05 &&
+          playFavRatio >= 0.025;
+      final hasSeriesIntent =
+          rules.seriesIntentRe.hasMatch(evalContext?.title ?? '');
+      final bCtx = <String, Object?>{
+        'play': metrics.play,
+        'like': metrics.like,
+        'favorites': metrics.favorites,
+        'danmaku': metrics.danmaku,
+        'review': metrics.review,
+        'ageDays': metrics.ageDays,
+        'durationMinutes': metrics.durationMinutes,
+        'likeRatio': metrics.likeRatio,
+        'favRatio': metrics.favRatio,
+        'favLikeRatio': metrics.favLikeRatio,
+        'reviewRatio': metrics.reviewRatio,
+        'reviewLikeRatio': metrics.reviewLikeRatio,
+        'danmakuDensity': metrics.danmakuDensity,
+        'durFactor': metrics.durFactor,
+        'playFactor': metrics.playFactor,
+        'normLikeRatio': metrics.normLikeRatio,
+        'normFavRatio': metrics.normFavRatio,
+        'playLikeRatio': playLikeRatio,
+        'playFavRatio': playFavRatio,
+        'isPhenomenal': isPhenomenal,
+        'hasSeriesIntent': hasSeriesIntent,
+        'isHardcoreZone': isHardcoreZone,
+        'isEntZone': isEntZone,
+        'qualityClass': qualityClass,
+        'bandBase': band.base,
+      };
+      for (final item in rules.bonuses) {
+        if (item.firstMatch != null) {
+          for (final branch in item.firstMatch!) {
+            if (evaluateQualityRuleExpr(branch.when, bCtx)) {
+              bonuses.add(QualityBonus(label: branch.label, delta: branch.delta));
+              break;
+            }
+          }
+        } else if (item.single != null &&
+            evaluateQualityRuleExpr(item.single!.when, bCtx)) {
+          bonuses.add(
+            QualityBonus(label: item.single!.label, delta: item.single!.delta),
+          );
+        }
+      }
+    }
+
+    int rawBonusTotal = 0;
+    for (final b in bonuses) {
+      rawBonusTotal += b.delta;
+    }
+    final bonusCap = _intOr(sCfg, 'bonusCap', 12);
+    final bonusTotal = math.min(bonusCap, rawBonusTotal);
+    final rawTotal = band.base + floatScore + bonusTotal;
+    final score = math.min(band.max, math.max(band.min, rawTotal));
+    final capType =
+        rawTotal > band.max ? 'max' : (rawTotal < band.min ? 'min' : '');
+
+    return QualityScoreDetail(
+      score: score,
+      base: band.base,
+      floatScore: floatScore,
+      bonusTotal: bonusTotal,
+      rawBonusTotal: rawBonusTotal,
+      capType: capType,
+      bonuses: bonuses,
     );
   }
   HealthScoreTrack track =
@@ -684,6 +971,92 @@ QualityQuadrant? getQualityQuadrant(
 }) {
   final metrics = precomputedMetrics ??
       computeQualityMetrics(stat, nowEpochSeconds: nowEpochSeconds);
+
+  final rules = _activeQualityRules;
+  if (rules != null) {
+    final p = rules.quadrantParams;
+    final typename = stat.typename ?? '';
+    final combinedText =
+        '${evalContext?.title ?? ''} ${evalContext?.tags ?? ''} $typename';
+    final hasTutorialIntent = rules.tutorialIntentRe.hasMatch(combinedText);
+    final isHardcoreZone =
+        typename.isNotEmpty && rules.hardcoreBoostZoneRe.hasMatch(typename);
+    final isEntZone = !isHardcoreZone &&
+        typename.isNotEmpty &&
+        rules.entertainmentZoneRe.hasMatch(typename);
+
+    double hardcoreMult = _numOr(p, 'hardcoreMultDefault', 1.0);
+    double minFavLikeForNorm = _numOr(p, 'minFavLikeDefault', 0.40);
+    if (isHardcoreZone || hasTutorialIntent) {
+      hardcoreMult = _numOr(p, 'hardcoreMultBoost', 0.85);
+      minFavLikeForNorm = _numOr(p, 'minFavLikeBoost', 0.30);
+    } else if (isEntZone) {
+      hardcoreMult = _numOr(p, 'hardcoreMultEnt', 1.15);
+      minFavLikeForNorm = _numOr(p, 'minFavLikeEnt', 0.55);
+    }
+
+    final debateRatioThreshold = (isHardcoreZone || hasTutorialIntent)
+        ? _numOr(p, 'debateRatioBoost', 0.18)
+        : _numOr(p, 'debateRatioDefault', 0.10);
+    final dmDensityMult =
+        isEntZone ? _numOr(p, 'dmDensityEntMult', 1.15) : 1.0;
+    final dmHighDens = _numOr(p, 'danmakuHighDensity', 15.0);
+    final dmHighCnt = _intOr(p, 'danmakuHighCount', 300);
+    final dmMassCnt = _intOr(p, 'danmakuMassCount', 3000);
+    final dmMassDens = _numOr(p, 'danmakuMassDensity', 8.0);
+    final isDanmakuHigh =
+        (metrics.danmakuDensity >= dmHighDens * dmDensityMult &&
+                metrics.danmaku >= dmHighCnt) ||
+            (metrics.danmaku >= dmMassCnt &&
+                metrics.danmakuDensity >= dmMassDens * dmDensityMult);
+    final revMinCnt = _intOr(p, 'reviewDebateMinCount', 300);
+    final revMinRatio = _numOr(p, 'reviewDebateMinRatio', 0.0035);
+    final revMassCnt = _intOr(p, 'reviewDebateMassCount', 1500);
+    final revMassRatio = _numOr(p, 'reviewDebateMassRatio', 0.002);
+    final isReviewDebated = (metrics.reviewLikeRatio >= debateRatioThreshold) &&
+        ((metrics.review >= revMinCnt && metrics.reviewRatio >= revMinRatio) ||
+            (metrics.review >= revMassCnt &&
+                metrics.reviewRatio >= revMassRatio));
+
+    final qCtx = <String, Object?>{
+      'play': metrics.play,
+      'like': metrics.like,
+      'favorites': metrics.favorites,
+      'danmaku': metrics.danmaku,
+      'review': metrics.review,
+      'ageDays': metrics.ageDays,
+      'durationMinutes': metrics.durationMinutes,
+      'likeRatio': metrics.likeRatio,
+      'favRatio': metrics.favRatio,
+      'favLikeRatio': metrics.favLikeRatio,
+      'reviewRatio': metrics.reviewRatio,
+      'reviewLikeRatio': metrics.reviewLikeRatio,
+      'danmakuDensity': metrics.danmakuDensity,
+      'durFactor': metrics.durFactor,
+      'playFactor': metrics.playFactor,
+      'normLikeRatio': metrics.normLikeRatio,
+      'normFavRatio': metrics.normFavRatio,
+      'hardcoreMult': hardcoreMult,
+      'minFavLikeForNorm': minFavLikeForNorm,
+      'debateRatioThreshold': debateRatioThreshold,
+      'dmDensityMult': dmDensityMult,
+      'isDanmakuHigh': isDanmakuHigh,
+      'isReviewDebated': isReviewDebated,
+      'isHardcoreZone': isHardcoreZone,
+      'isEntZone': isEntZone,
+      'hasTutorialIntent': hasTutorialIntent,
+    };
+
+    for (final rule in rules.quadrantRules) {
+      if (rule.isDefault || evaluateQualityRuleExpr(rule.when, qCtx)) {
+        return QualityQuadrant(
+          className: rule.className,
+          tag: rule.tag,
+          desc: rule.desc,
+        );
+      }
+    }
+  }
 
   final play = metrics.play;
   final like = metrics.like;

@@ -107,11 +107,30 @@ class QualityBadge extends StatelessWidget {
     return QualityBadge(result: evaluated, compact: compact);
   }
 
+  static Color _rgba(List<num> v) => Color.fromRGBO(
+    v[0].round().clamp(0, 255),
+    v[1].round().clamp(0, 255),
+    v[2].round().clamp(0, 255),
+    v[3].toDouble().clamp(0.0, 1.0),
+  );
+
+  static _QualityBadgePalette _resolvePalette(String className) {
+    final ext = activeQualityRules?.badgeStyles[className];
+    if (ext != null) {
+      return _QualityBadgePalette(
+        start: _rgba(ext.start),
+        end: _rgba(ext.end),
+        border: _rgba(ext.border),
+        textColor: _rgba(ext.textColor),
+      );
+    }
+    return _palettes[className] ?? _palettes['q-routine']!;
+  }
+
   @override
   Widget build(BuildContext context) {
     final quadrant = result.quadrant;
-    final palette =
-        _palettes[quadrant.className] ?? _palettes['q-routine']!;
+    final palette = _resolvePalette(quadrant.className);
     final showScore = result.showScore;
     final fontSize = compact ? 9.5 : 10.5;
     final scoreFontSize = compact ? 9.0 : 10.0;

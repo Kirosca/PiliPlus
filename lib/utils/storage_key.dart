@@ -269,6 +269,9 @@ abstract final class SettingBoxKey {
       qualityBadgePrecious = 'qualityBadgePrecious',
       qualityBadgeWeekly = 'qualityBadgeWeekly',
       qualityBadgeSpaceSearch = 'qualityBadgeSpaceSearch',
+      qualityRulesJsonCache = 'qualityRulesJsonCache',
+      qualityRulesMeta = 'qualityRulesMeta',
+      qualityRulesCustomUrl = 'qualityRulesCustomUrl',
       appFont = 'appFont',
       foldDepth = 'foldDepth';
 }

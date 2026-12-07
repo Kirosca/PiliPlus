@@ -1,0 +1,925 @@
+{
+  "schemaVersion": 1,
+  "rulesVersion": "3.1.3",
+  "updatedAt": "2026-12-07T13:00:00+08:00",
+  "zones": {
+    "hardcoreBoost": "科普|技术|软件|编程|开发|数码|教程|财经|社科|心理|法律|职场|学习|机械|极客|设计|摄影|人文|历史",
+    "entertainment": "宅舞|舞蹈|颜值|服饰|时尚|明星|鬼畜|搞笑|日常|运动|萌宠|动物|美食|演奏|翻唱|MAD|MMD|手书",
+    "tutorialIntent": "教程|教学|攻略|指南|测评|避坑|原理|入门|实操|解析|源码|配置|安装|拆解|复习|考前|笔记|干货",
+    "seriesIntent": "合集|全集|全套|保姆级|完整版|从零|一小时"
+  },
+  "metrics": {
+    "durBaseMinutes": 5.0,
+    "durFactorMin": 0.4,
+    "durFactorMax": 2.0,
+    "playDilutionPivot": 50000,
+    "playDilutionSlope": 0.2,
+    "playDilutionMax": 1.6
+  },
+  "scoring": {
+    "bayesianPriorPlay": 2000,
+    "bayesianPriorLike": 40,
+    "bayesianPriorFav": 20,
+    "satKLike": 0.06,
+    "satKFav": 0.035,
+    "satKDm": 18.0,
+    "satKReview": 0.006,
+    "highTierBaseThreshold": 50,
+    "highTierGamma": 1.15,
+    "lowTierGamma": 0.9,
+    "bonusCap": 12,
+    "defaultHealthTrack": {
+      "like": 0.5,
+      "fav": 0.35,
+      "dm": 0.15,
+      "review": 0.0,
+      "noDurPenalty": false,
+      "noBonus": false
+    },
+    "hardcoreDefaultTrack": {
+      "like": 0.45,
+      "fav": 0.5,
+      "dm": 0.05,
+      "review": 0.0,
+      "noDurPenalty": false,
+      "noBonus": false
+    },
+    "healthScoreTracks": {
+      "q-hardcore": {
+        "like": 0.35,
+        "fav": 0.55,
+        "dm": 0.1,
+        "review": 0.0,
+        "noDurPenalty": false,
+        "noBonus": false
+      },
+      "q-viral-short": {
+        "like": 0.55,
+        "fav": 0.25,
+        "dm": 0.2,
+        "review": 0.0,
+        "noDurPenalty": true,
+        "noBonus": false
+      },
+      "q-danmaku-carnival": {
+        "like": 0.3,
+        "fav": 0.15,
+        "dm": 0.55,
+        "review": 0.0,
+        "noDurPenalty": false,
+        "noBonus": false
+      },
+      "q-heated-debate": {
+        "like": 0.3,
+        "fav": 0.15,
+        "dm": 0.0,
+        "review": 0.55,
+        "noDurPenalty": false,
+        "noBonus": false
+      },
+      "q-opinion-storm": {
+        "like": 0.3,
+        "fav": 0.15,
+        "dm": 0.3,
+        "review": 0.25,
+        "noDurPenalty": false,
+        "noBonus": false
+      },
+      "q-warning": {
+        "like": 0.6,
+        "fav": 0.4,
+        "dm": 0.0,
+        "review": 0.0,
+        "noDurPenalty": false,
+        "noBonus": true
+      }
+    },
+    "scoreTierBands": {
+      "q-warning": {
+        "base": 4,
+        "floatMax": 16,
+        "min": 0,
+        "max": 20,
+        "perfFloor": 0.0,
+        "perfCeil": 0.35
+      },
+      "q-low-sample": {
+        "base": 20,
+        "floatMax": 24,
+        "min": 12,
+        "max": 48,
+        "perfFloor": 0.05,
+        "perfCeil": 0.65
+      },
+      "q-routine": {
+        "base": 22,
+        "floatMax": 34,
+        "min": 22,
+        "max": 58,
+        "perfFloor": 0.1,
+        "perfCeil": 0.52
+      },
+      "q-danmaku-carnival": {
+        "base": 44,
+        "floatMax": 28,
+        "min": 44,
+        "max": 76,
+        "perfFloor": 0.25,
+        "perfCeil": 0.82
+      },
+      "q-heated-debate": {
+        "base": 46,
+        "floatMax": 28,
+        "min": 46,
+        "max": 78,
+        "perfFloor": 0.25,
+        "perfCeil": 0.82
+      },
+      "q-opinion-storm": {
+        "base": 50,
+        "floatMax": 28,
+        "min": 50,
+        "max": 82,
+        "perfFloor": 0.3,
+        "perfCeil": 0.88
+      },
+      "q-hidden-gem": {
+        "base": 60,
+        "floatMax": 22,
+        "min": 60,
+        "max": 88,
+        "perfFloor": 0.32,
+        "perfCeil": 0.88
+      },
+      "q-high-reputation": {
+        "base": 60,
+        "floatMax": 22,
+        "min": 60,
+        "max": 88,
+        "perfFloor": 0.32,
+        "perfCeil": 0.88
+      },
+      "q-hardcore": {
+        "base": 60,
+        "floatMax": 22,
+        "min": 60,
+        "max": 88,
+        "perfFloor": 0.32,
+        "perfCeil": 0.88
+      },
+      "q-balanced-masterpiece": {
+        "base": 62,
+        "floatMax": 22,
+        "min": 62,
+        "max": 90,
+        "perfFloor": 0.36,
+        "perfCeil": 0.9
+      },
+      "q-viral-short": {
+        "base": 60,
+        "floatMax": 22,
+        "min": 60,
+        "max": 88,
+        "perfFloor": 0.32,
+        "perfCeil": 0.88
+      },
+      "q-hall-of-fame": {
+        "base": 68,
+        "floatMax": 22,
+        "min": 68,
+        "max": 98,
+        "perfFloor": 0.5,
+        "perfCeil": 0.96
+      }
+    }
+  },
+  "bonuses": [
+    {
+      "label": "🔥 三连拉满",
+      "delta": 3,
+      "when": {
+        "all": [
+          { "metric": "likeRatio", "op": ">=", "value": 0.1 },
+          { "metric": "favRatio", "op": ">=", "value": 0.05 }
+        ]
+      }
+    },
+    {
+      "label": "🌟 极致口碑",
+      "delta": 3,
+      "when": {
+        "all": [
+          { "metric": "likeRatio", "op": ">=", "value": 0.15 },
+          { "metric": "like", "op": ">=", "value": 1000 }
+        ]
+      }
+    },
+    {
+      "label": "📌 极高藏播",
+      "delta": 3,
+      "when": {
+        "all": [
+          { "metric": "favRatio", "op": ">=", "value": 0.08 },
+          { "metric": "favorites", "op": ">=", "value": 300 }
+        ]
+      }
+    },
+    {
+      "firstMatch": [
+        {
+          "label": "📚 压箱宝典",
+          "delta": 4,
+          "when": {
+            "all": [
+              { "metric": "favLikeRatio", "op": ">=", "value": 1.2 },
+              { "metric": "favorites", "op": ">=", "value": 500 }
+            ]
+          }
+        },
+        {
+          "label": "💎 纯度极高",
+          "delta": 2,
+          "when": {
+            "all": [
+              { "metric": "favLikeRatio", "op": ">=", "value": 0.9 },
+              { "metric": "favorites", "op": ">=", "value": 300 }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "firstMatch": [
+        {
+          "label": "👑 现象级破圈",
+          "delta": 4,
+          "when": { "metric": "isPhenomenal", "op": "==", "value": true }
+        },
+        {
+          "label": "🌊 百万不稀释",
+          "delta": 3,
+          "when": {
+            "all": [
+              { "metric": "play", "op": ">=", "value": 1000000 },
+              { "metric": "playLikeRatio", "op": ">=", "value": 0.05 }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "firstMatch": [
+        {
+          "label": "🎬 超长精作",
+          "delta": 3,
+          "when": {
+            "all": [
+              { "metric": "durationMinutes", "op": ">=", "value": 45 },
+              { "metric": "normLikeRatio", "op": ">=", "value": 0.04 }
+            ]
+          }
+        },
+        {
+          "label": "⏱️ 长篇硬核",
+          "delta": 2,
+          "when": {
+            "all": [
+              { "metric": "durationMinutes", "op": ">=", "value": 20 },
+              { "metric": "normLikeRatio", "op": ">=", "value": 0.05 }
+            ]
+          }
+        },
+        {
+          "label": "⚡ 短小精悍",
+          "delta": 2,
+          "when": {
+            "all": [
+              { "metric": "durationMinutes", "op": ">", "value": 0 },
+              { "metric": "durationMinutes", "op": "<=", "value": 2 },
+              { "metric": "likeRatio", "op": ">=", "value": 0.1 },
+              { "metric": "favRatio", "op": ">=", "value": 0.04 }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "📑 系统合集",
+      "delta": 1,
+      "when": {
+        "all": [
+          { "metric": "durationMinutes", "op": ">=", "value": 15 },
+          { "metric": "favLikeRatio", "op": ">=", "value": 0.5 },
+          { "metric": "hasSeriesIntent", "op": "==", "value": true }
+        ]
+      }
+    },
+    {
+      "label": "⚖️ 六边形平衡",
+      "delta": 2,
+      "when": {
+        "all": [
+          { "metric": "likeRatio", "op": ">=", "value": 0.05 },
+          { "metric": "favRatio", "op": ">=", "value": 0.025 },
+          { "metric": "danmakuDensity", "op": ">=", "value": 8 },
+          { "metric": "reviewRatio", "op": ">=", "value": 0.002 }
+        ]
+      }
+    },
+    {
+      "firstMatch": [
+        {
+          "label": "💬 满屏名场面",
+          "delta": 2,
+          "when": {
+            "all": [
+              { "metric": "danmakuDensity", "op": ">=", "value": 30 },
+              { "metric": "danmaku", "op": ">=", "value": 500 }
+            ]
+          }
+        },
+        {
+          "label": "🔇 静默纯享",
+          "delta": 1,
+          "when": {
+            "all": [
+              { "metric": "durationMinutes", "op": ">=", "value": 3 },
+              { "metric": "danmakuDensity", "op": "<", "value": 0.5 },
+              { "metric": "likeRatio", "op": ">=", "value": 0.06 }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "firstMatch": [
+        {
+          "label": "💬 热评如潮",
+          "delta": 3,
+          "when": {
+            "all": [
+              { "metric": "review", "op": ">=", "value": 2000 },
+              { "metric": "likeRatio", "op": ">=", "value": 0.04 },
+              { "metric": "reviewLikeRatio", "op": ">=", "value": 0.02 },
+              { "metric": "reviewLikeRatio", "op": "<=", "value": 0.15 }
+            ]
+          }
+        },
+        {
+          "label": "🗣️ 深度共鸣",
+          "delta": 2,
+          "when": {
+            "all": [
+              { "metric": "review", "op": ">=", "value": 500 },
+              { "metric": "likeRatio", "op": ">=", "value": 0.05 },
+              { "metric": "reviewLikeRatio", "op": ">=", "value": 0.02 },
+              { "metric": "reviewLikeRatio", "op": "<=", "value": 0.12 }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "firstMatch": [
+        {
+          "label": "🏛️ 三年经典",
+          "delta": 4,
+          "when": {
+            "all": [
+              { "metric": "ageDays", "op": ">=", "value": 1095 },
+              {
+                "any": [
+                  { "metric": "playLikeRatio", "op": ">=", "value": 0.05 },
+                  { "metric": "playFavRatio", "op": ">=", "value": 0.03 }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "label": "🏛️ 跨年长青",
+          "delta": 2,
+          "when": {
+            "all": [
+              { "metric": "ageDays", "op": ">=", "value": 365 },
+              {
+                "any": [
+                  { "metric": "playLikeRatio", "op": ">=", "value": 0.05 },
+                  { "metric": "playFavRatio", "op": ">=", "value": 0.03 }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "label": "⏳ 新片冷静",
+          "delta": -3,
+          "when": {
+            "all": [
+              { "metric": "ageDays", "op": ">=", "value": 0 },
+              { "metric": "ageDays", "op": "<", "value": 2 },
+              { "metric": "bandBase", "op": ">=", "value": 50 }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "🕳️ 标题党预警",
+      "delta": -3,
+      "when": {
+        "all": [
+          { "metric": "play", "op": ">=", "value": 100000 },
+          { "metric": "likeRatio", "op": "<", "value": 0.015 },
+          { "metric": "favRatio", "op": "<", "value": 0.008 }
+        ]
+      }
+    },
+    {
+      "label": "⚔️ 争议高发",
+      "delta": -2,
+      "when": {
+        "all": [
+          { "metric": "isHardcoreZone", "op": "==", "value": false },
+          { "metric": "reviewLikeRatio", "op": ">=", "value": 0.2 },
+          { "metric": "review", "op": ">=", "value": 300 }
+        ]
+      }
+    },
+    {
+      "label": "🤖 长篇冷清",
+      "delta": -1,
+      "when": {
+        "all": [
+          { "metric": "isHardcoreZone", "op": "==", "value": false },
+          { "metric": "durationMinutes", "op": ">=", "value": 10 },
+          { "metric": "danmaku", "op": "<", "value": 10 },
+          { "metric": "play", "op": ">=", "value": 10000 }
+        ]
+      }
+    },
+    {
+      "firstMatch": [
+        {
+          "label": "📂 干货分区",
+          "delta": 1,
+          "when": { "metric": "isHardcoreZone", "op": "==", "value": true }
+        },
+        {
+          "label": "🎈 娱乐微调",
+          "delta": -2,
+          "when": {
+            "all": [
+              { "metric": "isEntZone", "op": "==", "value": true },
+              { "metric": "qualityClass", "op": "!=", "value": "q-hall-of-fame" },
+              { "metric": "isPhenomenal", "op": "==", "value": false }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "📉 互动平淡",
+      "delta": -4,
+      "when": {
+        "all": [
+          { "metric": "qualityClass", "op": "==", "value": "q-routine" },
+          { "metric": "likeRatio", "op": "<", "value": 0.02 },
+          { "metric": "favRatio", "op": "<", "value": 0.01 }
+        ]
+      }
+    }
+  ],
+  "quadrantParams": {
+    "hardcoreMultDefault": 1.0,
+    "hardcoreMultBoost": 0.85,
+    "hardcoreMultEnt": 1.15,
+    "minFavLikeDefault": 0.4,
+    "minFavLikeBoost": 0.3,
+    "minFavLikeEnt": 0.55,
+    "debateRatioDefault": 0.1,
+    "debateRatioBoost": 0.18,
+    "dmDensityEntMult": 1.15,
+    "danmakuHighDensity": 15.0,
+    "danmakuHighCount": 300,
+    "danmakuMassCount": 3000,
+    "danmakuMassDensity": 8.0,
+    "reviewDebateMinCount": 300,
+    "reviewDebateMinRatio": 0.0035,
+    "reviewDebateMassCount": 1500,
+    "reviewDebateMassRatio": 0.002
+  },
+  "quadrantRules": [
+    {
+      "className": "q-hidden-gem",
+      "tag": "💎 冷门宝藏",
+      "desc": "小众高纯度佳品，播放虽少但互动扎实",
+      "when": {
+        "all": [
+          { "metric": "play", "op": "<", "value": 3000 },
+          { "metric": "play", "op": ">=", "value": 1000 },
+          {
+            "any": [
+              { "metric": "like", "op": ">=", "value": 150 },
+              { "metric": "favorites", "op": ">=", "value": 80 }
+            ]
+          },
+          {
+            "any": [
+              { "metric": "normLikeRatio", "op": ">=", "value": 0.08 },
+              { "metric": "normFavRatio", "op": ">=", "value": 0.045 }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "className": "q-low-sample",
+      "tag": "🌱 样本较少",
+      "desc": "数据样本量较少（播放量 < 3000），暂不作定性评级",
+      "when": {
+        "metric": "play",
+        "op": "<",
+        "value": 3000
+      }
+    },
+    {
+      "className": "q-warning",
+      "tag": "⚠️ 谨慎观看",
+      "desc": "高播放低评价，含金量较低谨慎点击",
+      "when": {
+        "all": [
+          { "metric": "play", "op": ">=", "value": 3000 },
+          { "metric": "like", "op": ">", "value": 0 },
+          {
+            "any": [
+              {
+                "all": [
+                  {
+                    "any": [
+                      { "metric": "durationMinutes", "op": "<=", "value": 15 },
+                      { "metric": "durationMinutes", "op": "==", "value": 0 }
+                    ]
+                  },
+                  { "metric": "likeRatio", "op": "<", "value": 0.012 },
+                  { "metric": "favRatio", "op": "<", "value": 0.005 }
+                ]
+              },
+              {
+                "all": [
+                  { "metric": "durationMinutes", "op": ">", "value": 15 },
+                  { "metric": "likeRatio", "op": "<", "value": 0.005 },
+                  { "metric": "favRatio", "op": "<", "value": 0.002 }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "className": "q-hall-of-fame",
+      "tag": "🏆 殿堂神作",
+      "desc": "殿堂级神作，三连爆满无需犹豫",
+      "when": {
+        "all": [
+          { "metric": "durationMinutes", "op": ">=", "value": 1.5 },
+          { "metric": "play", "op": ">=", "value": 20000 },
+          { "metric": "normLikeRatio", "op": ">=", "value": 0.07 },
+          { "metric": "normFavRatio", "op": ">=", "value": 0.035 },
+          { "metric": "like", "op": ">=", "value": 1500 },
+          { "metric": "favorites", "op": ">=", "value": 800 }
+        ]
+      }
+    },
+    {
+      "className": "q-viral-short",
+      "tag": "⚡ 爆款短片",
+      "desc": "高能快节奏短片，互动爆棚完播极高",
+      "when": {
+        "all": [
+          { "metric": "durationMinutes", "op": ">", "value": 0 },
+          { "metric": "durationMinutes", "op": "<", "value": 1.5 },
+          {
+            "any": [
+              {
+                "all": [
+                  { "metric": "play", "op": ">=", "value": 20000 },
+                  { "metric": "like", "op": ">=", "value": 1500 },
+                  {
+                    "any": [
+                      { "metric": "likeRatio", "op": ">=", "value": 0.06 },
+                      { "metric": "favRatio", "op": ">=", "value": 0.03 }
+                    ]
+                  }
+                ]
+              },
+              {
+                "all": [
+                  { "metric": "play", "op": ">=", "value": 10000 },
+                  { "metric": "like", "op": ">=", "value": 1000 },
+                  { "metric": "likeRatio", "op": ">=", "value": 0.08 }
+                ]
+              },
+              {
+                "all": [
+                  { "metric": "like", "op": ">=", "value": 30000 },
+                  {
+                    "any": [
+                      { "metric": "likeRatio", "op": ">=", "value": 0.03 },
+                      { "metric": "favRatio", "op": ">=", "value": 0.015 }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "className": "q-hidden-gem",
+      "tag": "💎 冷门宝藏",
+      "desc": "小众冷门宝藏，播放虽少但纯度极高",
+      "when": {
+        "all": [
+          { "metric": "play", "op": "<", "value": 20000 },
+          { "metric": "like", "op": ">=", "value": 200 },
+          { "metric": "favorites", "op": ">=", "value": 80 },
+          {
+            "any": [
+              { "metric": "normLikeRatio", "op": ">=", "value": 0.08 },
+              { "metric": "normFavRatio", "op": ">=", "value": 0.045 }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "className": "q-hardcore",
+      "tag": "💡 硬核干货",
+      "desc": "顶级实用干货，建议立即收藏备用",
+      "when": {
+        "all": [
+          { "metric": "durationMinutes", "op": ">=", "value": 1.5 },
+          {
+            "any": [
+              {
+                "all": [
+                  { "metric": "favLikeRatio", "op": ">=", "value": { "ref": "minFavLikeForNorm" } },
+                  {
+                    "any": [
+                      {
+                        "all": [
+                          { "metric": "play", "op": ">=", "value": 5000 },
+                          { "metric": "normFavRatio", "op": ">=", "value": { "mul": [0.04, "hardcoreMult"] } },
+                          { "metric": "favorites", "op": ">=", "value": 250 }
+                        ]
+                      },
+                      {
+                        "all": [
+                          { "metric": "favorites", "op": ">=", "value": 2000 },
+                          { "metric": "normFavRatio", "op": ">=", "value": { "mul": [0.025, "hardcoreMult"] } }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "all": [
+                  { "metric": "play", "op": ">=", "value": 3000 },
+                  { "metric": "favorites", "op": ">=", "value": 120 },
+                  { "metric": "favLikeRatio", "op": ">=", "value": 0.75 },
+                  { "metric": "normFavRatio", "op": ">=", "value": { "mul": [0.025, "hardcoreMult"] } }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "className": "q-high-reputation",
+      "tag": "⭐ 高口碑佳作",
+      "desc": "观众清一色好评，极高品质无踩雷",
+      "when": {
+        "any": [
+          {
+            "all": [
+              { "metric": "play", "op": ">=", "value": 5000 },
+              { "metric": "normLikeRatio", "op": ">=", "value": 0.07 },
+              { "metric": "like", "op": ">=", "value": 400 }
+            ]
+          },
+          {
+            "all": [
+              { "metric": "like", "op": ">=", "value": 5000 },
+              { "metric": "normLikeRatio", "op": ">=", "value": 0.045 }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "className": "q-balanced-masterpiece",
+      "tag": "🏅 综合标杆",
+      "desc": "赞藏双优全面扎实，六边形无短板综合标杆",
+      "when": {
+        "all": [
+          { "metric": "play", "op": ">=", "value": 10000 },
+          { "metric": "normLikeRatio", "op": ">=", "value": 0.045 },
+          { "metric": "normFavRatio", "op": ">=", "value": 0.022 },
+          { "metric": "like", "op": ">=", "value": 600 },
+          { "metric": "favorites", "op": ">=", "value": 300 }
+        ]
+      }
+    },
+    {
+      "className": "q-opinion-storm",
+      "tag": "💥 话题焦点",
+      "desc": "弹幕刷屏与评论热议齐飞，全网热议/深度探讨话题焦点",
+      "when": {
+        "all": [
+          { "metric": "isDanmakuHigh", "op": "==", "value": true },
+          { "metric": "isReviewDebated", "op": "==", "value": true }
+        ]
+      }
+    },
+    {
+      "className": "q-heated-debate",
+      "tag": "💬 激辩热议",
+      "desc": "评论区高密度交锋对线，观点碰撞引发深度热议",
+      "when": {
+        "metric": "isReviewDebated",
+        "op": "==",
+        "value": true
+      }
+    },
+    {
+      "className": "q-danmaku-carnival",
+      "tag": "🔥 弹幕密集",
+      "desc": "弹幕密集高频，高能互动、乐子或热议焦点",
+      "when": {
+        "metric": "isDanmakuHigh",
+        "op": "==",
+        "value": true
+      }
+    },
+    {
+      "className": "q-routine",
+      "tag": "🍀 稳健良作",
+      "desc": "各项数据均衡扎实，品质稳健可靠",
+      "default": true
+    }
+  ],
+  "badgeStyles": {
+    "q-hall-of-fame": {
+      "start": [255, 170, 0, 0.95],
+      "end": [255, 102, 0, 0.95],
+      "border": [255, 235, 180, 0.7],
+      "textColor": [255, 255, 255, 1.0],
+      "showScore": true
+    },
+    "q-viral-short": {
+      "start": [6, 182, 212, 0.95],
+      "end": [16, 185, 129, 0.95],
+      "border": [165, 243, 252, 0.7],
+      "textColor": [255, 255, 255, 1.0],
+      "showScore": true
+    },
+    "q-hardcore": {
+      "start": [245, 158, 11, 0.92],
+      "end": [217, 119, 6, 0.92],
+      "border": [255, 215, 0, 0.5],
+      "textColor": [255, 255, 255, 1.0],
+      "showScore": true
+    },
+    "q-high-reputation": {
+      "start": [0, 174, 236, 0.92],
+      "end": [0, 120, 215, 0.92],
+      "border": [180, 230, 255, 0.5],
+      "textColor": [255, 255, 255, 1.0],
+      "showScore": true
+    },
+    "q-hidden-gem": {
+      "start": [147, 51, 234, 0.92],
+      "end": [99, 102, 241, 0.92],
+      "border": [220, 180, 255, 0.5],
+      "textColor": [255, 255, 255, 1.0],
+      "showScore": true
+    },
+    "q-balanced-masterpiece": {
+      "start": [71, 85, 105, 0.95],
+      "end": [30, 41, 59, 0.98],
+      "border": [226, 232, 240, 0.75],
+      "textColor": [255, 255, 255, 1.0],
+      "showScore": true
+    },
+    "q-opinion-storm": {
+      "start": [236, 72, 153, 0.95],
+      "end": [168, 85, 247, 0.95],
+      "border": [251, 207, 232, 0.7],
+      "textColor": [255, 255, 255, 1.0],
+      "showScore": true
+    },
+    "q-heated-debate": {
+      "start": [37, 99, 235, 0.95],
+      "end": [79, 70, 229, 0.95],
+      "border": [191, 219, 254, 0.7],
+      "textColor": [255, 255, 255, 1.0],
+      "showScore": true
+    },
+    "q-danmaku-carnival": {
+      "start": [255, 68, 102, 0.92],
+      "end": [255, 120, 40, 0.92],
+      "border": [255, 200, 210, 0.5],
+      "textColor": [255, 255, 255, 1.0],
+      "showScore": true
+    },
+    "q-warning": {
+      "start": [220, 38, 38, 0.92],
+      "end": [153, 27, 27, 0.92],
+      "border": [254, 202, 202, 0.5],
+      "textColor": [255, 255, 255, 1.0],
+      "showScore": true
+    },
+    "q-routine": {
+      "start": [16, 110, 75, 0.88],
+      "end": [10, 70, 50, 0.92],
+      "border": [74, 222, 128, 0.35],
+      "textColor": [255, 255, 255, 1.0],
+      "showScore": true
+    },
+    "q-low-sample": {
+      "start": [30, 41, 59, 0.82],
+      "end": [30, 41, 59, 0.82],
+      "border": [148, 163, 184, 0.25],
+      "textColor": [203, 213, 225, 0.95],
+      "showScore": false
+    }
+  },
+  "filterOptions": [
+    {
+      "key": "all",
+      "label": "全部",
+      "isAll": true,
+      "criteria": "不限制品质分类，展示当前搜索词下的全部有效视频"
+    },
+    {
+      "key": "q-hall-of-fame",
+      "label": "🏆 殿堂神作",
+      "criteria": "时长 ≥ 90秒，且播放 ≥ 2万，赞播比*权重 ≥ 7%，藏播比*权重 ≥ 3.5%，赞 ≥ 1500，藏 ≥ 800\n【特点】长篇深度精作，双率断层爆棚，三连拉满的顶峰神作"
+    },
+    {
+      "key": "q-hardcore",
+      "label": "💡 硬核干货",
+      "criteria": "时长 ≥ 90秒，且 (藏赞比 ≥ 40% 且 ((播放 ≥ 5000 且 藏播比*权重 ≥ 4%，藏 ≥ 250) 或 (藏 ≥ 2000 且 藏播比*权重 ≥ 2.5%)) 或 (播放 ≥ 3000 且 藏 ≥ 120 且 藏赞比 ≥ 75% 且 藏播比*权重 ≥ 2.5%))\n【特点】收藏转化与藏赞比极高，深度实用干货与知识合集（干货区门槛-15%，娱乐区+15%）"
+    },
+    {
+      "key": "q-high-reputation",
+      "label": "⭐ 高口碑佳作",
+      "criteria": "(播放 ≥ 5000 且 赞播比*权重 ≥ 7%，赞 ≥ 400) 或 (赞 ≥ 5000 且 赞播比*权重 ≥ 4.5%)\n【特点】观众清一色好评点赞，高认可度优质佳作（时长/播放加权）"
+    },
+    {
+      "key": "q-balanced-masterpiece",
+      "label": "🏅 综合标杆",
+      "criteria": "播放 ≥ 1万 且 赞播比*权重 ≥ 4.5%，藏播比*权重 ≥ 2.2%，赞 ≥ 600，藏 ≥ 300\n【特点】赞藏双优全面扎实，六边形无短板水准（时长/播放加权）"
+    },
+    {
+      "key": "q-hidden-gem",
+      "label": "💎 冷门宝藏",
+      "criteria": "((1000 ≤ 播放 < 3000 且 (赞 ≥ 150 或 藏 ≥ 80)) 或 (3000 ≤ 播放 < 2万 且 赞 ≥ 200，藏 ≥ 80))，且 (赞播比*权重 ≥ 8% 或 藏播比*权重 ≥ 4.5%)\n【特点】中小样本下的极高纯度遗珠，小众高分佳作（时长/播放加权）"
+    },
+    {
+      "key": "q-routine",
+      "label": "🍀 稳健良作",
+      "criteria": "播放 ≥ 3000，且未触碰避坑线 (≤15分需赞播比≥1.2%或藏播比≥0.5%；>15分需赞播比≥0.5%或藏播比≥0.2%)，各项数据平稳均衡\n【特点】品质可靠健康，内容扎实的中流砥柱良品"
+    },
+    {
+      "key": "q-opinion-storm",
+      "label": "💥 话题焦点",
+      "criteria": "弹幕密集 (密度≥15条/分且弹幕≥300，或弹幕≥3000且密度≥8；娱乐区+15%) 且 评赞比 ≥ 10% (干货/教程向 ≥ 18%)\n【特点】弹幕刷屏与评论热议齐飞，全网热议/深度探讨"
+    },
+    {
+      "key": "q-heated-debate",
+      "label": "💬 激辩热议",
+      "criteria": "评赞比 ≥ 10% (干货/教程向 ≥ 18%) 且 评论绝对量大 (评≥300且评播比≥0.35% 或 评≥1500且评播比≥0.2%)\n【特点】长篇评论密集对线，观点激烈深度碰撞"
+    },
+    {
+      "key": "q-danmaku-carnival",
+      "label": "🔥 弹幕密集",
+      "criteria": "弹幕密度 ≥ 15条/分 且 弹幕 ≥ 300，或 弹幕总量 ≥ 3000 且密度 ≥ 8条/分（娱乐分区密度门槛上调 15%）\n【特点】弹幕高频如潮，高能互动、笑点或名场面聚集"
+    },
+    {
+      "key": "q-viral-short",
+      "label": "⚡ 爆款短片",
+      "criteria": "时长 < 90秒，且 (播放 ≥ 2万 且 赞 ≥ 1500，赞播比 ≥ 6% 或 藏播比 ≥ 3%) 或 (播放 ≥ 1万 且 赞 ≥ 1000 且 赞播比 ≥ 8%) 或 (赞 ≥ 3万 且 (赞播比 ≥ 3% 或 藏播比 ≥ 1.5%))\n【特点】高能快节奏短片，完播互动极高，爆款短视频精选"
+    },
+    {
+      "key": "q-low-sample",
+      "label": "🌱 样本较少",
+      "criteria": "播放量 < 3000（未触发极小样本破格冷门宝藏）\n【特点】早期冷门或新发视频，样本量较少暂不作定性评级"
+    }
+  ]
+}
