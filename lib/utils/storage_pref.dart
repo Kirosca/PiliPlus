@@ -1159,4 +1159,7 @@ abstract final class Pref {
 
   static bool get qualityBadgeSpaceSearch =>
       _setting.get(SettingBoxKey.qualityBadgeSpaceSearch, defaultValue: true);
+
+  static bool get searchFilterSyntax =>
+      _setting.get(SettingBoxKey.searchFilterSyntax, defaultValue: true);
 }
