@@ -1162,4 +1162,13 @@ abstract final class Pref {
 
   static bool get searchFilterSyntax =>
       _setting.get(SettingBoxKey.searchFilterSyntax, defaultValue: true);
+
+  static bool get searchFilterDimmed =>
+      _setting.get(SettingBoxKey.searchFilterDimmed, defaultValue: false);
+
+  static bool get qualityBadgeFullMode =>
+      _setting.get(SettingBoxKey.qualityBadgeFullMode, defaultValue: true);
+
+  static bool get qualityBadgeShowScore =>
+      _setting.get(SettingBoxKey.qualityBadgeShowScore, defaultValue: true);
 }

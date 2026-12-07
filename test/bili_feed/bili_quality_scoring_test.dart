@@ -229,5 +229,24 @@ void main() {
       expect(warning?.quadrant.className, 'q-warning');
       expect(warning?.showScore, isTrue);
     });
+
+    test('isCuratedQualityClass hides q-routine and q-low-sample only', () {
+      expect(isCuratedQualityClass('q-routine'), isFalse);
+      expect(isCuratedQualityClass('q-low-sample'), isFalse);
+      for (final cls in const [
+        'q-hall-of-fame',
+        'q-viral-short',
+        'q-hardcore',
+        'q-high-reputation',
+        'q-hidden-gem',
+        'q-balanced-masterpiece',
+        'q-opinion-storm',
+        'q-heated-debate',
+        'q-danmaku-carnival',
+        'q-warning',
+      ]) {
+        expect(isCuratedQualityClass(cls), isTrue, reason: cls);
+      }
+    });
   });
 }

@@ -270,6 +270,9 @@ abstract final class SettingBoxKey {
       qualityBadgeWeekly = 'qualityBadgeWeekly',
       qualityBadgeSpaceSearch = 'qualityBadgeSpaceSearch',
       searchFilterSyntax = 'searchFilterSyntax',
+      searchFilterDimmed = 'searchFilterDimmed',
+      qualityBadgeFullMode = 'qualityBadgeFullMode',
+      qualityBadgeShowScore = 'qualityBadgeShowScore',
       appFont = 'appFont',
       foldDepth = 'foldDepth';
 }

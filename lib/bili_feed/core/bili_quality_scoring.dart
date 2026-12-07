@@ -101,6 +101,10 @@ const List<QualityFilterOption> qualityFilterOptions = [
   ),
 ];
 
+/// 精选高光过滤：在「仅精选」模式下隐藏「稳健良作」与「样本较少」（与 JS L3882 1:1 对齐）
+bool isCuratedQualityClass(String className) =>
+    className != 'q-routine' && className != 'q-low-sample';
+
 /// 参与范围选择与单选排他的基础品质分类键（对应 JS `QUALITY_CATEGORY_KEYS`）
 const List<String> qualityCategoryKeys = [
   'q-hall-of-fame',

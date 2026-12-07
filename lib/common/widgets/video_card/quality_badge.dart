@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:PiliPlus/bili_feed/core/bili_quality_scoring.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 12 类品质品级配色定义（与 JS 原版 CSS 保持一致）
@@ -99,14 +100,25 @@ class QualityBadge extends StatelessWidget {
     this.compact = false,
   });
 
-  /// 便捷构造：若输入数据不完整或评估返回 null，直接返回 null
+  /// 便捷构造：从已有评估结果创建徽章，统一应用「仅精选」可见范围过滤
+  static Widget? fromResult(
+    QualityEvaluationResult? evaluated, {
+    bool compact = false,
+  }) {
+    if (evaluated == null) return null;
+    if (!Pref.qualityBadgeFullMode &&
+        !isCuratedQualityClass(evaluated.quadrant.className)) {
+      return null;
+    }
+    return QualityBadge(result: evaluated, compact: compact);
+  }
+
+  /// 便捷构造：若输入数据不完整、评估返回 null 或被「仅精选」过滤，直接返回 null
   static Widget? fromData(
     QualityVideoData data, {
     bool compact = false,
   }) {
-    final evaluated = evaluateVideoQuality(data);
-    if (evaluated == null) return null;
-    return QualityBadge(result: evaluated, compact: compact);
+    return fromResult(evaluateVideoQuality(data), compact: compact);
   }
 
   /// 强制 BMP 符号类 emoji（如 ⭐ U+2B50、⚡ U+26A1）带上变体选择符 U+FE0F，
@@ -171,7 +183,7 @@ class QualityBadge extends StatelessWidget {
     final quadrant = result.quadrant;
     final palette =
         _palettes[quadrant.className] ?? _palettes['q-routine']!;
-    final showScore = result.showScore;
+    final showScore = result.showScore && Pref.qualityBadgeShowScore;
     final fontSize = compact ? 9.5 : 10.5;
     final scoreFontSize = compact ? 9.0 : 10.0;
 

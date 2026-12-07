@@ -7,6 +7,7 @@ import 'package:PiliPlus/models/search/result.dart';
 import 'package:PiliPlus/pages/search/widgets/search_text.dart';
 import 'package:PiliPlus/pages/search_panel/controller.dart';
 import 'package:PiliPlus/bili_feed/bili_feed_hook.dart';
+import 'package:PiliPlus/bili_feed/core/bili_quality_scoring.dart';
 import 'package:PiliPlus/bili_feed/page/bili_quality_setting_view.dart';
 import 'package:PiliPlus/utils/app_scheme.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
@@ -69,6 +70,66 @@ class SearchVideoController
   });
 
   final RxBool titleMatchOnly = Pref.searchFilterSyntax.obs;
+  final RxBool dimmedMode = Pref.searchFilterDimmed.obs;
+
+  /// 开启「虚化显示」时，未命中语法过滤但原位保留的视频唯一键集合
+  final Set<String> dimmedVideoKeys = <String>{};
+
+  /// 顶部品质药丸栏选中的品级集合（空集合表示「全部」）
+  final RxSet<String> selectedQualityKeys = <String>{}.obs;
+
+  /// 已加载视频的品质评估缓存，避免药丸计数与卡片渲染重复计算
+  final Map<String, QualityEvaluationResult?> _qualityEvalCache =
+      <String, QualityEvaluationResult?>{};
+
+  static String videoUniqueKey(SearchVideoItemModel item) {
+    final bvid = item.bvid?.trim();
+    if (bvid != null && bvid.isNotEmpty) return bvid;
+    if (item.aid != null) return 'av${item.aid}';
+    return item.title;
+  }
+
+  bool isVideoDimmed(SearchVideoItemModel item) =>
+      titleMatchOnly.value &&
+      dimmedMode.value &&
+      dimmedVideoKeys.contains(videoUniqueKey(item));
+
+  QualityEvaluationResult? evalQualityFor(SearchVideoItemModel item) {
+    final key = videoUniqueKey(item);
+    if (_qualityEvalCache.containsKey(key)) {
+      return _qualityEvalCache[key];
+    }
+    final res = evaluateVideoQuality(QualityVideoData.fromSearchItem(item));
+    _qualityEvalCache[key] = res;
+    return res;
+  }
+
+  void toggleQualityKey(String key) {
+    if (key == 'all') {
+      selectedQualityKeys.clear();
+      return;
+    }
+    if (selectedQualityKeys.contains(key)) {
+      selectedQualityKeys.remove(key);
+    } else {
+      selectedQualityKeys.add(key);
+    }
+  }
+
+  void clearQualityFilter() {
+    selectedQualityKeys.clear();
+  }
+
+  Map<String, int> computeQualityCounts(List<SearchVideoItemModel> list) {
+    final counts = <String, int>{'all': list.length};
+    for (final item in list) {
+      final cls = evalQualityFor(item)?.quadrant.className;
+      if (cls != null) {
+        counts[cls] = (counts[cls] ?? 0) + 1;
+      }
+    }
+    return counts;
+  }
 
   final Set<String> _seenVideoIds = <String>{};
 
@@ -121,6 +182,8 @@ class SearchVideoController
       page = 1;
       isEnd = false;
       _seenVideoIds.clear();
+      dimmedVideoKeys.clear();
+      _qualityEvalCache.clear();
       _consecutiveEmptyCount = 0;
       _autoFetchRetryCount = 0;
     }
@@ -142,14 +205,41 @@ class SearchVideoController
           }
 
           if (!customHandleResponse(isRefresh, res)) {
-            final filteredList = BiliFeedHook.applyFilter(
-              rawList,
-              keyword: keyword,
-              titleMatchOnly: titleMatchOnly.value,
-              seenVideoIds: _seenVideoIds,
-            )
-                .where((item) => _matchesDurationFilter(item, targetDuration))
-                .toList();
+            final bool useDimmed = titleMatchOnly.value && dimmedMode.value;
+            final List<SearchVideoItemModel> filteredList;
+            if (useDimmed) {
+              // 虚化显示模式：保留所有去重且符合时长的视频，标记未命中语法者以便半透明展示
+              final candidates = BiliFeedHook.applyFilter(
+                rawList,
+                keyword: keyword,
+                titleMatchOnly: false,
+                seenVideoIds: _seenVideoIds,
+              )
+                  .where((item) => _matchesDurationFilter(item, targetDuration))
+                  .toList();
+              final passed = BiliFeedHook.applyFilter(
+                candidates,
+                keyword: keyword,
+                titleMatchOnly: true,
+              );
+              final passedKeys = passed.map(videoUniqueKey).toSet();
+              for (final item in candidates) {
+                final k = videoUniqueKey(item);
+                if (!passedKeys.contains(k)) {
+                  dimmedVideoKeys.add(k);
+                }
+              }
+              filteredList = candidates;
+            } else {
+              filteredList = BiliFeedHook.applyFilter(
+                rawList,
+                keyword: keyword,
+                titleMatchOnly: titleMatchOnly.value,
+                seenVideoIds: _seenVideoIds,
+              )
+                  .where((item) => _matchesDurationFilter(item, targetDuration))
+                  .toList();
+            }
             page++;
 
             if (filteredList.isNotEmpty) {
@@ -342,6 +432,35 @@ class SearchVideoController
                     ),
                   ],
                 ),
+                Obx(() {
+                  if (!titleMatchOnly.value) return const SizedBox.shrink();
+                  return Padding(
+                    padding: const EdgeInsets.only(left: 16),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          '└─ 虚化显示不匹配内容',
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        Switch(
+                          value: dimmedMode.value,
+                          onChanged: (val) async {
+                            dimmedMode.value = val;
+                            await GStorage.setting.put(
+                              SettingBoxKey.searchFilterDimmed,
+                              val,
+                            );
+                            onSortSearch(getBack: false);
+                          },
+                        ),
+                      ],
+                    ),
+                  );
+                }),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -355,12 +474,69 @@ class SearchVideoController
                             SettingBoxKey.qualityBadgeSearch,
                             val,
                           );
+                          if (!val) clearQualityFilter();
                           loadingState.refresh();
                         },
                       );
                     }),
                   ],
                 ),
+                Obx(() {
+                  BiliQualityPrefs.version.value;
+                  if (!Pref.qualityBadgeSearch) return const SizedBox.shrink();
+                  return Padding(
+                    padding: const EdgeInsets.only(left: 16),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              '├─ 标签可见范围：${Pref.qualityBadgeFullMode ? '📑 全部展示' : '✨ 仅精选'}',
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                            Switch(
+                              value: Pref.qualityBadgeFullMode,
+                              onChanged: (val) async {
+                                await BiliQualityPrefs.setEnabled(
+                                  SettingBoxKey.qualityBadgeFullMode,
+                                  val,
+                                );
+                                loadingState.refresh();
+                              },
+                            ),
+                          ],
+                        ),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              '└─ 封面显性评分',
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                            Switch(
+                              value: Pref.qualityBadgeShowScore,
+                              onChanged: (val) async {
+                                await BiliQualityPrefs.setEnabled(
+                                  SettingBoxKey.qualityBadgeShowScore,
+                                  val,
+                                );
+                                loadingState.refresh();
+                              },
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  );
+                }),
                 const Divider(),
                 const SizedBox(height: 10),
                 const Text('发布时间', style: TextStyle(fontSize: 16)),

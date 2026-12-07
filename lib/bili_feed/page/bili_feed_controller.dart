@@ -44,8 +44,9 @@ class _KeywordWorker {
       searchType: SearchType.video,
       tag: 'curated_${channelId}_${rule.id}',
     );
-    // 选推默认开启标题精确匹配，避免无关描述命中导致推流质量下降
+    // 选推默认开启标题精确匹配，且始终严格过滤（不启用搜索页的虚化显示模式）
     searchController.titleMatchOnly.value = true;
+    searchController.dimmedMode.value = false;
     // 恢复上次持久化保存的分页游标；若历史游标越界（如 > 50 页）则归 1 防卡死
     final safePage =
         (rule.currentPage < 1 || rule.currentPage > maxValidPage)

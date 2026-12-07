@@ -135,6 +135,45 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
               ),
             ),
           ),
+          SwitchListTile(
+            title: Text(
+              '标签可见范围：${Pref.qualityBadgeFullMode ? '📑 全部展示' : '✨ 仅精选'}',
+            ),
+            subtitle: Text(
+              '关闭后切换为「仅精选」，隐藏「稳健良作」与「样本较少」（全局 8 页生效）',
+              style: TextStyle(
+                fontSize: 12,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+            value: Pref.qualityBadgeFullMode,
+            onChanged: (val) async {
+              await BiliQualityPrefs.setEnabled(
+                SettingBoxKey.qualityBadgeFullMode,
+                val,
+              );
+              if (mounted) setState(() {});
+            },
+          ),
+          SwitchListTile(
+            title: const Text('封面显性评分'),
+            subtitle: Text(
+              '在封面品质标签右侧显示综合参考分（关闭后仅隐藏封面数字，点击标签仍可看明细）',
+              style: TextStyle(
+                fontSize: 12,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+            value: Pref.qualityBadgeShowScore,
+            onChanged: (val) async {
+              await BiliQualityPrefs.setEnabled(
+                SettingBoxKey.qualityBadgeShowScore,
+                val,
+              );
+              if (mounted) setState(() {});
+            },
+          ),
+          const Divider(height: 16),
           for (final entry in _entries)
             SwitchListTile(
               title: Text(entry.title),
