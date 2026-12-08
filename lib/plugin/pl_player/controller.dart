@@ -491,6 +491,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   late final showRelatedVideo = Pref.showRelatedVideo;
   late final showVideoReply = Pref.showVideoReply;
   late final showBangumiReply = Pref.showBangumiReply;
+  late final showDanmakuControls = Pref.showDanmakuControls;
   late final reverseFromFirst = Pref.reverseFromFirst;
   late final horizontalPreview = Pref.horizontalPreview;
   late final showDmChart = Pref.showDmChart;

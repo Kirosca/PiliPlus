@@ -57,7 +57,9 @@ class DynamicDetailController extends CommonDynController
   void _init(String commentIdStr, int commentType) {
     oid = int.parse(commentIdStr);
     replyType = commentType;
-    queryData();
+    if (showDynamicReply) {
+      queryData();
+    }
   }
 
   Future<LoadingState> onSetPubSetting(bool isPrivate, Object dynId) async {

@@ -407,6 +407,9 @@ abstract final class Pref {
   static bool get showBangumiReply =>
       _setting.get(SettingBoxKey.showBangumiReply, defaultValue: true);
 
+  static bool get showDynamicReply =>
+      _setting.get(SettingBoxKey.showDynamicReply, defaultValue: true);
+
   static bool get alwaysExpandIntroPanel =>
       _setting.get(SettingBoxKey.alwaysExpandIntroPanel, defaultValue: false);
 
@@ -747,6 +750,9 @@ abstract final class Pref {
 
   static bool get enableShowDanmaku =>
       _setting.get(SettingBoxKey.enableShowDanmaku, defaultValue: true);
+
+  static bool get showDanmakuControls =>
+      _setting.get(SettingBoxKey.showDanmakuControls, defaultValue: true);
 
   static bool get enableShowLiveDanmaku =>
       _setting.get(SettingBoxKey.enableShowLiveDanmaku, defaultValue: true);

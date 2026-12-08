@@ -122,28 +122,30 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
         child: SelectionArea(
           child: CustomScrollView(
             primary: true,
-            key: _centerKey,
-            center: _centerKey,
+            key: controller.showDynamicReply ? _centerKey : null,
+            center: controller.showDynamicReply ? _centerKey : null,
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               _buildContent(
                 maxWidth - this.padding.horizontal - 2 * padding - 24,
               ),
-              SelectionContainer.disabled(
-                child: SliverToBoxAdapter(
-                  child: Divider(
-                    thickness: 8,
-                    color: theme.dividerColor.withValues(alpha: 0.05),
+              if (controller.showDynamicReply) ...[
+                SelectionContainer.disabled(
+                  child: SliverToBoxAdapter(
+                    child: Divider(
+                      thickness: 8,
+                      color: theme.dividerColor.withValues(alpha: 0.05),
+                    ),
                   ),
                 ),
-              ),
-              SelectionContainer.disabled(
-                key: _centerKey,
-                child: buildReplyHeader(),
-              ),
-              SelectionContainer.disabled(
-                child: Obx(() => replyList(controller.loadingState.value)),
-              ),
+                SelectionContainer.disabled(
+                  key: _centerKey,
+                  child: buildReplyHeader(),
+                ),
+                SelectionContainer.disabled(
+                  child: Obx(() => replyList(controller.loadingState.value)),
+                ),
+              ],
             ],
           ),
         ),
@@ -152,6 +154,26 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
 
     _centerKey = null;
     padding = padding / 4;
+    if (!controller.showDynamicReply) {
+      return SelectionArea(
+        child: CustomScrollView(
+          primary: true,
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            SliverPadding(
+              padding: .only(
+                left: padding,
+                right: padding,
+                bottom: this.padding.bottom + 100,
+              ),
+              sliver: _buildContent(
+                maxWidth - this.padding.horizontal - 2 * padding - 32,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     final flex = controller.ratio[0].toInt();
     final flex1 = controller.ratio[1].toInt();
     return Row(
@@ -456,17 +478,20 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
       child: Obx(() {
         final stats = controller.stats.value;
 
-        final fab = Padding(
-          padding: .only(
-            right: kFloatingActionButtonMargin,
-            bottom:
-                kFloatingActionButtonMargin +
-                (stats != null ? 0 : padding.bottom),
-          ),
-          child: replyButton,
-        );
+        final fab = controller.showDynamicReply
+            ? Padding(
+                padding: .only(
+                  right: kFloatingActionButtonMargin,
+                  bottom:
+                      kFloatingActionButtonMargin +
+                      (stats != null ? 0 : padding.bottom),
+                ),
+                child: replyButton,
+              )
+            : null;
 
         if (stats == null) {
+          if (fab == null) return const SizedBox.shrink();
           return Align(alignment: .bottomRight, child: fab);
         }
 
@@ -499,7 +524,7 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
           mainAxisSize: .min,
           crossAxisAlignment: .end,
           children: [
-            fab,
+            ?fab,
             Container(
               decoration: BoxDecoration(
                 color: theme.colorScheme.surface,
@@ -539,10 +564,12 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
                                 pic: summary.cover,
                                 title: summary.title,
                                 uname: summary.author?.name,
-                                replyInfo: (
-                                  oid: controller.oid,
-                                  replyType: controller.replyType,
-                                ),
+                                replyInfo: controller.showDynamicReply
+                                    ? (
+                                        oid: controller.oid,
+                                        replyType: controller.replyType,
+                                      )
+                                    : null,
                                 mentionItem: summary.author?.mentionItem,
                                 onSuccess: () {
                                   if (forward != null) {
@@ -578,14 +605,15 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
                       onPressed: controller.onFav,
                     ),
                   ),
-                  Expanded(
-                    child: textIconButton(
-                      icon: FontAwesomeIcons.comment,
-                      text: '评论',
-                      stat: stats.comment,
-                      onPressed: _jumpToComment,
+                  if (controller.showDynamicReply)
+                    Expanded(
+                      child: textIconButton(
+                        icon: FontAwesomeIcons.comment,
+                        text: '评论',
+                        stat: stats.comment,
+                        onPressed: _jumpToComment,
+                      ),
                     ),
-                  ),
                   Expanded(
                     child: textIconButton(
                       icon: FontAwesomeIcons.thumbsUp,

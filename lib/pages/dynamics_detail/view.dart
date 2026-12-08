@@ -79,14 +79,15 @@ class _DynamicDetailPageState extends CommonDynPageMultiState<DynamicDetailPage>
     final Map args = Get.arguments;
     final item = args['item'] as DynamicItemModel;
     final id = item.idStr.toString();
-    if (args['viewComment'] == true || args.containsKey(rootRpIdKey)) {
-      WidgetsBinding.instance.addPostFrameCallback(_jumpToComment);
-    }
     final stat = item.modules.moduleStat;
     controller = Get.putOrFind<DynamicDetailController>(
       () => DynamicDetailController(count: stat?.comment?.count ?? -1),
       tag: id,
     );
+    if (controller.showDynamicReply &&
+        (args['viewComment'] == true || args.containsKey(rootRpIdKey))) {
+      WidgetsBinding.instance.addPostFrameCallback(_jumpToComment);
+    }
     _repostController = Get.putOrFind<DynRepostController>(
       () => DynRepostController(id, count: stat?.forward?.count ?? -1),
       tag: id,
@@ -306,12 +307,12 @@ class _DynamicDetailPageState extends CommonDynPageMultiState<DynamicDetailPage>
               if (postion.pixels >= postion.maxScrollExtent) {
                 postion.jumpTo(postion.pixels);
               }
-              switch (value) {
-                case 0:
+              switch (dynTabs[value]) {
+                case .repost:
                   _onRefresh(_repostController.onRefresh());
-                case 1:
+                case .reply:
                   _onRefresh(controller.onRefresh());
-                case 2:
+                case .like:
                   _onRefresh(_likeController.onRefresh());
               }
             } else if (positions.length > 1) {
@@ -319,7 +320,7 @@ class _DynamicDetailPageState extends CommonDynPageMultiState<DynamicDetailPage>
             }
           }
         },
-        tabs: DynType.values
+        tabs: dynTabs
             .map(
               (e) => Tab(
                 child: Obx(() {
@@ -362,7 +363,7 @@ class _DynamicDetailPageState extends CommonDynPageMultiState<DynamicDetailPage>
       physics: const NeverScrollableScrollPhysics(),
       horizontalDragGestureRecognizer:
           CustomHorizontalDragGestureRecognizer.new,
-      children: DynType.values
+      children: dynTabs
           .map(
             (e) => switch (e) {
               .repost => DynRepostPage(
@@ -488,7 +489,7 @@ class _DynamicDetailPageState extends CommonDynPageMultiState<DynamicDetailPage>
 
   Widget _buildBottom() {
     if (!controller.showDynActionBar) {
-      return fabButton;
+      return controller.showDynamicReply ? fabButton : const SizedBox.shrink();
     }
 
     final primary = theme.colorScheme.primary;
@@ -533,13 +534,14 @@ class _DynamicDetailPageState extends CommonDynPageMultiState<DynamicDetailPage>
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Padding(
-            padding: const EdgeInsets.only(
-              right: kFloatingActionButtonMargin,
-              bottom: kFloatingActionButtonMargin,
+          if (controller.showDynamicReply)
+            Padding(
+              padding: const EdgeInsets.only(
+                right: kFloatingActionButtonMargin,
+                bottom: kFloatingActionButtonMargin,
+              ),
+              child: replyButton,
             ),
-            child: replyButton,
-          ),
           Container(
             decoration: BoxDecoration(
               color: theme.colorScheme.surface,
@@ -575,10 +577,12 @@ class _DynamicDetailPageState extends CommonDynPageMultiState<DynamicDetailPage>
                                 }
                               }
                             },
-                            replyInfo: (
-                              oid: controller.oid,
-                              replyType: controller.replyType,
-                            ),
+                            replyInfo: controller.showDynamicReply
+                                ? (
+                                    oid: controller.oid,
+                                    replyType: controller.replyType,
+                                  )
+                                : null,
                             mentionItem:
                                 dynItem.modules.moduleAuthor?.mentionItem,
                           ),
@@ -597,14 +601,15 @@ class _DynamicDetailPageState extends CommonDynPageMultiState<DynamicDetailPage>
                     ),
                   ),
                 ),
-                Expanded(
-                  child: textIconButton(
-                    icon: FontAwesomeIcons.comment,
-                    text: '评论',
-                    stat: moduleStat?.comment,
-                    onPressed: _jumpToComment,
+                if (controller.showDynamicReply)
+                  Expanded(
+                    child: textIconButton(
+                      icon: FontAwesomeIcons.comment,
+                      text: '评论',
+                      stat: moduleStat?.comment,
+                      onPressed: _jumpToComment,
+                    ),
                   ),
-                ),
                 Expanded(
                   child: Builder(
                     builder: (context) {

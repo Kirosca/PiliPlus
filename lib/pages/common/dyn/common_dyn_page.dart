@@ -24,6 +24,7 @@ import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:PiliPlus/utils/num_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:easy_debounce/easy_throttle.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -86,14 +87,19 @@ abstract class CommonDynPageMultiState<T extends StatefulWidget>
         FabMixin,
         ReplyFooterMixin<T, MainListReply>,
         CommonDynPageMixin<T> {
+  late final List<DynType> dynTabs;
   late final TabController tabController;
 
   @override
   void initState() {
     super.initState();
+    final showReply = Pref.showDynamicReply;
+    dynTabs = showReply
+        ? DynType.values
+        : const [DynType.repost, DynType.like];
     tabController = TabController(
-      length: DynType.values.length,
-      initialIndex: DynType.reply.index,
+      length: dynTabs.length,
+      initialIndex: showReply ? DynType.reply.index : 0,
       vsync: this,
     );
   }

@@ -21,6 +21,13 @@ List<SettingsModel> get dmSettings => [
     setKey: SettingBoxKey.enableShowDanmaku,
     defaultVal: true,
   ),
+  const SwitchModel(
+    title: '显示弹幕相关控件',
+    subtitle: '关闭后隐藏播放页与全屏的发弹幕、弹幕开关、弹幕列表及弹幕设置按钮',
+    leading: Icon(CustomIcons.dm_off),
+    setKey: SettingBoxKey.showDanmakuControls,
+    defaultVal: true,
+  ),
   if (PlatformUtils.isMobile)
     const SwitchModel(
       title: '启用点击弹幕',

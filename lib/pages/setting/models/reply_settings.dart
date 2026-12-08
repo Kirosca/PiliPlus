@@ -29,6 +29,13 @@ List<SettingsModel> get replySettings => [
     setKey: SettingBoxKey.showBangumiReply,
     defaultVal: true,
   ),
+  const SwitchModel(
+    title: '显示动态评论',
+    subtitle: '关闭后隐藏动态与专栏详情页的评论区与发评按钮',
+    leading: Icon(MdiIcons.commentTextOutline),
+    setKey: SettingBoxKey.showDynamicReply,
+    defaultVal: true,
+  ),
   NormalModel(
     title: '评论折叠行数',
     subtitle: '0行为不折叠',
