@@ -344,8 +344,8 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
   }
 }
 
-/// 1:1 还原油猴脚本 `.bili-cleaner-dimmed` 虚化效果：
-/// 常态 opacity 0.16 + grayscale(85%) contrast(85%)，桌面端悬停或移动端触摸按住时平滑恢复清晰并轻抬 2px。
+/// 虚化显示效果（基于脚本 `.bili-cleaner-dimmed` 适配移动端可读性）：
+/// 常态 opacity 0.36 + grayscale(85%) contrast(85%)，桌面端悬停或移动端触摸按住时平滑恢复清晰并轻抬 2px。
 class _DimmedVideoCard extends StatefulWidget {
   final Widget child;
 
@@ -399,7 +399,7 @@ class _DimmedVideoCardState extends State<_DimmedVideoCard> {
           child: AnimatedOpacity(
             duration: const Duration(milliseconds: 250),
             curve: Curves.ease,
-            opacity: revealed ? 0.95 : 0.16,
+            opacity: revealed ? 0.95 : 0.36,
             child: content,
           ),
         ),
