@@ -37,12 +37,17 @@ class SettingPage extends StatefulWidget {
 }
 
 class _SettingPageState extends State<SettingPage> {
-  late SettingType _type = .privacySetting;
+  late SettingType _type = .customSetting;
   final RxBool _noAccount = Accounts.account.isEmpty.obs;
   late bool _isPortrait;
   late ThemeData theme;
 
   static const List<_SettingsModel> _items = [
+    _SettingsModel(
+      type: .customSetting,
+      subtitle: '选推频道与规则、视频品质标签与评分',
+      icon: Icon(Icons.auto_awesome_outlined),
+    ),
     _SettingsModel(
       type: .privacySetting,
       subtitle: '账号、黑名单',

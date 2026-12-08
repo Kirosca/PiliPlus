@@ -1,3 +1,4 @@
+import 'package:PiliPlus/pages/setting/models/custom_settings.dart';
 import 'package:PiliPlus/pages/setting/models/dm_settings.dart';
 import 'package:PiliPlus/pages/setting/models/dyn_settings.dart';
 import 'package:PiliPlus/pages/setting/models/extra_settings.dart';
@@ -10,6 +11,7 @@ import 'package:PiliPlus/pages/setting/models/style_settings.dart';
 import 'package:PiliPlus/pages/setting/models/video_settings.dart';
 
 enum SettingType {
+  customSetting('定制设置'),
   privacySetting('隐私设置'),
   recommendSetting('推荐流设置'),
   videoSetting('音视频设置'),
@@ -28,6 +30,7 @@ enum SettingType {
 
   List<SettingsModel> get settings => switch (this) {
     .privacySetting => privacySettings,
+    .customSetting => customSettings,
     .recommendSetting => recommendSettings,
     .videoSetting => videoSettings,
     .playSetting => playSettings,
