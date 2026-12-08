@@ -23,7 +23,9 @@ class ActionPanel extends StatelessWidget {
     final forward = moduleStat.forward!;
     final comment = moduleStat.comment!;
     final like = moduleStat.like!;
-    final showDynamicReply = Pref.showDynamicReply;
+    final showReply = item.basic?.commentType == 12
+        ? Pref.showArticleReply
+        : Pref.showDynamicReply;
     final btnStyle = TextButton.styleFrom(
       tapTargetSize: .padded,
       padding: const EdgeInsets.symmetric(horizontal: 15),
@@ -49,7 +51,7 @@ class ActionPanel extends StatelessWidget {
                         (context as Element?)?.markNeedsBuild();
                       }
                     },
-                    replyInfo: showDynamicReply ? item.basic?.replyInfo : null,
+                    replyInfo: showReply ? item.basic?.replyInfo : null,
                     mentionItem: item.modules.moduleAuthor?.mentionItem,
                   ),
                 ),
@@ -69,7 +71,7 @@ class ActionPanel extends StatelessWidget {
             },
           ),
         ),
-        if (showDynamicReply)
+        if (showReply)
           Expanded(
             child: TextButton.icon(
               onPressed: () => PageUtils.pushDynDetail(

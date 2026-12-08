@@ -82,6 +82,7 @@ abstract final class SettingBoxKey {
       showVideoReply = 'showVideoReply',
       showBangumiReply = 'showBangumiReply',
       showDynamicReply = 'showDynamicReply',
+      showArticleReply = 'showArticleReply',
       alwaysExpandIntroPanel = 'alwaysExapndIntroPanel',
       expandIntroPanelH = 'exapndIntroPanelH',
       horizontalSeasonPanel = 'horizontalSeasonPanel',

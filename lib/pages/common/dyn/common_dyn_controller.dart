@@ -36,7 +36,8 @@ abstract class CommonDynController extends ReplyController<MainListReply>
   late final List<double> ratio = Pref.dynamicDetailRatio;
 
   late final showDynActionBar = Pref.showDynActionBar;
-  late final showDynamicReply = Pref.showDynamicReply;
+  late final bool _showReply = Pref.showDynamicReply;
+  bool get showReply => _showReply;
 
   @override
   Future<LoadingState<MainListReply>> customGetData() => ReplyGrpc.mainList(

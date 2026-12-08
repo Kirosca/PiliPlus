@@ -84,7 +84,7 @@ class _DynamicDetailPageState extends CommonDynPageMultiState<DynamicDetailPage>
       () => DynamicDetailController(count: stat?.comment?.count ?? -1),
       tag: id,
     );
-    if (controller.showDynamicReply &&
+    if (controller.showReply &&
         (args['viewComment'] == true || args.containsKey(rootRpIdKey))) {
       WidgetsBinding.instance.addPostFrameCallback(_jumpToComment);
     }
@@ -489,7 +489,7 @@ class _DynamicDetailPageState extends CommonDynPageMultiState<DynamicDetailPage>
 
   Widget _buildBottom() {
     if (!controller.showDynActionBar) {
-      return controller.showDynamicReply ? fabButton : const SizedBox.shrink();
+      return controller.showReply ? fabButton : const SizedBox.shrink();
     }
 
     final primary = theme.colorScheme.primary;
@@ -534,7 +534,7 @@ class _DynamicDetailPageState extends CommonDynPageMultiState<DynamicDetailPage>
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          if (controller.showDynamicReply)
+          if (controller.showReply)
             Padding(
               padding: const EdgeInsets.only(
                 right: kFloatingActionButtonMargin,
@@ -577,7 +577,7 @@ class _DynamicDetailPageState extends CommonDynPageMultiState<DynamicDetailPage>
                                 }
                               }
                             },
-                            replyInfo: controller.showDynamicReply
+                            replyInfo: controller.showReply
                                 ? (
                                     oid: controller.oid,
                                     replyType: controller.replyType,
@@ -601,7 +601,7 @@ class _DynamicDetailPageState extends CommonDynPageMultiState<DynamicDetailPage>
                     ),
                   ),
                 ),
-                if (controller.showDynamicReply)
+                if (controller.showReply)
                   Expanded(
                     child: textIconButton(
                       icon: FontAwesomeIcons.comment,

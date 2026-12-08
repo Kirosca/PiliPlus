@@ -37,6 +37,10 @@ class ArticleController extends CommonDynController
   @override
   int get replyType => commentType;
   final summary = Summary();
+  late final bool _showReply = Pref.showArticleReply;
+  @override
+  bool get showReply => _showReply;
+
   @override
   MentionItem? get mentionItem => summary.author?.mentionItem;
 
@@ -180,7 +184,7 @@ class ArticleController extends CommonDynController
       isLoaded.value = await queryRead(commentId);
     }
     if (isLoaded.value) {
-      if (showDynamicReply) {
+      if (showReply) {
         queryData();
       }
       if (Accounts.heartbeat.isLogin && !Pref.historyPause) {

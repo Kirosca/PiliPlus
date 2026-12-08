@@ -57,7 +57,7 @@ class DynamicDetailController extends CommonDynController
   void _init(String commentIdStr, int commentType) {
     oid = int.parse(commentIdStr);
     replyType = commentType;
-    if (showDynamicReply) {
+    if (showReply) {
       queryData();
     }
   }

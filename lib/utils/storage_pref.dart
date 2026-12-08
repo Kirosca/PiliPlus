@@ -410,6 +410,9 @@ abstract final class Pref {
   static bool get showDynamicReply =>
       _setting.get(SettingBoxKey.showDynamicReply, defaultValue: true);
 
+  static bool get showArticleReply =>
+      _setting.get(SettingBoxKey.showArticleReply, defaultValue: true);
+
   static bool get alwaysExpandIntroPanel =>
       _setting.get(SettingBoxKey.alwaysExpandIntroPanel, defaultValue: false);
 

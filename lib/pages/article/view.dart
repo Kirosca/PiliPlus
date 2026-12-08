@@ -122,14 +122,14 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
         child: SelectionArea(
           child: CustomScrollView(
             primary: true,
-            key: controller.showDynamicReply ? _centerKey : null,
-            center: controller.showDynamicReply ? _centerKey : null,
+            key: controller.showReply ? _centerKey : null,
+            center: controller.showReply ? _centerKey : null,
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               _buildContent(
                 maxWidth - this.padding.horizontal - 2 * padding - 24,
               ),
-              if (controller.showDynamicReply) ...[
+              if (controller.showReply) ...[
                 SelectionContainer.disabled(
                   child: SliverToBoxAdapter(
                     child: Divider(
@@ -154,7 +154,7 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
 
     _centerKey = null;
     padding = padding / 4;
-    if (!controller.showDynamicReply) {
+    if (!controller.showReply) {
       return SelectionArea(
         child: CustomScrollView(
           primary: true,
@@ -478,7 +478,7 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
       child: Obx(() {
         final stats = controller.stats.value;
 
-        final fab = controller.showDynamicReply
+        final fab = controller.showReply
             ? Padding(
                 padding: .only(
                   right: kFloatingActionButtonMargin,
@@ -564,7 +564,7 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
                                 pic: summary.cover,
                                 title: summary.title,
                                 uname: summary.author?.name,
-                                replyInfo: controller.showDynamicReply
+                                replyInfo: controller.showReply
                                     ? (
                                         oid: controller.oid,
                                         replyType: controller.replyType,
@@ -605,7 +605,7 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
                       onPressed: controller.onFav,
                     ),
                   ),
-                  if (controller.showDynamicReply)
+                  if (controller.showReply)
                     Expanded(
                       child: textIconButton(
                         icon: FontAwesomeIcons.comment,
