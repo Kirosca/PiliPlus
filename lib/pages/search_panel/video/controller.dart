@@ -75,8 +75,8 @@ class SearchVideoController
   /// 开启「虚化显示」时，未命中语法过滤但原位保留的视频唯一键集合
   final Set<String> dimmedVideoKeys = <String>{};
 
-  /// 顶部品质药丸栏选中的品级集合（空集合表示「全部」）
-  final RxSet<String> selectedQualityKeys = <String>{}.obs;
+  /// 顶部品质药丸栏当前单选的品级 className（null 表示「全部」）
+  final RxnString selectedQualityKey = RxnString();
 
   /// 已加载视频的品质评估缓存，避免药丸计数与卡片渲染重复计算
   final Map<String, QualityEvaluationResult?> _qualityEvalCache =
@@ -105,19 +105,15 @@ class SearchVideoController
   }
 
   void toggleQualityKey(String key) {
-    if (key == 'all') {
-      selectedQualityKeys.clear();
+    if (key == 'all' || selectedQualityKey.value == key) {
+      selectedQualityKey.value = null;
       return;
     }
-    if (selectedQualityKeys.contains(key)) {
-      selectedQualityKeys.remove(key);
-    } else {
-      selectedQualityKeys.add(key);
-    }
+    selectedQualityKey.value = key;
   }
 
   void clearQualityFilter() {
-    selectedQualityKeys.clear();
+    selectedQualityKey.value = null;
   }
 
   Map<String, int> computeQualityCounts(List<SearchVideoItemModel> list) {

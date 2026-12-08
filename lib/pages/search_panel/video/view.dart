@@ -122,7 +122,7 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
                   ? (state.response ?? const <SearchVideoItemModel>[])
                   : const <SearchVideoItemModel>[];
               final counts = controller.computeQualityCounts(loadedList);
-              final selected = controller.selectedQualityKeys.toSet();
+              final selectedKey = controller.selectedQualityKey.value;
               return Padding(
                 padding: const EdgeInsets.only(top: 2, bottom: 2),
                 child: SizedBox(
@@ -134,8 +134,8 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
                     itemBuilder: (context, idx) {
                       final opt = qualityFilterOptions[idx];
                       final isSelected = opt.isAll
-                          ? selected.isEmpty
-                          : selected.contains(opt.key);
+                          ? selectedKey == null
+                          : selectedKey == opt.key;
                       final count = counts[opt.key] ?? 0;
                       final hasItems = opt.isAll || count > 0 || isSelected;
                       return GestureDetector(
@@ -194,12 +194,12 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
   Widget buildList(List<SearchVideoItemModel> list) {
     BiliQualityPrefs.version.value;
     final showQualityBadge = Pref.qualityBadgeSearch;
-    final selectedKeys = controller.selectedQualityKeys;
+    final selectedKey = controller.selectedQualityKey.value;
     final List<SearchVideoItemModel> displayList =
-        (showQualityBadge && selectedKeys.isNotEmpty)
+        (showQualityBadge && selectedKey != null)
             ? list.where((item) {
-                final cls = controller.evalQualityFor(item)?.quadrant.className;
-                return cls != null && selectedKeys.contains(cls);
+                return controller.evalQualityFor(item)?.quadrant.className ==
+                    selectedKey;
               }).toList()
             : list;
 
