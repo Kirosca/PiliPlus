@@ -272,7 +272,7 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
 }
 
 /// 1:1 还原油猴脚本 `.bili-cleaner-dimmed` 虚化效果：
-/// 常态 opacity 0.16 + grayscale(85%) contrast(85%)，桌面端鼠标悬停时平滑恢复清晰并轻抬 2px。
+/// 常态 opacity 0.16 + grayscale(85%) contrast(85%)，桌面端悬停或移动端触摸按住时平滑恢复清晰并轻抬 2px。
 class _DimmedVideoCard extends StatefulWidget {
   final Widget child;
 
@@ -292,27 +292,43 @@ class _DimmedVideoCardState extends State<_DimmedVideoCard> {
   ]);
 
   bool _hovered = false;
+  bool _pressed = false;
+
+  bool get _isRevealed => _hovered || _pressed;
 
   @override
   Widget build(BuildContext context) {
-    final content = _hovered
+    final revealed = _isRevealed;
+    final content = revealed
         ? widget.child
         : ColorFiltered(
             colorFilter: _dimmedColorFilter,
             child: widget.child,
           );
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.ease,
-        transform: Matrix4.translationValues(0, _hovered ? -2.0 : 0.0, 0),
-        child: AnimatedOpacity(
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) {
+        if (!_pressed) setState(() => _pressed = true);
+      },
+      onPointerUp: (_) {
+        if (_pressed) setState(() => _pressed = false);
+      },
+      onPointerCancel: (_) {
+        if (_pressed) setState(() => _pressed = false);
+      },
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: AnimatedContainer(
           duration: const Duration(milliseconds: 250),
           curve: Curves.ease,
-          opacity: _hovered ? 0.95 : 0.16,
-          child: content,
+          transform: Matrix4.translationValues(0, revealed ? -2.0 : 0.0, 0),
+          child: AnimatedOpacity(
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.ease,
+            opacity: revealed ? 0.95 : 0.16,
+            child: content,
+          ),
         ),
       ),
     );

@@ -335,11 +335,19 @@ class SearchVideoController
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
+      showDragHandle: true,
       constraints: BoxConstraints(
         maxWidth: min(640, MediaQuery.shortestSideOf(context)),
       ),
-      builder: (context) => StatefulBuilder(
-        builder: (context, setState) {
+      builder: (context) => DraggableScrollableSheet(
+        expand: false,
+        snap: true,
+        minChildSize: 0,
+        maxChildSize: 0.95,
+        initialChildSize: 0.78,
+        snapSizes: const [0.78],
+        builder: (context, scrollController) => StatefulBuilder(
+          builder: (context, setState) {
           final theme = Theme.of(context);
           Widget dateWidget([bool isFirst = true]) {
             final enable =
@@ -402,11 +410,12 @@ class SearchVideoController
           }
 
           return SingleChildScrollView(
+            controller: scrollController,
             padding: EdgeInsets.only(
-              top: 20,
+              top: 4,
               left: 16,
               right: 16,
-              bottom: 100 + MediaQuery.viewPaddingOf(context).bottom,
+              bottom: 32 + MediaQuery.viewPaddingOf(context).bottom,
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -440,7 +449,7 @@ class SearchVideoController
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          '└─ 虚化显示不匹配内容',
+                          '└─ 虚化显示模糊内容',
                           style: TextStyle(
                             fontSize: 14,
                             color: theme.colorScheme.onSurfaceVariant,
@@ -657,6 +666,7 @@ class SearchVideoController
             ),
           );
         },
+        ),
       ),
     );
   }
