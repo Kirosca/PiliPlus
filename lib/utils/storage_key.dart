@@ -273,6 +273,7 @@ abstract final class SettingBoxKey {
       qualityBadgeSpaceSearch = 'qualityBadgeSpaceSearch',
       searchFilterSyntax = 'searchFilterSyntax',
       searchFilterDimmed = 'searchFilterDimmed',
+      searchVideoGridMode = 'searchVideoGridMode',
       qualityBadgeFullMode = 'qualityBadgeFullMode',
       qualityBadgeShowScore = 'qualityBadgeShowScore',
       appFont = 'appFont',

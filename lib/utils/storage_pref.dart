@@ -1172,6 +1172,9 @@ abstract final class Pref {
   static bool get searchFilterDimmed =>
       _setting.get(SettingBoxKey.searchFilterDimmed, defaultValue: false);
 
+  static bool get searchVideoGridMode =>
+      _setting.get(SettingBoxKey.searchVideoGridMode, defaultValue: false);
+
   static bool get qualityBadgeFullMode =>
       _setting.get(SettingBoxKey.qualityBadgeFullMode, defaultValue: true);
 

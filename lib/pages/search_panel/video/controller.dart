@@ -11,6 +11,7 @@ import 'package:PiliPlus/bili_feed/core/bili_quality_scoring.dart';
 import 'package:PiliPlus/bili_feed/page/bili_quality_setting_view.dart';
 import 'package:PiliPlus/utils/app_scheme.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
+import 'package:PiliPlus/utils/grid.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
@@ -71,6 +72,13 @@ class SearchVideoController
 
   final RxBool titleMatchOnly = Pref.searchFilterSyntax.obs;
   final RxBool dimmedMode = Pref.searchFilterDimmed.obs;
+  final RxBool isGridMode = Pref.searchVideoGridMode.obs;
+
+  Future<void> toggleGridMode() async {
+    final next = !isGridMode.value;
+    isGridMode.value = next;
+    await GStorage.setting.put(SettingBoxKey.searchVideoGridMode, next);
+  }
 
   /// 开启「虚化显示」时，未命中语法过滤但原位保留的视频唯一键集合
   final Set<String> dimmedVideoKeys = <String>{};
@@ -542,6 +550,19 @@ class SearchVideoController
                     ),
                   );
                 }),
+                if (MediaQuery.sizeOf(context).width <= Grid.smallCardWidth * 2)
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('🧱 多列网格视图', style: TextStyle(fontSize: 16)),
+                      Obx(
+                        () => Switch(
+                          value: isGridMode.value,
+                          onChanged: (_) => toggleGridMode(),
+                        ),
+                      ),
+                    ],
+                  ),
                 const Divider(),
                 const SizedBox(height: 10),
                 const Text('发布时间', style: TextStyle(fontSize: 16)),

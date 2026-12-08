@@ -1,5 +1,8 @@
 import 'package:PiliPlus/bili_feed/core/bili_quality_scoring.dart';
 import 'package:PiliPlus/bili_feed/page/bili_quality_setting_view.dart';
+import 'package:PiliPlus/common/skeleton/video_card_v.dart';
+import 'package:PiliPlus/common/sliver_single_child_delegate.dart';
+import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/sliver/sliver_floating_header.dart';
 import 'package:PiliPlus/common/widgets/video_card/quality_badge.dart';
 import 'package:PiliPlus/common/widgets/video_card/video_card_h.dart';
@@ -8,6 +11,7 @@ import 'package:PiliPlus/models/common/search/video_search_type.dart';
 import 'package:PiliPlus/models/search/result.dart';
 import 'package:PiliPlus/pages/search/widgets/search_text.dart';
 import 'package:PiliPlus/pages/search_panel/video/controller.dart';
+import 'package:PiliPlus/pages/search_panel/video/widgets/search_video_card_v.dart';
 import 'package:PiliPlus/pages/search_panel/view.dart';
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -57,6 +61,11 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
         GridMixin {
   @override
   SearchVideoController get controller;
+
+  /// 仅当默认横向卡片布局为单列（屏幕宽度 <= Grid.smallCardWidth * 2）时允许切换为多列竖卡；
+  /// 宽屏/横屏/桌面拉宽后自动隐藏切换按钮并恢复原生多列横向视频卡片。
+  bool _isSingleColumnWidth(BuildContext context) =>
+      MediaQuery.sizeOf(context).width <= Grid.smallCardWidth * 2;
 
   @override
   Widget buildHeader() {
@@ -239,6 +248,46 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
       );
     }
 
+    final isGrid = _isSingleColumnWidth(context) && controller.isGridMode.value;
+    if (isGrid) {
+      final vDelegate = SliverGridDelegateWithExtentAndRatio(
+        mainAxisSpacing: Style.cardSpace,
+        crossAxisSpacing: Style.cardSpace,
+        maxCrossAxisExtent: Pref.recommendCardWidth,
+        childAspectRatio: Style.aspectRatio,
+        mainAxisExtent: MediaQuery.textScalerOf(context).scale(90),
+      );
+      return SliverPadding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: Style.safeSpace,
+          vertical: Style.cardSpace,
+        ),
+        sliver: SliverGrid.builder(
+          gridDelegate: vDelegate,
+          itemBuilder: (context, index) {
+            if (index == displayList.length - 1) {
+              controller.onLoadMore();
+            }
+            final item = displayList[index];
+            final card = SearchVideoCardV(
+              videoItem: item,
+              qualityBadge: showQualityBadge
+                  ? QualityBadge.fromResult(controller.evalQualityFor(item))
+                  : null,
+              onRemove: () => controller.loadingState
+                ..value.data?.remove(item)
+                ..refresh(),
+            );
+            if (controller.isVideoDimmed(item)) {
+              return _DimmedVideoCard(child: card);
+            }
+            return card;
+          },
+          itemCount: displayList.length,
+        ),
+      );
+    }
+
     return SliverGrid.builder(
       gridDelegate: gridDelegate,
       itemBuilder: (context, index) {
@@ -268,7 +317,31 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
   }
 
   @override
-  Widget get buildLoading => gridSkeleton;
+  Widget get buildLoading {
+    if (_isSingleColumnWidth(context) && controller.isGridMode.value) {
+      final vDelegate = SliverGridDelegateWithExtentAndRatio(
+        mainAxisSpacing: Style.cardSpace,
+        crossAxisSpacing: Style.cardSpace,
+        maxCrossAxisExtent: Pref.recommendCardWidth,
+        childAspectRatio: Style.aspectRatio,
+        mainAxisExtent: MediaQuery.textScalerOf(context).scale(90),
+      );
+      return SliverPadding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: Style.safeSpace,
+          vertical: Style.cardSpace,
+        ),
+        sliver: SliverGrid(
+          gridDelegate: vDelegate,
+          delegate: const SliverSingleChildDelegate(
+            count: 10,
+            child: VideoCardVSkeleton(),
+          ),
+        ),
+      );
+    }
+    return gridSkeleton;
+  }
 }
 
 /// 1:1 还原油猴脚本 `.bili-cleaner-dimmed` 虚化效果：
