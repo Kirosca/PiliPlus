@@ -554,7 +554,7 @@ class SearchVideoController
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('🧱 多列网格视图', style: TextStyle(fontSize: 16)),
+                      const Text('🧱 双列网格视图', style: TextStyle(fontSize: 16)),
                       Obx(
                         () => Switch(
                           value: isGridMode.value,
