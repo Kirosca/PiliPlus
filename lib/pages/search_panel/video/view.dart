@@ -364,6 +364,12 @@ class _DimmedVideoCardState extends State<_DimmedVideoCard> {
     0, 0, 0, 1, 0,
   ]);
 
+  // 透传滤镜：保持 ColorFiltered 节点始终留在 Widget 树中，避免触摸切换时重建子树打断 InkWell 点击手势
+  static const ColorFilter _identityColorFilter = ColorFilter.mode(
+    Colors.transparent,
+    BlendMode.dst,
+  );
+
   bool _hovered = false;
   bool _pressed = false;
 
@@ -372,12 +378,6 @@ class _DimmedVideoCardState extends State<_DimmedVideoCard> {
   @override
   Widget build(BuildContext context) {
     final revealed = _isRevealed;
-    final content = revealed
-        ? widget.child
-        : ColorFiltered(
-            colorFilter: _dimmedColorFilter,
-            child: widget.child,
-          );
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (_) {
@@ -400,7 +400,11 @@ class _DimmedVideoCardState extends State<_DimmedVideoCard> {
             duration: const Duration(milliseconds: 250),
             curve: Curves.ease,
             opacity: revealed ? 0.95 : 0.36,
-            child: content,
+            child: ColorFiltered(
+              colorFilter:
+                  revealed ? _identityColorFilter : _dimmedColorFilter,
+              child: widget.child,
+            ),
           ),
         ),
       ),
