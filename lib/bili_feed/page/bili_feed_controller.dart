@@ -76,17 +76,32 @@ class _KeywordWorker {
     } catch (_) {}
   }
 
-  /// 向接口补充拉取视频，直到缓冲区数量达到 [targetCount] 或达到单次最大翻页次数（4 页）
+  /// 向接口补充拉取视频，直到缓冲区有效数量达到 [targetCount] 或达到单次最大翻页次数
   Future<void> replenish(
     int targetCount, {
+    int maxAttempts = 4,
     bool Function()? isCancelled,
+    bool Function(SearchVideoItemModel item)? isAlreadySeen,
+    VoidCallback? onWrapped,
   }) async {
     int attempts = 0;
     didWrap = false;
     lastErrorMsg = null;
     bool hasWrappedThisCall = false;
-    // 单次补仓最多请求 4 页，避免极端过滤条件导致无限翻页或触发风控
-    while (buffer.length < targetCount && attempts < 4) {
+
+    String itemKey(SearchVideoItemModel item) {
+      if (item.bvid != null && item.bvid!.isNotEmpty) return item.bvid!;
+      if (item.aid != null && item.aid != 0) return item.aid.toString();
+      return '';
+    }
+
+    final Set<String> bufferedKeys = {
+      for (final item in buffer)
+        if (itemKey(item).isNotEmpty) itemKey(item),
+    };
+
+    // 单次补仓最多请求 maxAttempts 页，避免极端过滤条件导致无限翻页或触发风控
+    while (buffer.length < targetCount && attempts < maxAttempts) {
       if (isCancelled?.call() == true) break;
       attempts++;
       if (searchController.isEnd ||
@@ -98,6 +113,7 @@ class _KeywordWorker {
         rule.currentPage = 1;
         didWrap = true;
         hasWrappedThisCall = true;
+        onWrapped?.call();
       }
 
       // 发起单页搜索请求（底层调用 SearchHttp.searchByType）
@@ -112,15 +128,16 @@ class _KeywordWorker {
             rule.currentPage = 1;
             break;
           }
-          // 翻到底后清空本 Worker 去重集并当场重抓第 1 页（若已达第 4 次尝试，留出 1 次机会请求第 1 页）
+          // 翻到底后清空本 Worker 去重集并当场重抓第 1 页（若已达末次尝试，留出 1 次机会请求第 1 页）
           searchController.isEnd = false;
           searchController.page = 1;
           rule.currentPage = 1;
           searchController.clearSeenVideoIds();
           didWrap = true;
           hasWrappedThisCall = true;
-          if (attempts >= 4) {
-            attempts = 3;
+          onWrapped?.call();
+          if (attempts >= maxAttempts) {
+            attempts = maxAttempts - 1;
           }
           await Future.delayed(const Duration(milliseconds: 100));
           continue;
@@ -133,20 +150,25 @@ class _KeywordWorker {
         rule.currentPage = searchController.page;
 
         if (filtered != null && filtered.isNotEmpty) {
-          // 选推专属额外筛选层：剔除课堂视频（PUGV）与充电视频（充电专属）
-          final validList = filtered.where((item) {
-            if (BiliFilterEngine.isClassroomVideo(item)) return false;
-            if (BiliFilterEngine.isChargingVideo(item)) return false;
-            return true;
-          }).toList();
+          // 选推专属额外筛选层：剔除课堂/充电视频，并前置全局去重与缓冲内去重
+          final validList = <SearchVideoItemModel>[];
+          for (final item in filtered) {
+            if (BiliFilterEngine.isClassroomVideo(item)) continue;
+            if (BiliFilterEngine.isChargingVideo(item)) continue;
+            final key = itemKey(item);
+            if (key.isNotEmpty && bufferedKeys.contains(key)) continue;
+            if (!didWrap && (isAlreadySeen?.call(item) ?? false)) continue;
+            if (key.isNotEmpty) bufferedKeys.add(key);
+            validList.add(item);
+          }
           if (validList.isNotEmpty) {
             buffer.addAll(validList);
-            // 缓冲区已满足配额要求，立即结束本次补仓
+            // 缓冲区已满足有效配额要求，立即结束本次补仓
             if (buffer.length >= targetCount) {
               break;
             }
           } else {
-            // 本页全为课堂/充电视频，短暂休眠 100ms 后继续翻下一页
+            // 本页全被过滤或已看过，短暂休眠 100ms 后继续翻下一页
             await Future.delayed(const Duration(milliseconds: 100));
           }
         } else {
@@ -155,21 +177,13 @@ class _KeywordWorker {
         }
       } else {
         lastErrorMsg = res is Error ? res.errMsg : '请求失败';
-        // 请求返回 Error（如高页码超限、网络异常、412、v_voucher 风控）
-        // 若当前处于高页码（> 1），将页码归 1 防止下次刷新继续卡死在失效高页码
+        // 请求返回 Error（如网络异常、412、v_voucher 风控等）：
+        // 若处于高页码（> 1），仅将页码归 1 供下次刷新恢复，不提前标记 didWrap
         if (searchController.page > 1 && !hasWrappedThisCall) {
-          final wasOverLimit = searchController.page > maxValidPage;
           searchController.page = 1;
           searchController.isEnd = false;
           searchController.clearSeenVideoIds();
           rule.currentPage = 1;
-          didWrap = true;
-          hasWrappedThisCall = true;
-          if (wasOverLimit) {
-            if (attempts >= 4) attempts = 3;
-            await Future.delayed(const Duration(milliseconds: 100));
-            continue;
-          }
         }
         break;
       }
@@ -241,6 +255,9 @@ class BiliFeedController extends GetxController
 
   /// 请求世代令牌：用于让规则重载（onReload）覆盖旧的在途请求，避免被 _isLoading 丢弃
   int _requestEpoch = 0;
+
+  /// 当 15 % n != 0 时，轮转分摊余数名额的起始偏移，避免每次都由前几条规则拿多出的 1 条
+  int _remainderOffset = 0;
 
   /// 驱动 UI 状态切换的响应式对象（Loading / Success / Error）
   final Rx<LoadingState<List<BiliFeedVideoItemModel>?>> loadingState =
@@ -380,34 +397,58 @@ class BiliFeedController extends GetxController
     // 所有规则均被禁用时直接返回空批次
     if (_workers.isEmpty) return [];
 
-    // 2. 计算单批配额：每批最多 15 条（适配 3 列/多列网格排版），按启用规则数均分
+    // 2. 计算单批配额：每批最多 15 条，按启用规则数均分并将余数 (15 % n) 轮转分摊进配额，
+    //    避免规则数不能整除 15 时在补仓阶段产生结构性缺货
     const int maxTotal = 15;
     final int n = _workers.length;
     final int baseQuota = maxTotal ~/ n;
-    final int minTargetPerWorker = math.max(1, baseQuota);
+    final int remainder = n <= maxTotal ? maxTotal % n : 0;
+    final List<int> quotas = List<int>.filled(
+      n,
+      math.max(1, baseQuota),
+    );
+    if (remainder > 0) {
+      final start = _remainderOffset % n;
+      for (int r = 0; r < remainder; r++) {
+        quotas[(start + r) % n] += 1;
+      }
+      _remainderOffset = (start + remainder) % n;
+    }
 
-    // 3. 串行遍历各 Worker 检查缓冲区，不足 minTargetPerWorker 时向 API 补仓
+    void clearWorkerGlobalSeen(_KeywordWorker worker) {
+      if (worker.deliveredIds.isEmpty) return;
+      _globalSeenIds.removeAll(worker.deliveredIds);
+      worker.deliveredIds.clear();
+      // 保留其他尚未回绕 Worker 仍需去重的 ID
+      for (final other in _workers) {
+        if (!identical(other, worker)) {
+          _globalSeenIds.addAll(other.deliveredIds);
+        }
+      }
+    }
+
+    bool isSeenInGlobal(SearchVideoItemModel item) {
+      final key = _getIdKey(item);
+      return key.isNotEmpty && _globalSeenIds.contains(key);
+    }
+
+    // 3. 串行遍历各 Worker：先清理缓冲区内已看过的失效条目，有效库存不足配额时向 API 补仓
     //    Worker 间间隔 100ms，降低并发请求触发 B 站风控的概率
-    for (final worker in _workers) {
+    for (int i = 0; i < n; i++) {
       if (isCancelled()) return [];
-      if (worker.buffer.length < minTargetPerWorker) {
+      final worker = _workers[i];
+      if (!worker.didWrap && worker.buffer.isNotEmpty) {
+        worker.buffer.removeWhere(isSeenInGlobal);
+      }
+      final target = quotas[i];
+      if (worker.buffer.length < target) {
         await worker.replenish(
-          minTargetPerWorker,
+          target,
           isCancelled: isCancelled,
+          isAlreadySeen: isSeenInGlobal,
+          onWrapped: () => clearWorkerGlobalSeen(worker),
         );
         if (isCancelled()) return [];
-        // 若该 Worker 在本轮触发了回绕（开启新周期），从 _globalSeenIds 中清除其上一周期的旧 ID，
-        // 防止新周期的第 2, 3, ..., N 页被上一周期的全局去重集全部拦截为空
-        if (worker.didWrap && worker.deliveredIds.isNotEmpty) {
-          _globalSeenIds.removeAll(worker.deliveredIds);
-          worker.deliveredIds.clear();
-          // 保留其他尚未回绕 Worker 仍需去重的 ID
-          for (final other in _workers) {
-            if (!identical(other, worker)) {
-              _globalSeenIds.addAll(other.deliveredIds);
-            }
-          }
-        }
         await Future.delayed(const Duration(milliseconds: 100));
       }
     }
@@ -443,18 +484,20 @@ class BiliFeedController extends GetxController
       return false;
     }
 
-    // 4. 第一阶段抽取：从每个 Worker 缓冲区最多提取 baseQuota 条
+    // 4. 第一阶段抽取：从每个 Worker 缓冲区最多提取其分配配额（含余数分摊）
     if (baseQuota > 0) {
-      for (final worker in _workers) {
+      for (int i = 0; i < n; i++) {
+        final worker = _workers[i];
+        final quota = quotas[i];
         int count = 0;
-        while (count < baseQuota && tryTakeOne(worker)) {
+        while (count < quota && tryTakeOne(worker)) {
           count++;
         }
       }
     }
 
-    // 5. 第二阶段补位：如果除不尽（15 % n != 0）或某些冷门规则出货不足，
-    //    按缓冲区剩余存量从高到低排序，依次补足剩余空位直至凑满 15 条
+    // 5a. 第二阶段补位（先消耗现有缓冲区）：若某些冷门/报错规则出货不足，
+    //     按缓冲区剩余存量从高到低依次补足空位直至凑满 15 条
     int remainingSlots = maxTotal - batch.length;
     if (remainingSlots > 0) {
       final sortedWorkers = List<_KeywordWorker>.from(_workers)
@@ -465,6 +508,37 @@ class BiliFeedController extends GetxController
           remainingSlots--;
         }
         if (remainingSlots <= 0) break;
+      }
+    }
+
+    // 5b. 二次按需补仓：若现有缓冲区已耗尽但仍不足 15 条，
+    //     向本轮未报错且未枯竭的 Worker 追加最多 2 页补拉，尽量凑满单批 15 条
+    if (remainingSlots > 0) {
+      bool isSeenOrInBatch(SearchVideoItemModel item) {
+        final key = _getIdKey(item);
+        return key.isNotEmpty &&
+            (batchIds.contains(key) || _globalSeenIds.contains(key));
+      }
+
+      for (final worker in _workers) {
+        if (remainingSlots <= 0 || isCancelled()) break;
+        if (worker.lastErrorMsg != null || worker.searchController.isEnd) {
+          continue;
+        }
+        await worker.replenish(
+          remainingSlots,
+          maxAttempts: 2,
+          isCancelled: isCancelled,
+          isAlreadySeen: isSeenOrInBatch,
+          onWrapped: () => clearWorkerGlobalSeen(worker),
+        );
+        if (isCancelled()) return [];
+        while (remainingSlots > 0 && tryTakeOne(worker)) {
+          remainingSlots--;
+        }
+        if (remainingSlots > 0) {
+          await Future.delayed(const Duration(milliseconds: 100));
+        }
       }
     }
 
