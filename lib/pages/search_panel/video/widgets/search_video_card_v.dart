@@ -161,17 +161,28 @@ class SearchVideoCardV extends StatelessWidget {
             if (videoItem.isLive != true)
               Row(
                 children: [
-                  StatWidget(
-                    type: .play,
-                    value: videoItem.stat.view,
-                  ),
-                  const SizedBox(width: 4),
-                  StatWidget(
-                    type: .danmaku,
-                    value: videoItem.stat.danmu,
+                  Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          StatWidget(
+                            type: .play,
+                            value: videoItem.stat.view,
+                          ),
+                          const SizedBox(width: 4),
+                          StatWidget(
+                            type: .danmaku,
+                            value: videoItem.stat.danmu,
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                   if (pubdate != null && pubdate > 0) ...[
-                    const Spacer(),
+                    const SizedBox(width: 4),
                     Text(
                       DateFormatUtils.dateFormat(
                         pubdate,
