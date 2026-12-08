@@ -1,8 +1,16 @@
 import 'package:PiliPlus/bili_feed/page/bili_quality_setting_view.dart';
+import 'package:PiliPlus/common/widgets/custom_icon.dart';
 import 'package:PiliPlus/pages/setting/models/model.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:get/get.dart';
+import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:material_ui/material_ui.dart';
+
+String _formatGroupStatus(String desc, int enabled, int total) => switch (enabled) {
+  0 => '$desc（已全关）',
+  _ when enabled == total => '$desc（已全开）',
+  _ => '$desc（部分开启 $enabled/$total）',
+};
 
 List<SettingsModel> get customSettings => [
   NormalModel(
@@ -24,5 +32,30 @@ List<SettingsModel> get customSettings => [
     title: '视频品质评分',
     subtitle: '管理搜索、选推、热门、榜单、相关视频等 8 处视频品质标签开关',
     leading: const Icon(Icons.workspace_premium_outlined),
+  ),
+  GroupSwitchModel(
+    title: '一键开关评论',
+    subtitle: '视频/番剧/动态/专栏评论',
+    getSubtitle: (enabled, total) =>
+        _formatGroupStatus('视频/番剧/动态/专栏评论', enabled, total),
+    leading: const Icon(MdiIcons.commentTextOutline),
+    setKeys: const [
+      SettingBoxKey.showVideoReply,
+      SettingBoxKey.showBangumiReply,
+      SettingBoxKey.showDynamicReply,
+      SettingBoxKey.showArticleReply,
+    ],
+  ),
+  GroupSwitchModel(
+    title: '一键开关弹幕',
+    subtitle: '视频/番剧/直播弹幕及控件',
+    getSubtitle: (enabled, total) =>
+        _formatGroupStatus('视频/番剧/直播弹幕及控件', enabled, total),
+    leading: const Icon(CustomIcons.dm_settings),
+    setKeys: const [
+      SettingBoxKey.enableShowDanmaku,
+      SettingBoxKey.showDanmakuControls,
+      SettingBoxKey.enableShowLiveDanmaku,
+    ],
   ),
 ];

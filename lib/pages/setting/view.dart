@@ -45,7 +45,7 @@ class _SettingPageState extends State<SettingPage> {
   static const List<_SettingsModel> _items = [
     _SettingsModel(
       type: .customSetting,
-      subtitle: '选推频道与规则、视频品质标签与评分',
+      subtitle: '选推频道与规则、视频品质标签与评分、一键评论/弹幕开关',
       icon: Icon(Icons.auto_awesome_outlined),
     ),
     _SettingsModel(

@@ -206,6 +206,45 @@ class SwitchModel extends SettingsModel {
   );
 }
 
+class GroupSwitchModel extends SettingsModel {
+  @override
+  final String title;
+  final String Function(int enabledCount, int totalCount)? getSubtitle;
+  final List<String> setKeys;
+  final bool defaultVal;
+  final ValueChanged<bool>? onChanged;
+
+  const GroupSwitchModel({
+    super.subtitle,
+    this.getSubtitle,
+    super.leading,
+    super.contentPadding,
+    super.titleStyle,
+    required this.title,
+    required this.setKeys,
+    this.defaultVal = true,
+    this.onChanged,
+  });
+
+  @override
+  String get effectiveTitle => title;
+  @override
+  String? get effectiveSubtitle => subtitle;
+
+  @override
+  Widget get widget => SetGroupSwitchItem(
+    title: title,
+    subtitle: subtitle,
+    getSubtitle: getSubtitle,
+    setKeys: setKeys,
+    defaultVal: defaultVal,
+    onChanged: onChanged,
+    leading: leading,
+    contentPadding: contentPadding,
+    titleStyle: titleStyle,
+  );
+}
+
 SettingsModel getBanWordModel({
   required String title,
   required String key,

@@ -155,3 +155,123 @@ class _SetSwitchItemState extends State<SetSwitchItem> {
     return child(switchBtn);
   }
 }
+
+class SetGroupSwitchItem extends StatefulWidget {
+  final String title;
+  final String? subtitle;
+  final String Function(int enabledCount, int totalCount)? getSubtitle;
+  final List<String> setKeys;
+  final bool defaultVal;
+  final ValueChanged<bool>? onChanged;
+  final Widget? leading;
+  final EdgeInsetsGeometry? contentPadding;
+  final TextStyle? titleStyle;
+
+  const SetGroupSwitchItem({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.getSubtitle,
+    required this.setKeys,
+    this.defaultVal = true,
+    this.onChanged,
+    this.leading,
+    this.contentPadding,
+    this.titleStyle,
+  });
+
+  @override
+  State<SetGroupSwitchItem> createState() => _SetGroupSwitchItemState();
+}
+
+class _SetGroupSwitchItemState extends State<SetGroupSwitchItem> {
+  late int _enabledCount;
+  StreamSubscription? _sub;
+
+  bool get _isOn => _enabledCount > 0;
+
+  void _syncCount() {
+    int count = 0;
+    for (final key in widget.setKeys) {
+      if (GStorage.setting.get(key, defaultValue: widget.defaultVal) == true) {
+        count++;
+      }
+    }
+    _enabledCount = count;
+  }
+
+  void _watchKeys() {
+    _sub?.cancel();
+    final keySet = widget.setKeys.toSet();
+    _sub = GStorage.setting.watch().listen((event) {
+      if (!keySet.contains(event.key)) return;
+      final prev = _enabledCount;
+      _syncCount();
+      if (mounted && _enabledCount != prev) {
+        setState(() {});
+      }
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _syncCount();
+    _watchKeys();
+  }
+
+  @override
+  void didUpdateWidget(SetGroupSwitchItem oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.setKeys != widget.setKeys) {
+      _syncCount();
+      _watchKeys();
+    }
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _switchChange([bool? value]) async {
+    final target = value ?? !_isOn;
+    await GStorage.setting.putAll({
+      for (final key in widget.setKeys) key: target,
+    });
+    _syncCount();
+    widget.onChanged?.call(target);
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final titleStyle = widget.titleStyle ?? theme.textTheme.titleMedium!;
+    final subTitleStyle = theme.textTheme.labelMedium!.copyWith(
+      color: theme.colorScheme.outline,
+    );
+    final subtitleText =
+        widget.getSubtitle?.call(_enabledCount, widget.setKeys.length) ??
+        widget.subtitle;
+
+    return ListTile(
+      contentPadding: widget.contentPadding,
+      onTap: _switchChange,
+      title: Text(widget.title, style: titleStyle),
+      subtitle: subtitleText != null
+          ? Text(subtitleText, style: subTitleStyle)
+          : null,
+      leading: widget.leading,
+      trailing: Transform.scale(
+        scale: 0.8,
+        alignment: .centerRight,
+        child: Switch(
+          value: _isOn,
+          onChanged: _switchChange,
+        ),
+      ),
+    );
+  }
+}
