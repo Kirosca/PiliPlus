@@ -31,7 +31,7 @@ List<SettingsModel> get replySettings => [
   ),
   const SwitchModel(
     title: '显示动态评论',
-    subtitle: '关闭后隐藏动态与专栏详情页的评论区与发评按钮',
+    subtitle: '关闭后隐藏动态与专栏详情页的评论区',
     leading: Icon(MdiIcons.commentTextOutline),
     setKey: SettingBoxKey.showDynamicReply,
     defaultVal: true,
