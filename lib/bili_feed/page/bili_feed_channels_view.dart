@@ -133,7 +133,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                     maxLength: BiliFeedChannel.maxNameLength,
                     decoration: const InputDecoration(
                       labelText: '频道名称（显示在首页顶部 Tab）',
-                      hintText: '例如：科技、摄影、学习（最多 5 字）',
+                      hintText: '例如：科技、摄影、学习',
                       border: OutlineInputBorder(),
                     ),
                   ),
