@@ -14,19 +14,29 @@ import 'package:material_design_icons_flutter/material_design_icons_flutter.dart
 import 'package:material_ui/material_ui.dart' hide RefreshIndicator;
 
 List<SettingsModel> get dmSettings => [
-  const SwitchModel(
+  SwitchModel(
     title: '弹幕开关',
     subtitle: '是否展示弹幕',
-    leading: Icon(CustomIcons.dm_settings),
+    leading: const Icon(CustomIcons.dm_settings),
     setKey: SettingBoxKey.enableShowDanmaku,
     defaultVal: true,
+    onChanged: (value) {
+      if (value && !Pref.showDanmakuControls) {
+        GStorage.setting.put(SettingBoxKey.showDanmakuControls, true);
+      }
+    },
   ),
-  const SwitchModel(
+  SwitchModel(
     title: '显示弹幕相关控件',
-    subtitle: '关闭后隐藏播放页与全屏的发弹幕、弹幕开关、弹幕列表及弹幕设置按钮',
-    leading: Icon(CustomIcons.dm_off),
+    subtitle: '是否展示弹幕相关按钮',
+    leading: const Icon(CustomIcons.dm_off),
     setKey: SettingBoxKey.showDanmakuControls,
     defaultVal: true,
+    onChanged: (value) {
+      if (!value && Pref.enableShowDanmaku) {
+        GStorage.setting.put(SettingBoxKey.enableShowDanmaku, false);
+      }
+    },
   ),
   if (PlatformUtils.isMobile)
     const SwitchModel(

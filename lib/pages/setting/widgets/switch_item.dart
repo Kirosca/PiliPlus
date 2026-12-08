@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
 import 'package:PiliPlus/common/widgets/flutter/list_tile.dart';
 import 'package:PiliPlus/utils/storage.dart';
@@ -39,9 +41,20 @@ class SetSwitchItem extends StatefulWidget {
 
 class _SetSwitchItemState extends State<SetSwitchItem> {
   late bool val;
+  StreamSubscription? _sub;
 
   void _setVal() {
     val = GStorage.setting.get(widget.setKey, defaultValue: widget.defaultVal);
+  }
+
+  void _watchKey() {
+    _sub?.cancel();
+    _sub = GStorage.setting.watch(key: widget.setKey).listen((event) {
+      final newVal = (event.value as bool?) ?? widget.defaultVal;
+      if (mounted && newVal != val) {
+        setState(() => val = newVal);
+      }
+    });
   }
 
   @override
@@ -49,6 +62,7 @@ class _SetSwitchItemState extends State<SetSwitchItem> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.setKey != widget.setKey) {
       _setVal();
+      _watchKey();
     }
   }
 
@@ -56,6 +70,13 @@ class _SetSwitchItemState extends State<SetSwitchItem> {
   void initState() {
     super.initState();
     _setVal();
+    _watchKey();
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
   }
 
   Future<void> switchChange([bool? value]) async {
