@@ -21,7 +21,7 @@ List<SettingsModel> get customSettings => [
   ),
   NormalModel(
     onTap: (context, setState) => Get.toNamed('/qualityBadgeSetting'),
-    title: '视频品质评分',
+    title: '视频品质标签',
     subtitle: '统一开关、标签可见范围与封面显性评分',
     leading: const Icon(Icons.workspace_premium_outlined),
   ),

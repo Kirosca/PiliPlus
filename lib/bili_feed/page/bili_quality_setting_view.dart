@@ -89,20 +89,21 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
             ),
           ),
           ListTile(
-            title: const Text(
-              '🏷️ 视频品质标签',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
+            title: const Text('🏷️ 视频品质标签'),
             trailing: switchTrailing(
               value: masterEnabled,
               onChanged: setMaster,
             ),
             onTap: () => setMaster(!masterEnabled),
           ),
-          const Divider(height: 16),
           ListTile(
+            contentPadding: const EdgeInsets.fromLTRB(32, 0, 16, 0),
             title: Text(
-              '标签可见范围：${Pref.qualityBadgeFullMode ? '📑 全部展示' : '✨ 仅精选'}',
+              '├─ 标签可见范围：${Pref.qualityBadgeFullMode ? '📑 全部展示' : '✨ 仅精选'}',
+              style: TextStyle(
+                fontSize: 14,
+                color: colorScheme.onSurfaceVariant,
+              ),
             ),
             subtitle: Text(
               '关闭后切换为「仅精选」，隐藏「稳健良作」与「样本较少」',
@@ -118,7 +119,14 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
             onTap: () => setFullMode(!Pref.qualityBadgeFullMode),
           ),
           ListTile(
-            title: const Text('封面显性评分'),
+            contentPadding: const EdgeInsets.fromLTRB(32, 0, 16, 0),
+            title: Text(
+              '└─ 封面显性评分',
+              style: TextStyle(
+                fontSize: 14,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
             subtitle: Text(
               '在封面品质标签右侧显示综合参考分（关闭后仅隐藏封面数字，点击标签仍可看明细）',
               style: TextStyle(
