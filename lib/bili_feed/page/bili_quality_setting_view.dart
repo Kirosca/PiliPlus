@@ -97,7 +97,6 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
             onTap: () => setMaster(!masterEnabled),
           ),
           ListTile(
-            contentPadding: const EdgeInsets.fromLTRB(32, 0, 16, 0),
             title: Text(
               '├─ 标签可见范围：${Pref.qualityBadgeFullMode ? '📑 全部展示' : '✨ 仅精选'}',
               style: TextStyle(
@@ -105,11 +104,14 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
                 color: colorScheme.onSurfaceVariant,
               ),
             ),
-            subtitle: Text(
-              '关闭后切换为「仅精选」，隐藏「稳健良作」与「样本较少」',
-              style: TextStyle(
-                fontSize: 12,
-                color: colorScheme.onSurfaceVariant,
+            subtitle: Padding(
+              padding: const EdgeInsets.only(left: 22),
+              child: Text(
+                '关闭后切换为「仅精选」，隐藏「稳健良作」与「样本较少」',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: colorScheme.onSurfaceVariant,
+                ),
               ),
             ),
             trailing: switchTrailing(
@@ -119,7 +121,6 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
             onTap: () => setFullMode(!Pref.qualityBadgeFullMode),
           ),
           ListTile(
-            contentPadding: const EdgeInsets.fromLTRB(32, 0, 16, 0),
             title: Text(
               '└─ 封面显性评分',
               style: TextStyle(
@@ -127,11 +128,14 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
                 color: colorScheme.onSurfaceVariant,
               ),
             ),
-            subtitle: Text(
-              '在封面品质标签右侧显示综合参考分（关闭后仅隐藏封面数字，点击标签仍可看明细）',
-              style: TextStyle(
-                fontSize: 12,
-                color: colorScheme.onSurfaceVariant,
+            subtitle: Padding(
+              padding: const EdgeInsets.only(left: 22),
+              child: Text(
+                '在封面品质标签右侧显示综合参考分（关闭后仅隐藏封面数字，点击标签仍可看明细）',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: colorScheme.onSurfaceVariant,
+                ),
               ),
             ),
             trailing: switchTrailing(
