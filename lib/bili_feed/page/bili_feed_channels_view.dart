@@ -97,25 +97,26 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
   void _openChannelRules(BiliFeedChannel channel) {
     Navigator.of(context)
         .push(
-      MaterialPageRoute(
-        builder: (_) => BiliFeedSettingPage(
-          channelId: channel.id,
-          channelName: channel.name,
-        ),
-      ),
-    )
+          MaterialPageRoute(
+            builder: (_) => BiliFeedSettingPage(
+              channelId: channel.id,
+              channelName: channel.name,
+            ),
+          ),
+        )
         .then((_) {
-      if (mounted) {
-        _ruleCounts[channel.id] =
-            BiliFeedStorage.getRules(channelId: channel.id).length;
-        setState(() {});
-      }
-    });
+          if (mounted) {
+            _ruleCounts[channel.id] = BiliFeedStorage.getRules(
+              channelId: channel.id,
+            ).length;
+            setState(() {});
+          }
+        });
   }
 
   void _addChannel() {
     final nameController = TextEditingController();
-    bool useDefaultTemplate = true;
+    bool useDefaultTemplate = false;
 
     showDialog(
       context: context,
@@ -133,7 +134,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                     maxLength: BiliFeedChannel.maxNameLength,
                     decoration: const InputDecoration(
                       labelText: '频道名称（显示在首页顶部 Tab）',
-                      hintText: '例如：科技、摄影、学习',
+                      hintText: '示例：科技、摄影、学习',
                       border: OutlineInputBorder(),
                     ),
                   ),
@@ -141,12 +142,17 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
                     value: useDefaultTemplate,
-                    title: const Text('使用默认推荐词条模板', style: TextStyle(fontSize: 14)),
-                    subtitle: const Text('勾选后自动填入 @影视飓风 / TED 演讲 / 斯坦福',
-                        style: TextStyle(fontSize: 12)),
+                    title: const Text(
+                      '默认模板',
+                      style: TextStyle(fontSize: 14),
+                    ),
+                    subtitle: const Text(
+                      '@影视飓风 / TED 演讲 / 斯坦福',
+                      style: TextStyle(fontSize: 12),
+                    ),
                     onChanged: (val) {
                       setDialogState(() {
-                        useDefaultTemplate = val ?? true;
+                        useDefaultTemplate = val ?? false;
                       });
                     },
                   ),
@@ -180,7 +186,10 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                     final initialRules = useDefaultTemplate
                         ? BiliFeedStorage.buildDefaultRulesForChannel(id)
                         : <BiliFeedRule>[];
-                    await BiliFeedStorage.saveRules(initialRules, channelId: id);
+                    await BiliFeedStorage.saveRules(
+                      initialRules,
+                      channelId: id,
+                    );
                     channels.add(channel);
                     _ruleCounts[id] = initialRules.length;
                     await _saveChannels();
