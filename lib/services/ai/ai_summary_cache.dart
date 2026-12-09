@@ -7,18 +7,29 @@ class AiSummaryCacheEntry {
     required this.content,
     required this.model,
     required this.createdAt,
+    this.promptTokens = 0,
+    this.completionTokens = 0,
   });
 
   final String content;
   final String model;
   final int createdAt;
+  final int promptTokens;
+  final int completionTokens;
+
+  int get totalTokens => promptTokens + completionTokens;
 }
 
 abstract final class AiSummaryCache {
-  static const String prefix = 'aiSummaryV1_';
+  static const String contentPrefix = 'aiSummaryV1_';
 
-  /// 历史记录索引在 localCache 中的键名
-  static const String historyKey = 'aiSummaryIndex';
+  /// 历史记录元数据前缀（一条一个 key）
+  static const String metaPrefix = 'aiSummaryMeta_';
+
+  /// 旧版本的单条历史索引 key，仅用于迁移
+  static const String legacyIndexKey = 'aiSummaryIndex';
+
+  static const String prefix = contentPrefix;
 
   static String buildKey({
     required String bvid,
@@ -59,7 +70,9 @@ abstract final class AiSummaryCache {
       return AiSummaryCacheEntry(
         content: content,
         model: map['model'] as String? ?? '',
-        createdAt: map['createdAt'] as int? ?? 0,
+        createdAt: (map['createdAt'] as num?)?.toInt() ?? 0,
+        promptTokens: (map['promptTokens'] as num?)?.toInt() ?? 0,
+        completionTokens: (map['completionTokens'] as num?)?.toInt() ?? 0,
       );
     } catch (_) {
       return null;
@@ -74,6 +87,8 @@ abstract final class AiSummaryCache {
     required Set<String> formats,
     required String content,
     required int createdAt,
+    int promptTokens = 0,
+    int completionTokens = 0,
   }) {
     final key = buildKey(
       bvid: bvid,
@@ -88,18 +103,22 @@ abstract final class AiSummaryCache {
         'content': content,
         'model': model,
         'createdAt': createdAt,
+        'promptTokens': promptTokens,
+        'completionTokens': completionTokens,
       }),
     );
   }
 
   static Future<void> clearAll() async {
-    final keys = GStorage.localCache.keys
-        .where((key) => key.toString().startsWith(prefix))
-        .toList();
+    final keys = GStorage.localCache.keys.where((key) {
+      final name = key.toString();
+      return name.startsWith(contentPrefix) ||
+          name.startsWith(metaPrefix) ||
+          name == legacyIndexKey;
+    }).toList();
     for (final key in keys) {
       await GStorage.localCache.delete(key);
     }
-    await GStorage.localCache.delete(historyKey);
   }
 
   static Future<void> deleteKey(String key) => GStorage.localCache.delete(key);

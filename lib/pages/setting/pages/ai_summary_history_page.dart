@@ -1,9 +1,11 @@
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
+import 'package:PiliPlus/pages/video/ai_summary/widgets/ai_frame_image.dart';
 import 'package:PiliPlus/pages/video/ai_summary/widgets/ai_markdown_view.dart';
 import 'package:PiliPlus/services/ai/ai_summary_cache.dart';
 import 'package:PiliPlus/services/ai/ai_summary_history.dart';
+import 'package:PiliPlus/services/ai/ai_usage.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
@@ -18,9 +20,21 @@ class AiSummaryHistoryPage extends StatefulWidget {
 
 class _AiSummaryHistoryPageState extends State<AiSummaryHistoryPage> {
   late List<AiSummaryHistoryEntry> _entries = AiSummaryHistory.load();
+  late AiSummaryStorageStats _stats = AiSummaryHistory.stats();
+
+  @override
+  void initState() {
+    super.initState();
+    AiSummaryHistory.ensureMigrated().then((_) {
+      if (mounted) _reload();
+    });
+  }
 
   void _reload() {
-    setState(() => _entries = AiSummaryHistory.load());
+    setState(() {
+      _entries = AiSummaryHistory.load();
+      _stats = AiSummaryHistory.stats();
+    });
   }
 
   Future<void> _clearAll() async {
@@ -42,7 +56,7 @@ class _AiSummaryHistoryPageState extends State<AiSummaryHistoryPage> {
       ),
     );
     if (confirmed != true) return;
-    await AiSummaryCache.clearAll();
+    await AiSummaryHistory.clearAll();
     _reload();
     SmartDialog.showToast('已清空');
   }
@@ -120,110 +134,160 @@ class _AiSummaryHistoryPageState extends State<AiSummaryHistoryPage> {
         ],
       ),
       body: ViewSafeArea(
-        child: _entries.isEmpty
-            ? Center(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 32),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.history,
-                        size: 40,
-                        color: theme.colorScheme.outline,
-                      ),
-                      const SizedBox(height: 14),
-                      const Text(
-                        '还没有生成过总结',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
+        child: Column(
+          children: [
+            if (_entries.isNotEmpty) _buildStatsHeader(theme),
+            Expanded(
+              child: _entries.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 32),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.history,
+                              size: 40,
+                              color: theme.colorScheme.outline,
+                            ),
+                            const SizedBox(height: 14),
+                            const Text(
+                              '还没有生成过总结',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              '在视频详情页的「AI 总结」标签页生成后，会出现在这里。',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                height: 1.55,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        '在视频详情页的「AI 总结」标签页生成后，会出现在这里。',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          height: 1.55,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
+                    )
+                  : ListView.separated(
+                      padding: EdgeInsets.only(
+                        bottom: 24 + MediaQuery.viewPaddingOf(context).bottom,
                       ),
-                    ],
-                  ),
-                ),
-              )
-            : ListView.separated(
-                padding: EdgeInsets.only(
-                  top: 4,
-                  bottom: 24 + MediaQuery.viewPaddingOf(context).bottom,
-                ),
-                itemCount: _entries.length,
-                separatorBuilder: (_, _) => Divider(
-                  height: 1,
-                  indent: 16,
-                  endIndent: 16,
-                  color: theme.dividerColor.withValues(alpha: 0.4),
-                ),
-                itemBuilder: (context, index) {
-                  final entry = _entries[index];
-                  return InkWell(
-                    onTap: () => _showActions(entry),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 10,
+                      itemCount: _entries.length,
+                      separatorBuilder: (_, _) => Divider(
+                        height: 1,
+                        indent: 16,
+                        endIndent: 16,
+                        color: theme.dividerColor.withValues(alpha: 0.4),
                       ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          NetworkImgLayer(
-                            src: entry.cover.isEmpty ? null : entry.cover,
-                            width: 112,
-                            height: 63,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
+                      itemBuilder: (context, index) {
+                        final entry = _entries[index];
+                        return InkWell(
+                          onTap: () => _showActions(entry),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 10,
+                            ),
+                            child: Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  entry.title.isEmpty
-                                      ? entry.bvid
-                                      : entry.title,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 13.5,
-                                    height: 1.35,
-                                    fontWeight: FontWeight.w500,
-                                  ),
+                                NetworkImgLayer(
+                                  src: entry.cover.isEmpty ? null : entry.cover,
+                                  width: 112,
+                                  height: 63,
+                                  borderRadius: BorderRadius.circular(6),
                                 ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  [
-                                    if (entry.upName.isNotEmpty) entry.upName,
-                                    if (entry.model.isNotEmpty) entry.model,
-                                    _formatTime(entry.createdAt),
-                                  ].join(' · '),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: theme.colorScheme.outline,
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        entry.title.isEmpty
+                                            ? entry.bvid
+                                            : entry.title,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 13.5,
+                                          height: 1.35,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        [
+                                          if (entry.upName.isNotEmpty)
+                                            entry.upName,
+                                          if (entry.model.isNotEmpty)
+                                            entry.model,
+                                          if (entry.totalTokens > 0)
+                                            formatTokenCount(
+                                              entry.totalTokens,
+                                            ),
+                                          _formatTime(entry.createdAt),
+                                        ].join(' · '),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          color: theme.colorScheme.outline,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                        ],
-                      ),
+                        );
+                      },
                     ),
-                  );
-                },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatsHeader(ThemeData theme) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+      child: Row(
+        children: [
+          Text(
+            '共 ${_stats.count} 条',
+            style: TextStyle(
+              fontSize: 12,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          if (AiSummaryHistory.totalTokens() > 0) ...[
+            const SizedBox(width: 12),
+            Text(
+              '合计 ${formatTokenCount(AiSummaryHistory.totalTokens())}',
+              style: TextStyle(
+                fontSize: 12,
+                color: theme.colorScheme.onSurfaceVariant,
               ),
+            ),
+          ],
+          const Spacer(),
+          Text(
+            '占用 ${_stats.sizeText}',
+            style: TextStyle(
+              fontSize: 12,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -309,7 +373,14 @@ class AiSummaryDetailPage extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      AiMarkdownView(data: cached.content),
+                      AiMarkdownView(
+                        data: cached.content,
+                        frameBuilder: (seconds) => AiFrameImage(
+                          bvid: entry.bvid,
+                          cid: entry.cid,
+                          seconds: seconds,
+                        ),
+                      ),
                       const SizedBox(height: 18),
                       Text(
                         '由 ${cached.model.isEmpty ? entry.model : cached.model} 生成'

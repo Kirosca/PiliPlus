@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:PiliPlus/models_new/video/video_play_info/subtitle.dart';
 import 'package:PiliPlus/services/ai/ai_message.dart';
 import 'package:PiliPlus/services/ai/ai_provider.dart';
+import 'package:PiliPlus/services/ai/ai_usage.dart';
 import 'package:PiliPlus/services/ai/prompt.dart';
 import 'package:PiliPlus/services/ai/request_chunker.dart';
 import 'package:PiliPlus/services/ai/transcript.dart';
@@ -12,6 +13,13 @@ class AiSummaryProgress {
   const AiSummaryProgress(this.stage);
 
   final String stage;
+}
+
+class AiSummaryResult {
+  const AiSummaryResult({required this.content, required this.usage});
+
+  final String content;
+  final AiUsage usage;
 }
 
 class AiSummaryService {
@@ -29,7 +37,7 @@ class AiSummaryService {
   final int mergeGroupSize;
   final int maxMergeDepth;
 
-  Future<String> generate({
+  Future<AiSummaryResult> generate({
     required String bvid,
     required int cid,
     required String title,
@@ -57,31 +65,34 @@ class AiSummaryService {
     }
 
     final notes = <String>[];
+    var usage = const AiUsage();
     for (var i = 0; i < chunks.length; i++) {
       onProgress?.call(
         AiSummaryProgress(
           chunks.length == 1 ? '正在生成总结' : '正在总结第 ${i + 1}/${chunks.length} 段',
         ),
       );
-      notes.add(
-        await provider.chat(
-          messages: [
-            const AiMessage.system(AiPrompt.system),
-            AiMessage.user(
-              AiPrompt.buildNote(
-                title: title,
-                upName: upName,
-                segments: _formatSegments(chunks[i]),
-                style: style,
-                formats: formats,
-              ),
+      final result = await provider.chat(
+        messages: [
+          const AiMessage.system(AiPrompt.system),
+          AiMessage.user(
+            AiPrompt.buildNote(
+              title: title,
+              upName: upName,
+              segments: _formatSegments(chunks[i]),
+              style: style,
+              formats: formats,
             ),
-          ],
-        ),
+          ),
+        ],
       );
+      notes.add(result.content);
+      usage = usage + result.usage;
     }
 
-    if (notes.length == 1) return notes.first;
+    if (notes.length == 1) {
+      return AiSummaryResult(content: notes.first, usage: usage);
+    }
 
     var current = notes;
     var depth = 0;
@@ -98,18 +109,18 @@ class AiSummaryService {
           next.add(group.first);
           continue;
         }
-        next.add(
-          await provider.chat(
-            messages: [
-              const AiMessage.system(AiPrompt.system),
-              AiMessage.user(AiPrompt.buildMerge(group)),
-            ],
-          ),
+        final mergeResult = await provider.chat(
+          messages: [
+            const AiMessage.system(AiPrompt.system),
+            AiMessage.user(AiPrompt.buildMerge(group)),
+          ],
         );
+        usage = usage + mergeResult.usage;
+        next.add(mergeResult.content);
       }
       current = next;
     }
-    return current.join('\n\n');
+    return AiSummaryResult(content: current.join('\n\n'), usage: usage);
   }
 
   String _formatSegments(List<AiSegment> segments) => segments

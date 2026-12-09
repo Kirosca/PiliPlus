@@ -1,6 +1,8 @@
+import 'package:PiliPlus/services/ai/ai_frame.dart';
 import 'package:PiliPlus/services/ai/ai_provider.dart';
 import 'package:PiliPlus/services/ai/ai_summary_cache.dart';
 import 'package:PiliPlus/services/ai/ai_summary_history.dart';
+import 'package:PiliPlus/services/ai/ai_usage.dart';
 import 'package:PiliPlus/services/ai/request_chunker.dart';
 import 'package:PiliPlus/services/ai/transcript.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -109,50 +111,84 @@ void main() {
     });
   });
 
-  group('AiSummaryHistory.merge', () {
-    AiSummaryHistoryEntry entry(String bvid, int cid, {int at = 0}) =>
-        AiSummaryHistoryEntry(
-          bvid: bvid,
-          cid: cid,
-          title: '标题',
-          upName: 'UP',
-          cover: '',
-          model: 'deepseek-chat',
-          style: 'detailed',
-          createdAt: at,
-          cacheKey: 'aiSummaryV1_${bvid}_$cid',
-        );
+  group('AiSummaryHistory', () {
+    AiSummaryHistoryEntry entry(
+      String bvid,
+      int cid, {
+      int prompt = 0,
+      int completion = 0,
+    }) => AiSummaryHistoryEntry(
+      bvid: bvid,
+      cid: cid,
+      title: '标题',
+      upName: 'UP',
+      cover: '',
+      model: 'deepseek-chat',
+      style: 'detailed',
+      createdAt: 0,
+      cacheKey: 'aiSummaryV1_${bvid}_$cid',
+      promptTokens: prompt,
+      completionTokens: completion,
+    );
 
-    test('新记录置顶', () {
-      final merged = AiSummaryHistory.merge([
-        entry('BV1', 1),
-        entry('BV2', 2),
-      ], entry('BV3', 3));
-      expect(merged.map((e) => e.bvid).toList(), ['BV3', 'BV1', 'BV2']);
+    test('记录 key 由 bvid 与 cid 组成', () {
+      expect(AiSummaryHistory.entryKey('BV1', 2), 'aiSummaryMeta_BV1_2');
     });
 
-    test('相同 bvid+cid 被替换而非重复', () {
-      final merged = AiSummaryHistory.merge([
-        entry('BV1', 1, at: 1),
-        entry('BV2', 2, at: 2),
-      ], entry('BV1', 1, at: 9));
-      expect(merged, hasLength(2));
-      expect(merged.first.bvid, 'BV1');
-      expect(merged.first.createdAt, 9);
+    test('旧记录缺 token 字段时默认为 0', () {
+      final parsed = AiSummaryHistoryEntry.tryParse({
+        'bvid': 'BV1',
+        'cid': 1,
+        'cacheKey': 'k',
+        'title': 't',
+      });
+      expect(parsed, isNotNull);
+      expect(parsed!.bvid, 'BV1');
+      expect(parsed.totalTokens, 0);
     });
 
-    test('超出上限时裁剪最旧记录', () {
-      final existing = [
-        for (var i = 0; i < AiSummaryHistory.maxEntries; i++)
-          entry('BV$i', i, at: i),
-      ];
-      final merged = AiSummaryHistory.merge(
-        existing,
-        entry('BVnew', 999, at: 1000),
-      );
-      expect(merged, hasLength(AiSummaryHistory.maxEntries));
-      expect(merged.first.bvid, 'BVnew');
-      expect(merged.last.bvid, 'BV${AiSummaryHistory.maxEntries - 2}');
+    test('token 总计包含输入与输出', () {
+      final item = entry('BV1', 1, prompt: 800, completion: 200);
+      expect(item.totalTokens, 1000);
+    });
+  });
+
+  group('formatTokenCount', () {
+    test('按量级格式化', () {
+      expect(formatTokenCount(999), '999 tokens');
+      expect(formatTokenCount(1500), '1.5k tokens');
+      expect(formatTokenCount(2500000), '2.50M tokens');
+    });
+  });
+
+  group('AiUsage', () {
+    test('累加输入与输出 token', () {
+      const a = AiUsage(promptTokens: 800, completionTokens: 200);
+      const b = AiUsage(promptTokens: 100, completionTokens: 50);
+      final total = a + b;
+      expect(total.promptTokens, 900);
+      expect(total.completionTokens, 250);
+      expect(total.totalTokens, 1150);
+      expect(total.isEmpty, isFalse);
+      expect(const AiUsage().isEmpty, isTrue);
+    });
+  });
+
+  group('AiVideoShotService.frameIndexFor', () {
+    const index = [0, 5, 10, 15];
+
+    test('返回不超过目标时间的最后一帧', () {
+      expect(AiVideoShotService.frameIndexFor(index, 7), 1);
+      expect(AiVideoShotService.frameIndexFor(index, 10), 2);
+      expect(AiVideoShotService.frameIndexFor(index, 999), 3);
+    });
+
+    test('早于第一帧时退回 0', () {
+      expect(AiVideoShotService.frameIndexFor(index, -5), 0);
+    });
+
+    test('空列表返回 null', () {
+      expect(AiVideoShotService.frameIndexFor(const [], 5), isNull);
     });
   });
 }

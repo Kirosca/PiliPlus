@@ -1,7 +1,15 @@
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/services/ai/ai_message.dart';
+import 'package:PiliPlus/services/ai/ai_usage.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:dio/dio.dart';
+
+class AiChatResult {
+  const AiChatResult({required this.content, this.usage = const AiUsage()});
+
+  final String content;
+  final AiUsage usage;
+}
 
 class AiApiException implements Exception {
   const AiApiException(this.message, {this.statusCode});
@@ -54,7 +62,7 @@ class AiProvider {
     sendTimeout: const Duration(seconds: 30),
   );
 
-  Future<String> chat({
+  Future<AiChatResult> chat({
     required List<AiMessage> messages,
     double temperature = 0.3,
     int? maxTokens,
@@ -75,7 +83,12 @@ class AiProvider {
         options: _options,
       );
       final content = _contentOf(res.data);
-      if (content != null) return content;
+      if (content != null) {
+        return AiChatResult(
+          content: content,
+          usage: _usageOf(res.data),
+        );
+      }
       throw AiApiException(
         _messageOf(res.data) ?? 'AI 接口返回内容为空',
         statusCode: res.statusCode,
@@ -138,6 +151,16 @@ class AiProvider {
     final message = data['message'];
     if (message is String && message.isNotEmpty) return message;
     return null;
+  }
+
+  AiUsage _usageOf(Object? data) {
+    if (data is! Map) return const AiUsage();
+    final usage = data['usage'];
+    if (usage is! Map) return const AiUsage();
+    return AiUsage(
+      promptTokens: (usage['prompt_tokens'] as num?)?.toInt() ?? 0,
+      completionTokens: (usage['completion_tokens'] as num?)?.toInt() ?? 0,
+    );
   }
 
   String _dioMessage(DioException error) {

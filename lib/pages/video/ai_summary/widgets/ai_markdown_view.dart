@@ -1,4 +1,5 @@
 import 'package:PiliPlus/common/widgets/gesture/tap_gesture_recognizer.dart';
+import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,19 +9,32 @@ import 'package:material_ui/material_ui.dart';
 /// 以及行内的粗体、斜体、行内代码、链接与 `[mm:ss]` 时间戳。
 /// 时间戳可点击跳转，`*Content-[mm:ss]` 会被自动识别。
 class AiMarkdownView extends StatelessWidget {
-  const AiMarkdownView({super.key, required this.data, this.onSeek});
+  const AiMarkdownView({
+    super.key,
+    required this.data,
+    this.onSeek,
+    this.frameBuilder,
+  });
 
   final String data;
 
   /// 点击时间戳时回调（单位：秒）
   final ValueChanged<int>? onSeek;
 
+  /// 处理 `*Screenshot-[mm:ss]` 标记时的画面构建器
+  final Widget Function(int seconds)? frameBuilder;
+
   @override
   Widget build(BuildContext context) {
-    final source = data.replaceAllMapped(
-      RegExp(r'\*Content-(\[\d{1,2}:\d{2}(?::\d{2})?\])'),
-      (match) => match.group(1)!,
-    );
+    final source = data
+        .replaceAllMapped(
+          RegExp(r'\*Content-(\[\d{1,2}:\d{2}(?::\d{2})?\])'),
+          (match) => match.group(1)!,
+        )
+        .replaceAllMapped(
+          RegExp(r'\*Screenshot-(\[\d{1,2}:\d{2}(?::\d{2})?\])'),
+          (match) => '\n\nScreenshot-${match.group(1)}\n\n',
+        );
     final blocks = _parse(source);
     final children = <Widget>[];
     for (var i = 0; i < blocks.length; i++) {
@@ -144,6 +158,12 @@ class AiMarkdownView extends StatelessWidget {
         height: 12,
         color: theme.dividerColor.withValues(alpha: 0.4),
       ),
+      _Image(:final seconds) =>
+        frameBuilder?.call(seconds) ??
+            Text(
+              '[${DurationUtils.formatDuration(seconds)}]',
+              style: base.copyWith(color: theme.colorScheme.outline),
+            ),
     };
   }
 
@@ -299,6 +319,15 @@ class AiMarkdownView extends StatelessWidget {
         flushAll();
         continue;
       }
+      final shot = RegExp(
+        r'^Screenshot-\[(\d{1,2}:\d{2}(?::\d{2})?)\]$',
+      ).firstMatch(text);
+      if (shot != null) {
+        flushAll();
+        final seconds = _parseTimestamp(shot.group(1)!);
+        if (seconds != null) blocks.add(_Image(seconds));
+        continue;
+      }
       final heading = RegExp(r'^(#{1,6})\s+(.*)$').firstMatch(text);
       if (heading != null) {
         flushAll();
@@ -386,4 +415,10 @@ class _Code extends _Block {
 
 class _Divider extends _Block {
   const _Divider();
+}
+
+class _Image extends _Block {
+  const _Image(this.seconds);
+
+  final int seconds;
 }

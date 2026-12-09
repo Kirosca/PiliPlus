@@ -14,6 +14,7 @@ abstract final class AiPrompt {
     'toc': '目录',
     'link': '时间戳跳转',
     'summary': '结尾总结',
+    'screenshot': '章节配图',
   };
 
   static String buildNote({
@@ -49,6 +50,9 @@ abstract final class AiPrompt {
         '- 每个二级标题末尾必须追加该章节开始时间，格式为 `*Content-[mm:ss]`，'
             '例如：`## 主要观点 *Content-[03:24]`。时间必须取自转录内容中真实出现的时间。',
       if (formats.contains('summary')) '- 在正文末尾添加 `## AI 总结`，用一段话概括整个视频。',
+      if (formats.contains('screenshot'))
+        '- 每个二级标题的内容结束后，另起一行输出 `*Screenshot-[mm:ss]`，'
+            '选择该章节最具代表性的一帧；没有合适的画面可省略。',
     ];
 
     buffer

@@ -1,9 +1,11 @@
+import 'package:PiliPlus/pages/video/ai_summary/widgets/ai_frame_image.dart';
 import 'package:PiliPlus/pages/video/ai_summary/widgets/ai_markdown_view.dart';
 import 'package:PiliPlus/pages/video/controller.dart';
 import 'package:PiliPlus/services/ai/ai_provider.dart';
 import 'package:PiliPlus/services/ai/ai_summary_cache.dart';
 import 'package:PiliPlus/services/ai/ai_summary_history.dart';
 import 'package:PiliPlus/services/ai/ai_summary_service.dart';
+import 'package:PiliPlus/services/ai/ai_usage.dart';
 import 'package:PiliPlus/services/ai/transcript.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:flutter/services.dart';
@@ -35,6 +37,7 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
   String _modelLabel = '';
   bool _fromCache = false;
   bool _noSubtitle = false;
+  AiUsage _usage = const AiUsage();
   int _generatedAt = 0;
 
   Set<String> get _formats => Pref.aiSummaryFormats
@@ -107,6 +110,10 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
       _noSubtitle = false;
       _idle = null;
       _needConfig = false;
+      _usage = AiUsage(
+        promptTokens: cached.promptTokens,
+        completionTokens: cached.completionTokens,
+      );
     });
   }
 
@@ -138,6 +145,7 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
       if (force) {
         _content = null;
         _fromCache = false;
+        _usage = const AiUsage();
       }
     });
 
@@ -160,7 +168,7 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
           model: model,
         ),
       );
-      final content = await service.generate(
+      final result = await service.generate(
         bvid: bvid,
         cid: cid,
         title: title,
@@ -180,6 +188,7 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
         setState(() => _loading = false);
         return;
       }
+      final content = result.content;
       final createdAt = DateTime.now().millisecondsSinceEpoch;
       await AiSummaryCache.write(
         bvid: bvid,
@@ -189,6 +198,8 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
         formats: formats,
         content: content,
         createdAt: createdAt,
+        promptTokens: result.usage.promptTokens,
+        completionTokens: result.usage.completionTokens,
       );
       await AiSummaryHistory.put(
         AiSummaryHistoryEntry(
@@ -200,6 +211,8 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
           model: model,
           style: style,
           createdAt: createdAt,
+          promptTokens: result.usage.promptTokens,
+          completionTokens: result.usage.completionTokens,
           cacheKey: AiSummaryCache.buildKey(
             bvid: bvid,
             cid: cid,
@@ -215,6 +228,7 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
         _modelLabel = model;
         _generatedAt = createdAt;
         _fromCache = false;
+        _usage = result.usage;
         _loading = false;
       });
     } on AiTranscriptException catch (e) {
@@ -367,11 +381,20 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  AiMarkdownView(data: _content!, onSeek: _seekTo),
+                  AiMarkdownView(
+                    data: _content!,
+                    onSeek: _seekTo,
+                    frameBuilder: (seconds) => AiFrameImage(
+                      bvid: _videoCtr.bvid,
+                      cid: _videoCtr.cid.value,
+                      seconds: seconds,
+                      onSeek: _seekTo,
+                    ),
+                  ),
                   const SizedBox(height: 18),
                   Text(
                     '由 ${_modelLabel.isEmpty ? Pref.aiSummaryModel : _modelLabel} 生成'
-                    ' · ${_formatTime(_generatedAt)}\n内容由 AI 生成，仅供参考',
+                    ' · ${_formatTime(_generatedAt)}\n$_usageLine\n内容由 AI 生成，仅供参考',
                     style: TextStyle(
                       fontSize: 11.5,
                       height: 1.5,
@@ -385,6 +408,17 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
         ),
       ],
     );
+  }
+
+  String get _usageLine {
+    if (_fromCache) {
+      return _usage.isEmpty
+          ? '缓存命中，未重新消耗 token'
+          : '缓存命中 · 上次消耗 ${formatTokenCount(_usage.totalTokens)}';
+    }
+    if (_usage.isEmpty) return 'token 用量未返回';
+    return '本次 ${formatTokenCount(_usage.totalTokens)}'
+        '（输入 ${_usage.promptTokens} / 输出 ${_usage.completionTokens}）';
   }
 
   Widget _buildLoading(ThemeData theme) {

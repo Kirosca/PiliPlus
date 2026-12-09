@@ -1,8 +1,8 @@
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:PiliPlus/services/ai/ai_provider.dart';
-import 'package:PiliPlus/services/ai/ai_summary_cache.dart';
 import 'package:PiliPlus/services/ai/ai_summary_history.dart';
+import 'package:PiliPlus/services/ai/ai_usage.dart';
 import 'package:PiliPlus/services/ai/prompt.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
@@ -279,6 +279,7 @@ class _AiSummarySettingPageState extends State<AiSummarySettingPage> {
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
               child: Text(
                 '生成总结时，视频字幕文本会发送到你填写的 AI 接口；'
+                '章节配图来自 B 站视频快照，不会上传给 AI。'
                 '本应用不会上传字幕或密钥到自己的服务器。'
                 '总结结果缓存在本机，清理应用数据或点击下方按钮可删除。',
                 style: hintStyle,
@@ -292,7 +293,7 @@ class _AiSummarySettingPageState extends State<AiSummarySettingPage> {
                 style: TextStyle(fontSize: 14),
               ),
               subtitle: Text(
-                '已保存 ${AiSummaryHistory.count()} 条',
+                _historySummaryText(),
                 style: hintStyle,
               ),
               trailing: const Icon(Icons.chevron_right, size: 20),
@@ -308,7 +309,7 @@ class _AiSummarySettingPageState extends State<AiSummarySettingPage> {
                 style: TextStyle(fontSize: 14),
               ),
               onTap: () async {
-                await AiSummaryCache.clearAll();
+                await AiSummaryHistory.clearAll();
                 if (mounted) setState(() {});
                 SmartDialog.showToast('已清除');
               },
@@ -317,6 +318,15 @@ class _AiSummarySettingPageState extends State<AiSummarySettingPage> {
         ),
       ),
     );
+  }
+
+  String _historySummaryText() {
+    final count = AiSummaryHistory.count();
+    if (count == 0) return '还没有记录';
+    final tokens = AiSummaryHistory.totalTokens();
+    return tokens > 0
+        ? '已保存 $count 条 · 合计 ${formatTokenCount(tokens)}'
+        : '已保存 $count 条';
   }
 
   Widget _sectionTitle(ThemeData theme, String title) => Padding(

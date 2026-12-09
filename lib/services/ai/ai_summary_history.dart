@@ -14,6 +14,8 @@ class AiSummaryHistoryEntry {
     required this.style,
     required this.createdAt,
     required this.cacheKey,
+    this.promptTokens = 0,
+    this.completionTokens = 0,
   });
 
   final String bvid;
@@ -25,6 +27,10 @@ class AiSummaryHistoryEntry {
   final String style;
   final int createdAt;
   final String cacheKey;
+  final int promptTokens;
+  final int completionTokens;
+
+  int get totalTokens => promptTokens + completionTokens;
 
   Map<String, dynamic> toJson() => {
     'bvid': bvid,
@@ -36,6 +42,8 @@ class AiSummaryHistoryEntry {
     'style': style,
     'createdAt': createdAt,
     'cacheKey': cacheKey,
+    'promptTokens': promptTokens,
+    'completionTokens': completionTokens,
   };
 
   static AiSummaryHistoryEntry? tryParse(Object? json) {
@@ -54,77 +62,173 @@ class AiSummaryHistoryEntry {
       style: json['style'] as String? ?? '',
       createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
       cacheKey: cacheKey,
+      promptTokens: (json['promptTokens'] as num?)?.toInt() ?? 0,
+      completionTokens: (json['completionTokens'] as num?)?.toInt() ?? 0,
     );
+  }
+}
+
+class AiSummaryStorageStats {
+  const AiSummaryStorageStats({
+    required this.count,
+    required this.metaBytes,
+    required this.contentBytes,
+  });
+
+  final int count;
+  final int metaBytes;
+  final int contentBytes;
+
+  int get totalBytes => metaBytes + contentBytes;
+
+  String get sizeText {
+    final bytes = totalBytes;
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) {
+      return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    }
+    return '${(bytes / 1024 / 1024).toStringAsFixed(2)} MB';
   }
 }
 
 /// AI 总结历史索引。
 ///
-/// 只在 `localCache` 保存一条 JSON 列表，按 `bvid + cid` 去重，保留最近一次生成。
-/// 具体的总结正文仍由 [AiSummaryCache] 按 `cacheKey` 保存。
+/// 每条记录独立存一个 key（`aiSummaryMeta_<bvid>_<cid>`），不设条数上限；
+/// 总结正文由 [AiSummaryCache] 按 `cacheKey` 单独保存。
+/// 旧版本的单条 JSON 列表会在首次使用时自动迁移。
 abstract final class AiSummaryHistory {
-  static const int maxEntries = 200;
+  static List<AiSummaryHistoryEntry>? _cache;
+
+  static String entryKey(String bvid, int cid) =>
+      '${AiSummaryCache.metaPrefix}${bvid}_$cid';
+
+  static String _id(AiSummaryHistoryEntry entry) =>
+      '${entry.bvid}_${entry.cid}';
 
   static List<AiSummaryHistoryEntry> load() {
-    final raw = GStorage.localCache.get(AiSummaryCache.historyKey);
-    if (raw is! String) return const [];
+    final cached = _cache;
+    if (cached != null) return cached;
+
+    final map = <String, AiSummaryHistoryEntry>{};
+    for (final key in GStorage.localCache.keys) {
+      if (!key.toString().startsWith(AiSummaryCache.metaPrefix)) continue;
+      final raw = GStorage.localCache.get(key);
+      if (raw is! String) continue;
+      final entry = _decode(raw);
+      if (entry != null) map[_id(entry)] = entry;
+    }
+
+    // 迁移尚未完成时，同时读取旧索引，避免数据“消失”
+    final legacy = GStorage.localCache.get(AiSummaryCache.legacyIndexKey);
+    if (legacy is String) {
+      for (final entry in _decodeLegacy(legacy)) {
+        final id = _id(entry);
+        final old = map[id];
+        if (old == null || entry.createdAt > old.createdAt) {
+          map[id] = entry;
+        }
+      }
+    }
+
+    final list = map.values.toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return _cache = list;
+  }
+
+  /// 把旧版单条 JSON 列表拆分为独立记录，可重复调用。
+  static Future<void> ensureMigrated() async {
+    final raw = GStorage.localCache.get(AiSummaryCache.legacyIndexKey);
+    if (raw is! String) return;
+    final legacy = _decodeLegacy(raw);
+    for (final entry in legacy) {
+      final key = entryKey(entry.bvid, entry.cid);
+      final existingRaw = GStorage.localCache.get(key);
+      final existing = existingRaw is String ? _decode(existingRaw) : null;
+      if (existing == null || entry.createdAt > existing.createdAt) {
+        await GStorage.localCache.put(key, jsonEncode(entry.toJson()));
+      }
+    }
+    await GStorage.localCache.delete(AiSummaryCache.legacyIndexKey);
+    _cache = null;
+  }
+
+  static Future<void> put(AiSummaryHistoryEntry entry) async {
+    await ensureMigrated();
+    await GStorage.localCache.put(
+      entryKey(entry.bvid, entry.cid),
+      jsonEncode(entry.toJson()),
+    );
+    _cache = null;
+  }
+
+  static Future<void> remove(String bvid, int cid) async {
+    await ensureMigrated();
+    await GStorage.localCache.delete(entryKey(bvid, cid));
+    _cache = null;
+  }
+
+  static Future<void> clear() async {
+    final keys = GStorage.localCache.keys
+        .where((key) => key.toString().startsWith(AiSummaryCache.metaPrefix))
+        .toList();
+    for (final key in keys) {
+      await GStorage.localCache.delete(key);
+    }
+    await GStorage.localCache.delete(AiSummaryCache.legacyIndexKey);
+    _cache = null;
+  }
+
+  /// 同时清除索引、正文与旧版索引，并失效内存缓存。
+  static Future<void> clearAll() async {
+    await AiSummaryCache.clearAll();
+    _cache = null;
+  }
+
+  static int count() => load().length;
+
+  static int totalTokens() =>
+      load().fold(0, (sum, entry) => sum + entry.totalTokens);
+
+  static AiSummaryStorageStats stats() {
+    var metaBytes = 0;
+    var contentBytes = 0;
+    for (final key in GStorage.localCache.keys) {
+      final name = key.toString();
+      final isMeta = name.startsWith(AiSummaryCache.metaPrefix);
+      final isContent = name.startsWith(AiSummaryCache.contentPrefix);
+      final isLegacy = name == AiSummaryCache.legacyIndexKey;
+      if (!isMeta && !isContent && !isLegacy) continue;
+      final raw = GStorage.localCache.get(key);
+      if (raw is! String) continue;
+      final bytes = utf8.encode(raw).length;
+      if (isContent) {
+        contentBytes += bytes;
+      } else {
+        metaBytes += bytes;
+      }
+    }
+    return AiSummaryStorageStats(
+      count: load().length,
+      metaBytes: metaBytes,
+      contentBytes: contentBytes,
+    );
+  }
+
+  static AiSummaryHistoryEntry? _decode(String raw) {
+    try {
+      return AiSummaryHistoryEntry.tryParse(jsonDecode(raw));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static List<AiSummaryHistoryEntry> _decodeLegacy(String raw) {
     try {
       final list = jsonDecode(raw);
       if (list is! List) return const [];
-      return [
-        for (final item in list) ?AiSummaryHistoryEntry.tryParse(item),
-      ];
+      return [for (final item in list) ?AiSummaryHistoryEntry.tryParse(item)];
     } catch (_) {
       return const [];
     }
   }
-
-  static Future<void> put(AiSummaryHistoryEntry entry) async {
-    final existing = load();
-    // 同一视频重新生成（更换模型/风格）时，清理旧缓存内容
-    for (final item in existing) {
-      if (item.bvid == entry.bvid &&
-          item.cid == entry.cid &&
-          item.cacheKey != entry.cacheKey) {
-        await AiSummaryCache.deleteKey(item.cacheKey);
-      }
-    }
-    final merged = merge(existing, entry);
-    await GStorage.localCache.put(
-      AiSummaryCache.historyKey,
-      jsonEncode([for (final item in merged) item.toJson()]),
-    );
-  }
-
-  /// 新记录置顶，同 `bvid + cid` 的旧记录被替换，并裁剪到上限。
-  static List<AiSummaryHistoryEntry> merge(
-    List<AiSummaryHistoryEntry> existing,
-    AiSummaryHistoryEntry entry,
-  ) {
-    final result = <AiSummaryHistoryEntry>[
-      entry,
-      for (final item in existing)
-        if (item.bvid != entry.bvid || item.cid != entry.cid) item,
-    ];
-    if (result.length > maxEntries) {
-      result.removeRange(maxEntries, result.length);
-    }
-    return result;
-  }
-
-  static Future<void> remove(String bvid, int cid) async {
-    final result = [
-      for (final item in load())
-        if (item.bvid != bvid || item.cid != cid) item,
-    ];
-    await GStorage.localCache.put(
-      AiSummaryCache.historyKey,
-      jsonEncode([for (final item in result) item.toJson()]),
-    );
-  }
-
-  static Future<void> clear() =>
-      GStorage.localCache.delete(AiSummaryCache.historyKey);
-
-  static int count() => load().length;
 }
