@@ -101,6 +101,43 @@ class AiProvider {
     }
   }
 
+  /// 获取接口支持的模型列表（OpenAI 兼容的 `/models`）。
+  Future<List<String>> listModels() async {
+    if (baseUrl.isEmpty || apiKey.isEmpty) {
+      throw const AiApiException('请先填写接口地址与 API Key');
+    }
+    try {
+      final res = await Request.dio.get(
+        '$baseUrl/models',
+        options: _options,
+      );
+      final data = res.data;
+      final models = parseModels(data);
+      if (models.isNotEmpty) return models;
+      throw const AiApiException('接口未返回可用模型，请手动填写');
+    } on DioException catch (e) {
+      throw AiApiException(
+        _dioMessage(e),
+        statusCode: e.response?.statusCode,
+      );
+    }
+  }
+
+  /// 解析 OpenAI 兼容的 `/models` 响应。
+  static List<String> parseModels(Object? data) {
+    if (data is! Map) return const [];
+    final list = data['data'];
+    if (list is! List) return const [];
+    final ids = <String>{};
+    for (final item in list) {
+      if (item is Map) {
+        final id = item['id'];
+        if (id is String && id.trim().isNotEmpty) ids.add(id.trim());
+      }
+    }
+    return ids.toList()..sort();
+  }
+
   /// 发送一条最小化请求，验证接口地址、Key 与模型是否可用。
   Future<void> test() async {
     if (!isConfigured) {

@@ -38,6 +38,7 @@ class _AiSummarySettingPageState extends State<AiSummarySettingPage> {
   late bool _autoGenerate = Pref.aiSummaryAutoGenerate;
   bool _obscure = true;
   bool _testing = false;
+  bool _loadingModels = false;
 
   @override
   void dispose() {
@@ -80,6 +81,46 @@ class _AiSummarySettingPageState extends State<AiSummarySettingPage> {
       SmartDialog.showToast('连接失败：$e');
     } finally {
       if (mounted) setState(() => _testing = false);
+    }
+  }
+
+  Future<void> _loadModels() async {
+    if (_loadingModels) return;
+    final baseUrl = _baseUrl.text.trim();
+    final apiKey = _apiKey.text.trim();
+    if (baseUrl.isEmpty || apiKey.isEmpty) {
+      SmartDialog.showToast('请先填写接口地址与 API Key');
+      return;
+    }
+    setState(() => _loadingModels = true);
+    SmartDialog.showLoading(msg: '正在获取模型列表');
+    try {
+      final models = await AiProvider(
+        baseUrl: baseUrl,
+        apiKey: apiKey,
+        model: _model.text.trim(),
+      ).listModels();
+      SmartDialog.dismiss();
+      if (!mounted) return;
+      await showModalBottomSheet(
+        context: context,
+        useSafeArea: true,
+        isScrollControlled: true,
+        builder: (context) => _ModelPickerSheet(
+          models: models,
+          current: _model.text.trim(),
+          onSelected: (model) {
+            if (!mounted) return;
+            setState(() => _model.text = model);
+            _save(SettingBoxKey.aiSummaryModel, model);
+          },
+        ),
+      );
+    } catch (e) {
+      SmartDialog.dismiss();
+      SmartDialog.showToast('获取失败：$e');
+    } finally {
+      if (mounted) setState(() => _loadingModels = false);
     }
   }
 
@@ -163,6 +204,23 @@ class _AiSummarySettingPageState extends State<AiSummarySettingPage> {
                   labelText: '模型名称',
                   helperText: '例如 deepseek-chat、gpt-4o-mini',
                   border: border,
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _loadingModels ? null : _loadModels,
+                  icon: _loadingModels
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.list_alt, size: 18),
+                  label: const Text('获取模型列表'),
                 ),
               ),
             ),
@@ -338,4 +396,118 @@ class _AiSummarySettingPageState extends State<AiSummarySettingPage> {
       ),
     ),
   );
+}
+
+class _ModelPickerSheet extends StatefulWidget {
+  const _ModelPickerSheet({
+    required this.models,
+    required this.current,
+    required this.onSelected,
+  });
+
+  final List<String> models;
+  final String current;
+  final ValueChanged<String> onSelected;
+
+  @override
+  State<_ModelPickerSheet> createState() => _ModelPickerSheetState();
+}
+
+class _ModelPickerSheetState extends State<_ModelPickerSheet> {
+  final TextEditingController _search = TextEditingController();
+  late List<String> _filtered = widget.models;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final media = MediaQuery.of(context);
+    return Padding(
+      padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
+      child: SizedBox(
+        height: media.size.height * 0.6,
+        child: Column(
+          children: [
+            const SizedBox(height: 10),
+            Container(
+              width: 32,
+              height: 3,
+              decoration: BoxDecoration(
+                color: theme.colorScheme.primary,
+                borderRadius: BorderRadius.circular(3),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+              child: TextField(
+                controller: _search,
+                onChanged: (value) {
+                  final query = value.trim().toLowerCase();
+                  setState(() {
+                    _filtered = query.isEmpty
+                        ? widget.models
+                        : [
+                            for (final model in widget.models)
+                              if (model.toLowerCase().contains(query)) model,
+                          ];
+                  });
+                },
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: '搜索模型',
+                  prefixIcon: const Icon(Icons.search, size: 20),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+              ),
+            ),
+            Expanded(
+              child: _filtered.isEmpty
+                  ? Center(
+                      child: Text(
+                        '没有匹配的模型',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: theme.colorScheme.outline,
+                        ),
+                      ),
+                    )
+                  : ListView.builder(
+                      itemCount: _filtered.length,
+                      itemBuilder: (context, index) {
+                        final model = _filtered[index];
+                        final selected = model == widget.current;
+                        return ListTile(
+                          dense: true,
+                          title: Text(
+                            model,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          trailing: selected
+                              ? Icon(
+                                  Icons.check,
+                                  size: 18,
+                                  color: theme.colorScheme.primary,
+                                )
+                              : null,
+                          onTap: () {
+                            widget.onSelected(model);
+                            Navigator.of(context).pop();
+                          },
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

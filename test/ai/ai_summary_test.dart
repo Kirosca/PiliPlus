@@ -109,6 +109,25 @@ void main() {
         isFalse,
       );
     });
+
+    test('解析模型列表并去重排序', () {
+      final models = AiProvider.parseModels({
+        'object': 'list',
+        'data': [
+          {'id': 'deepseek-reasoner'},
+          {'id': 'deepseek-chat'},
+          {'id': 'deepseek-chat'},
+          {'id': '  '},
+          {'foo': 'bar'},
+        ],
+      });
+      expect(models, ['deepseek-chat', 'deepseek-reasoner']);
+    });
+
+    test('异常结构返回空列表', () {
+      expect(AiProvider.parseModels(null), isEmpty);
+      expect(AiProvider.parseModels({'data': 'x'}), isEmpty);
+    });
   });
 
   group('AiSummaryHistory', () {

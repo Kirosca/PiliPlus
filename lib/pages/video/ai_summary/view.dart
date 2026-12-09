@@ -258,7 +258,10 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
 
   void _seekTo(int seconds) {
     try {
-      _videoCtr.plPlayerController.seekTo(Duration(seconds: seconds));
+      final controller = _videoCtr.plPlayerController;
+      final shouldPlay = !controller.playerStatus.isPlaying;
+      controller.seekTo(Duration(seconds: seconds));
+      if (shouldPlay) controller.play();
     } catch (_) {}
   }
 
