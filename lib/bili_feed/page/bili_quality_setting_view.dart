@@ -21,19 +21,7 @@ abstract final class BiliQualityPrefs {
   }
 }
 
-class _QualitySwitchEntry {
-  final String key;
-  final String title;
-  final bool Function() getter;
-
-  const _QualitySwitchEntry({
-    required this.key,
-    required this.title,
-    required this.getter,
-  });
-}
-
-/// 视频品质评分设置页：集中管理 8 个数据完整页面的品质徽章独立开关（默认全开）
+/// 视频品质评分设置页：总开关 + 标签可见范围 + 封面显性评分
 class BiliQualitySettingPage extends StatefulWidget {
   const BiliQualitySettingPage({super.key});
 
@@ -42,75 +30,22 @@ class BiliQualitySettingPage extends StatefulWidget {
 }
 
 class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
-  static final List<_QualitySwitchEntry> _entries = [
-    _QualitySwitchEntry(
-      key: SettingBoxKey.qualityBadgeSearch,
-      title: '搜索页（综合 / 视频）',
-      getter: () => Pref.qualityBadgeSearch,
-    ),
-    _QualitySwitchEntry(
-      key: SettingBoxKey.qualityBadgeCurated,
-      title: '首页选推',
-      getter: () => Pref.qualityBadgeCurated,
-    ),
-    _QualitySwitchEntry(
-      key: SettingBoxKey.qualityBadgeHot,
-      title: '热门',
-      getter: () => Pref.qualityBadgeHot,
-    ),
-    _QualitySwitchEntry(
-      key: SettingBoxKey.qualityBadgeRank,
-      title: '排行榜 / 分区',
-      getter: () => Pref.qualityBadgeRank,
-    ),
-    _QualitySwitchEntry(
-      key: SettingBoxKey.qualityBadgeRelated,
-      title: '视频详情页相关视频',
-      getter: () => Pref.qualityBadgeRelated,
-    ),
-    _QualitySwitchEntry(
-      key: SettingBoxKey.qualityBadgePrecious,
-      title: '入站必刷',
-      getter: () => Pref.qualityBadgePrecious,
-    ),
-    _QualitySwitchEntry(
-      key: SettingBoxKey.qualityBadgeWeekly,
-      title: '每周必看',
-      getter: () => Pref.qualityBadgeWeekly,
-    ),
-    _QualitySwitchEntry(
-      key: SettingBoxKey.qualityBadgeSpaceSearch,
-      title: 'UP 主空间内视频搜索',
-      getter: () => Pref.qualityBadgeSpaceSearch,
-    ),
-  ];
-
-  bool get _allEnabled => _entries.every((e) => e.getter());
-
-  Future<void> _setAll(bool value) async {
-    for (final entry in _entries) {
-      await GStorage.setting.put(entry.key, value);
-    }
-    BiliQualityPrefs.notifyChanged();
-    if (mounted) setState(() {});
-  }
-
   @override
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
     final viewPadding = MediaQuery.viewPaddingOf(context);
+    final masterEnabled = Pref.qualityBadgeEnabled;
+
+    Future<void> setMaster(bool value) async {
+      await BiliQualityPrefs.setEnabled(
+        SettingBoxKey.qualityBadgeEnabled,
+        value,
+      );
+      if (mounted) setState(() {});
+    }
 
     return SimpleScaffold(
-      appBar: AppBar(
-        title: const Text('视频品质评分'),
-        actions: [
-          TextButton(
-            onPressed: () => _setAll(!_allEnabled),
-            child: Text(_allEnabled ? '全部关闭' : '全部开启'),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
+      appBar: AppBar(title: const Text('视频品质评分')),
       body: ListView(
         padding: EdgeInsets.only(bottom: 24 + viewPadding.bottom),
         children: [
@@ -118,13 +53,23 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: Text(
               '仅在接口返回完整播放、点赞、收藏、评论数据的页面提供品质评分与标签展示。'
-              '关闭对应开关后将跳过评分计算，点击或长按标签可查看三层评分拆解明细。',
+              '总开关与搜索页内的「视频品质标签（全局）」开关同步；'
+              '关闭后将跳过评分计算，点击或长按标签可查看三层评分拆解明细。',
               style: TextStyle(
                 fontSize: 12.5,
                 color: colorScheme.onSurfaceVariant,
               ),
             ),
           ),
+          SwitchListTile(
+            title: const Text(
+              '🏷️ 视频品质标签',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+            value: masterEnabled,
+            onChanged: setMaster,
+          ),
+          const Divider(height: 16),
           SwitchListTile(
             title: Text(
               '标签可见范围：${Pref.qualityBadgeFullMode ? '📑 全部展示' : '✨ 仅精选'}',
@@ -163,16 +108,6 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
               if (mounted) setState(() {});
             },
           ),
-          const Divider(height: 16),
-          for (final entry in _entries)
-            SwitchListTile(
-              title: Text(entry.title),
-              value: entry.getter(),
-              onChanged: (val) async {
-                await BiliQualityPrefs.setEnabled(entry.key, val);
-                if (mounted) setState(() {});
-              },
-            ),
         ],
       ),
     );

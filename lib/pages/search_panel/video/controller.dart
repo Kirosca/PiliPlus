@@ -482,14 +482,17 @@ class SearchVideoController
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('🏷️ 视频品质标签', style: TextStyle(fontSize: 16)),
+                      const Text(
+                        '🏷️ 视频品质标签',
+                        style: TextStyle(fontSize: 16),
+                      ),
                       Obx(() {
                         BiliQualityPrefs.version.value;
                         return Switch(
-                          value: Pref.qualityBadgeSearch,
+                          value: Pref.qualityBadgeEnabled,
                           onChanged: (val) async {
                             await BiliQualityPrefs.setEnabled(
-                              SettingBoxKey.qualityBadgeSearch,
+                              SettingBoxKey.qualityBadgeEnabled,
                               val,
                             );
                             if (!val) clearQualityFilter();
@@ -501,7 +504,7 @@ class SearchVideoController
                   ),
                   Obx(() {
                     BiliQualityPrefs.version.value;
-                    if (!Pref.qualityBadgeSearch)
+                    if (!Pref.qualityBadgeEnabled)
                       return const SizedBox.shrink();
                     return Padding(
                       padding: const EdgeInsets.only(left: 16),

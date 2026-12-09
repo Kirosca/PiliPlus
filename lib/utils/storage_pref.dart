@@ -1183,4 +1183,8 @@ abstract final class Pref {
 
   static bool get qualityBadgeShowScore =>
       _setting.get(SettingBoxKey.qualityBadgeShowScore, defaultValue: true);
+
+  /// 品质评分与标签总开关：关闭后所有页面都不再渲染品质徽章
+  static bool get qualityBadgeEnabled =>
+      _setting.get(SettingBoxKey.qualityBadgeEnabled, defaultValue: true);
 }

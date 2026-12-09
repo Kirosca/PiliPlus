@@ -277,6 +277,7 @@ abstract final class SettingBoxKey {
       searchVideoGridMode = 'searchVideoGridMode',
       qualityBadgeFullMode = 'qualityBadgeFullMode',
       qualityBadgeShowScore = 'qualityBadgeShowScore',
+      qualityBadgeEnabled = 'qualityBadgeEnabled',
       appFont = 'appFont',
       foldDepth = 'foldDepth';
 }

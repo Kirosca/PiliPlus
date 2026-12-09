@@ -125,7 +125,7 @@ class _HotPageState extends State<HotPage>
   }
 
   Widget _buildBody(LoadingState<List<HotVideoItemModel>?> loadingState) {
-    final showQualityBadge = Pref.qualityBadgeHot;
+    final showQualityBadge = Pref.qualityBadgeEnabled;
     return switch (loadingState) {
       Loading() => gridSkeleton,
       Success(:final response) =>

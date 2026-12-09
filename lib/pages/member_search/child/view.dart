@@ -88,8 +88,7 @@ class _MemberSearchChildPageState extends State<MemberSearchChildPage>
                     return SearchArchiveGrpc(
                       item: item,
                       qualityBadge:
-                          Pref.qualityBadgeSpaceSearch &&
-                              item is interfaces_pb.Arc
+                          Pref.qualityBadgeEnabled && item is interfaces_pb.Arc
                           ? QualityBadge.fromData(
                               QualityVideoData.fromSpaceSearchArc(item),
                               compact: true,

@@ -49,7 +49,7 @@ class _PopularPreciousPageState extends State<PopularPreciousPage>
   }
 
   Widget _buildBody(LoadingState<List<HotVideoItemModel>?> value) {
-    final showQualityBadge = Pref.qualityBadgePrecious;
+    final showQualityBadge = Pref.qualityBadgeEnabled;
     switch (value) {
       case Loading():
         return gridSkeleton;

@@ -125,7 +125,7 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
             ),
             Obx(() {
               BiliQualityPrefs.version.value;
-              if (!Pref.qualityBadgeSearch) return const SizedBox.shrink();
+              if (!Pref.qualityBadgeEnabled) return const SizedBox.shrink();
               final state = controller.loadingState.value;
               final loadedList = state is Success<List<SearchVideoItemModel>?>
                   ? (state.response ?? const <SearchVideoItemModel>[])
@@ -158,12 +158,15 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
                             color: isSelected
                                 ? colorScheme.secondaryContainer
                                 : colorScheme.surfaceContainerHighest
-                                    .withValues(alpha: hasItems ? 0.55 : 0.25),
+                                      .withValues(
+                                        alpha: hasItems ? 0.55 : 0.25,
+                                      ),
                             borderRadius: BorderRadius.circular(14),
                             border: isSelected
                                 ? Border.all(
-                                    color: colorScheme.primary
-                                        .withValues(alpha: 0.45),
+                                    color: colorScheme.primary.withValues(
+                                      alpha: 0.45,
+                                    ),
                                     width: 0.8,
                                   )
                                 : null,
@@ -202,15 +205,15 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
   @override
   Widget buildList(List<SearchVideoItemModel> list) {
     BiliQualityPrefs.version.value;
-    final showQualityBadge = Pref.qualityBadgeSearch;
+    final showQualityBadge = Pref.qualityBadgeEnabled;
     final selectedKey = controller.selectedQualityKey.value;
     final List<SearchVideoItemModel> displayList =
         (showQualityBadge && selectedKey != null)
-            ? list.where((item) {
-                return controller.evalQualityFor(item)?.quadrant.className ==
-                    selectedKey;
-              }).toList()
-            : list;
+        ? list.where((item) {
+            return controller.evalQualityFor(item)?.quadrant.className ==
+                selectedKey;
+          }).toList()
+        : list;
 
     if (displayList.isEmpty && list.isNotEmpty) {
       return SliverToBoxAdapter(
@@ -358,10 +361,26 @@ class _DimmedVideoCard extends StatefulWidget {
 class _DimmedVideoCardState extends State<_DimmedVideoCard> {
   // W3C CSS grayscale(85%) + contrast(85%) 组合色彩矩阵
   static const ColorFilter _dimmedColorFilter = ColorFilter.matrix(<double>[
-    0.2811, 0.5167, 0.0522, 0, 19.125,
-    0.1807, 0.6442, 0.0522, 0, 19.125,
-    0.1807, 0.5167, 0.1797, 0, 19.125,
-    0, 0, 0, 1, 0,
+    0.2811,
+    0.5167,
+    0.0522,
+    0,
+    19.125,
+    0.1807,
+    0.6442,
+    0.0522,
+    0,
+    19.125,
+    0.1807,
+    0.5167,
+    0.1797,
+    0,
+    19.125,
+    0,
+    0,
+    0,
+    1,
+    0,
   ]);
 
   // 透传滤镜：保持 ColorFiltered 节点始终留在 Widget 树中，避免触摸切换时重建子树打断 InkWell 点击手势
@@ -401,8 +420,7 @@ class _DimmedVideoCardState extends State<_DimmedVideoCard> {
             curve: Curves.ease,
             opacity: revealed ? 0.95 : 0.36,
             child: ColorFiltered(
-              colorFilter:
-                  revealed ? _identityColorFilter : _dimmedColorFilter,
+              colorFilter: revealed ? _identityColorFilter : _dimmedColorFilter,
               child: widget.child,
             ),
           ),

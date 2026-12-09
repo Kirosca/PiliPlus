@@ -62,7 +62,7 @@ class _PopularSeriesPageState extends State<PopularSeriesPage> with GridMixin {
   }
 
   Widget _buildBody(LoadingState<List<HotVideoItemModel>?> value) {
-    final showBadge = Pref.qualityBadgeWeekly;
+    final showBadge = Pref.qualityBadgeEnabled;
     switch (value) {
       case Loading():
         return gridSkeleton;

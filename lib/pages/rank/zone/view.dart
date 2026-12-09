@@ -62,7 +62,7 @@ class _ZonePageState extends State<ZonePage>
   }
 
   Widget _buildBody(LoadingState<List<dynamic>?> loadingState) {
-    final showQualityBadge = Pref.qualityBadgeRank;
+    final showQualityBadge = Pref.qualityBadgeEnabled;
     return switch (loadingState) {
       Loading() => gridSkeleton,
       Success(:final response) =>

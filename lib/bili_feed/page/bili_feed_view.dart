@@ -144,7 +144,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
     ColorScheme colorScheme,
     LoadingState<List<BiliFeedVideoItemModel>?> loadingState,
   ) {
-    final showQualityBadge = Pref.qualityBadgeCurated;
+    final showQualityBadge = Pref.qualityBadgeEnabled;
     return switch (loadingState) {
       Loading() => _buildSkeleton,
       Success(:final response) =>
@@ -213,20 +213,20 @@ class _BiliFeedPageState extends State<BiliFeedPage>
             // 列表为空时展示空态/重试页，点击触发全量重载
             : HttpError(onReload: controller.onReload),
       Error(:final errMsg) => HttpError(
-          errMsg: errMsg,
-          onReload: controller.onReload,
-        ),
+        errMsg: errMsg,
+        onReload: controller.onReload,
+      ),
     };
   }
 
   /// 首屏加载中的占位骨架屏（默认渲染 10 张视频卡片骨架）
   Widget get _buildSkeleton => SliverGrid(
-        gridDelegate: gridDelegate,
-        delegate: const SliverSingleChildDelegate(
-          count: 10,
-          child: VideoCardVSkeleton(),
-        ),
-      );
+    gridDelegate: gridDelegate,
+    delegate: const SliverSingleChildDelegate(
+      count: 10,
+      child: VideoCardVSkeleton(),
+    ),
+  );
 }
 
 // 别名保证向后兼容

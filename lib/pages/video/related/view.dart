@@ -43,7 +43,7 @@ class _RelatedVideoPanelState extends State<RelatedVideoPanel> with GridMixin {
   }
 
   Widget _buildBody(LoadingState<List<HotVideoItemModel>?> loadingState) {
-    final showQualityBadge = Pref.qualityBadgeRelated;
+    final showQualityBadge = Pref.qualityBadgeEnabled;
     return switch (loadingState) {
       Loading() => gridSkeleton,
       Success(:final response) =>
