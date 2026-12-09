@@ -49,9 +49,9 @@ List<SettingsModel> get customSettings => [
   ),
   GroupSwitchModel(
     title: '一键开关弹幕',
-    subtitle: '视频/番剧弹幕及控件、直播弹幕',
+    subtitle: '视频/番剧弹幕/直播弹幕',
     getSubtitle: (enabled, total) =>
-        _formatGroupStatus('视频/番剧弹幕及控件、直播弹幕', enabled, total),
+        _formatGroupStatus('视频/番剧弹幕/直播弹幕', enabled, total),
     leading: const Icon(CustomIcons.dm_settings),
     setKeys: const [
       SettingBoxKey.enableShowDanmaku,

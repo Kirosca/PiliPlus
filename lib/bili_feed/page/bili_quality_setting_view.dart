@@ -24,13 +24,11 @@ abstract final class BiliQualityPrefs {
 class _QualitySwitchEntry {
   final String key;
   final String title;
-  final String subtitle;
   final bool Function() getter;
 
   const _QualitySwitchEntry({
     required this.key,
     required this.title,
-    required this.subtitle,
     required this.getter,
   });
 }
@@ -48,49 +46,41 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
     _QualitySwitchEntry(
       key: SettingBoxKey.qualityBadgeSearch,
       title: '搜索页（综合 / 视频）',
-      subtitle: '在视频搜索结果封面左上角显示视频品质标签',
       getter: () => Pref.qualityBadgeSearch,
     ),
     _QualitySwitchEntry(
       key: SettingBoxKey.qualityBadgeCurated,
       title: '首页选推',
-      subtitle: '在选推信息流卡片封面左上角显示视频品质标签',
       getter: () => Pref.qualityBadgeCurated,
     ),
     _QualitySwitchEntry(
       key: SettingBoxKey.qualityBadgeHot,
       title: '热门',
-      subtitle: '在热门视频列表封面左上角显示视频品质标签',
       getter: () => Pref.qualityBadgeHot,
     ),
     _QualitySwitchEntry(
       key: SettingBoxKey.qualityBadgeRank,
       title: '排行榜 / 分区',
-      subtitle: '在排行榜与分区榜单封面左上角显示视频品质标签',
       getter: () => Pref.qualityBadgeRank,
     ),
     _QualitySwitchEntry(
       key: SettingBoxKey.qualityBadgeRelated,
       title: '视频详情页相关视频',
-      subtitle: '在播放页下方相关推荐视频封面左上角显示视频品质标签',
       getter: () => Pref.qualityBadgeRelated,
     ),
     _QualitySwitchEntry(
       key: SettingBoxKey.qualityBadgePrecious,
       title: '入站必刷',
-      subtitle: '在入站必刷列表封面左上角显示视频品质标签',
       getter: () => Pref.qualityBadgePrecious,
     ),
     _QualitySwitchEntry(
       key: SettingBoxKey.qualityBadgeWeekly,
       title: '每周必看',
-      subtitle: '在每周必看列表封面左上角显示视频品质标签',
       getter: () => Pref.qualityBadgeWeekly,
     ),
     _QualitySwitchEntry(
       key: SettingBoxKey.qualityBadgeSpaceSearch,
       title: 'UP 主空间内视频搜索',
-      subtitle: '在空间内搜索视频结果封面左上角显示视频品质标签',
       getter: () => Pref.qualityBadgeSpaceSearch,
     ),
   ];
@@ -140,7 +130,7 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
               '标签可见范围：${Pref.qualityBadgeFullMode ? '📑 全部展示' : '✨ 仅精选'}',
             ),
             subtitle: Text(
-              '关闭后切换为「仅精选」，隐藏「稳健良作」与「样本较少」（全局 8 页生效）',
+              '关闭后切换为「仅精选」，隐藏「稳健良作」与「样本较少」',
               style: TextStyle(
                 fontSize: 12,
                 color: colorScheme.onSurfaceVariant,
@@ -177,13 +167,6 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
           for (final entry in _entries)
             SwitchListTile(
               title: Text(entry.title),
-              subtitle: Text(
-                entry.subtitle,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
               value: entry.getter(),
               onChanged: (val) async {
                 await BiliQualityPrefs.setEnabled(entry.key, val);
