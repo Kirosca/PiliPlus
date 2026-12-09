@@ -44,6 +44,33 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
       if (mounted) setState(() {});
     }
 
+    Future<void> setFullMode(bool value) async {
+      await BiliQualityPrefs.setEnabled(
+        SettingBoxKey.qualityBadgeFullMode,
+        value,
+      );
+      if (mounted) setState(() {});
+    }
+
+    Future<void> setShowScore(bool value) async {
+      await BiliQualityPrefs.setEnabled(
+        SettingBoxKey.qualityBadgeShowScore,
+        value,
+      );
+      if (mounted) setState(() {});
+    }
+
+    Widget switchTrailing({
+      required bool value,
+      required ValueChanged<bool> onChanged,
+    }) {
+      return Transform.scale(
+        scale: 0.8,
+        alignment: .centerRight,
+        child: Switch(value: value, onChanged: onChanged),
+      );
+    }
+
     return SimpleScaffold(
       appBar: AppBar(title: const Text('视频品质评分')),
       body: ListView(
@@ -61,16 +88,19 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
               ),
             ),
           ),
-          SwitchListTile(
+          ListTile(
             title: const Text(
               '🏷️ 视频品质标签',
               style: TextStyle(fontWeight: FontWeight.w600),
             ),
-            value: masterEnabled,
-            onChanged: setMaster,
+            trailing: switchTrailing(
+              value: masterEnabled,
+              onChanged: setMaster,
+            ),
+            onTap: () => setMaster(!masterEnabled),
           ),
           const Divider(height: 16),
-          SwitchListTile(
+          ListTile(
             title: Text(
               '标签可见范围：${Pref.qualityBadgeFullMode ? '📑 全部展示' : '✨ 仅精选'}',
             ),
@@ -81,16 +111,13 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
                 color: colorScheme.onSurfaceVariant,
               ),
             ),
-            value: Pref.qualityBadgeFullMode,
-            onChanged: (val) async {
-              await BiliQualityPrefs.setEnabled(
-                SettingBoxKey.qualityBadgeFullMode,
-                val,
-              );
-              if (mounted) setState(() {});
-            },
+            trailing: switchTrailing(
+              value: Pref.qualityBadgeFullMode,
+              onChanged: setFullMode,
+            ),
+            onTap: () => setFullMode(!Pref.qualityBadgeFullMode),
           ),
-          SwitchListTile(
+          ListTile(
             title: const Text('封面显性评分'),
             subtitle: Text(
               '在封面品质标签右侧显示综合参考分（关闭后仅隐藏封面数字，点击标签仍可看明细）',
@@ -99,14 +126,11 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
                 color: colorScheme.onSurfaceVariant,
               ),
             ),
-            value: Pref.qualityBadgeShowScore,
-            onChanged: (val) async {
-              await BiliQualityPrefs.setEnabled(
-                SettingBoxKey.qualityBadgeShowScore,
-                val,
-              );
-              if (mounted) setState(() {});
-            },
+            trailing: switchTrailing(
+              value: Pref.qualityBadgeShowScore,
+              onChanged: setShowScore,
+            ),
+            onTap: () => setShowScore(!Pref.qualityBadgeShowScore),
           ),
         ],
       ),
