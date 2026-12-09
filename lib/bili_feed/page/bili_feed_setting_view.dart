@@ -389,7 +389,8 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
   void initState() {
     super.initState();
     _useFilterSyntax =
-        BiliFeedStorage.getChannel(widget.channelId)?.useFilterSyntax ?? true;
+        BiliFeedStorage.getChannel(widget.channelId)?.filterSyntaxEnabled ??
+        true;
     _loadRules();
   }
 
@@ -767,16 +768,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
             child: Column(
               children: [
                 ListTile(
-                  title: const Text('应用筛选语法'),
-                  subtitle: Text(
-                    _useFilterSyntax
-                        ? '规则按 @UP主、#标签、-排除、| 等语法解析与过滤'
-                        : '规则按普通关键词搜索，不解析语法符号',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
+                  title: const Text('🗝️ 筛选语法过滤'),
                   trailing: Transform.scale(
                     scale: 0.8,
                     alignment: .centerRight,

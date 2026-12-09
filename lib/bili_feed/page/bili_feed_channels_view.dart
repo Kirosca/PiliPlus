@@ -398,7 +398,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                     ),
                   ),
                   subtitle: Text(
-                    '$ruleCount 条规则${channel.useFilterSyntax ? '' : ' · 语法已关'} · 点击配置',
+                    '$ruleCount 条规则${channel.filterSyntaxEnabled ? '' : ' · 语法已关'} · 点击配置',
                     style: TextStyle(
                       fontSize: 12,
                       color: colorScheme.onSurfaceVariant,

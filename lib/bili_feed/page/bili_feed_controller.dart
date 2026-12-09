@@ -366,7 +366,7 @@ class BiliFeedController extends GetxController
         .where((r) => r.enabled)
         .toList();
     final useFilterSyntax =
-        BiliFeedStorage.getChannel(channelId)?.useFilterSyntax ?? true;
+        BiliFeedStorage.getChannel(channelId)?.filterSyntaxEnabled ?? true;
     _rulesFingerprint = _calcRulesFingerprint(rules);
     _disposeWorkers();
     for (final rule in rules) {
@@ -773,7 +773,7 @@ class BiliFeedController extends GetxController
         .where((r) => r.enabled)
         .toList();
     final useFilterSyntax =
-        BiliFeedStorage.getChannel(channelId)?.useFilterSyntax ?? true;
+        BiliFeedStorage.getChannel(channelId)?.filterSyntaxEnabled ?? true;
     final newFingerprint = _calcRulesFingerprint(newRules);
     final bool hasPageReset = _workers.any(
       (oldW) => newRules.any(

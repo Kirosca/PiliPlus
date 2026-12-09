@@ -18,14 +18,17 @@ class BiliFeedChannel {
   /// 是否对该频道的规则应用布尔筛选语法
   ///
   /// 关闭后规则按纯关键词搜索，`@`、`#`、`-`、`|` 等符号不再参与解析与过滤。
-  bool useFilterSyntax;
+  /// 可空以兼容旧数据与热重载后的旧对象，读取时统一用 [filterSyntaxEnabled]。
+  bool? useFilterSyntax;
+
+  bool get filterSyntaxEnabled => useFilterSyntax ?? true;
 
   BiliFeedChannel({
     required this.id,
     required this.name,
     this.enabled = true,
     this.order = 0,
-    this.useFilterSyntax = true,
+    this.useFilterSyntax,
   });
 
   Map<String, dynamic> toJson() => {
@@ -33,7 +36,7 @@ class BiliFeedChannel {
     'name': name,
     'enabled': enabled,
     'order': order,
-    'useFilterSyntax': useFilterSyntax,
+    'useFilterSyntax': filterSyntaxEnabled,
   };
 
   factory BiliFeedChannel.fromJson(Map<String, dynamic> json) =>
@@ -44,7 +47,7 @@ class BiliFeedChannel {
         name: normalizeName(json['name'] as String?),
         enabled: json['enabled'] as bool? ?? true,
         order: json['order'] as int? ?? 0,
-        useFilterSyntax: json['useFilterSyntax'] as bool? ?? true,
+        useFilterSyntax: json['useFilterSyntax'] as bool?,
       );
 
   /// 规范化频道名称：去除首尾空白、空值回退为「选推」并截断至 [maxNameLength]
