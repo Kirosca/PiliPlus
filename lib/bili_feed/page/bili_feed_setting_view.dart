@@ -768,6 +768,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
             child: Column(
               children: [
                 ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 22),
                   title: const Text('🗝️ 筛选语法过滤'),
                   trailing: Transform.scale(
                     scale: 0.8,
