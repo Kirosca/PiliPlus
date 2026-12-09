@@ -3,7 +3,8 @@ param(
     [string]$Pair = '',
     [string]$Connect = '',
     [switch]$TcpIp,
-    [switch]$InstallRelease
+    [switch]$InstallRelease,
+    [switch]$Profile
 )
 
 $ErrorActionPreference = 'Stop'
@@ -139,7 +140,14 @@ if ($InstallRelease) {
 }
 
 Write-Host ''
-Write-Host "Starting Flutter Debug Hot-Reload on $target ..." -ForegroundColor Cyan
-Write-Host "Tips: press 'r' for 0.5s Hot Reload, 'R' for Hot Restart, 'q' to quit." -ForegroundColor Green
+$flutterArgs = @('run', '-d', $target)
+if ($Profile) {
+    $flutterArgs += '--profile'
+    Write-Host "Starting Flutter Profile run on $target ..." -ForegroundColor Cyan
+    Write-Host "Tips: profile mode has no hot reload; press 'q' to quit." -ForegroundColor Green
+} else {
+    Write-Host "Starting Flutter Debug Hot-Reload on $target ..." -ForegroundColor Cyan
+    Write-Host "Tips: press 'r' for 0.5s Hot Reload, 'R' for Hot Restart, 'q' to quit." -ForegroundColor Green
+}
 Write-Host ''
-& $script:FlutterBin run -d $target
+& $script:FlutterBin @flutterArgs

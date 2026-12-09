@@ -1,8 +1,25 @@
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
+// 默认：非 CI 环境使用阿里云镜像；CI（GitHub Actions 会设置 CI=true）自动走官方仓库。
+// 可在 android/local.properties 中用 aliyun.mirror=true/false 强制覆盖。
+val localMirrorProperties = java.util.Properties()
+val localMirrorPropertiesFile = rootProject.file("local.properties")
+if (localMirrorPropertiesFile.exists()) {
+    localMirrorPropertiesFile.inputStream().use { localMirrorProperties.load(it) }
+}
+val useAliyunMirror =
+    localMirrorProperties.getProperty("aliyun.mirror")?.toBoolean()
+        ?: (System.getenv("CI") != "true")
+
 allprojects {
     repositories {
         maven(url = uri(rootProject.file("repo")))
+        if (useAliyunMirror) {
+            maven(url = "https://maven.aliyun.com/repository/google")
+            maven(url = "https://maven.aliyun.com/repository/central")
+            maven(url = "https://maven.aliyun.com/repository/gradle-plugin")
+            maven(url = "https://maven.aliyun.com/repository/public")
+        }
         google()
         mavenCentral()
         maven(url = "https://jitpack.io")

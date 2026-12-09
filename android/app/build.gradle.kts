@@ -91,6 +91,10 @@ android {
         debug {
             applicationIdSuffix = ".debug"
         }
+        // 让 profile 包与 release 包共存，避免测试时覆盖已安装的 release 应用
+        getByName("profile") {
+            applicationIdSuffix = ".profile"
+        }
     }
 
     applicationVariants.all {
