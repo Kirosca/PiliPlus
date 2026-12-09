@@ -1,5 +1,6 @@
 import 'package:PiliPlus/services/ai/ai_provider.dart';
 import 'package:PiliPlus/services/ai/ai_summary_cache.dart';
+import 'package:PiliPlus/services/ai/ai_summary_history.dart';
 import 'package:PiliPlus/services/ai/request_chunker.dart';
 import 'package:PiliPlus/services/ai/transcript.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -105,6 +106,53 @@ void main() {
         ).isConfigured,
         isFalse,
       );
+    });
+  });
+
+  group('AiSummaryHistory.merge', () {
+    AiSummaryHistoryEntry entry(String bvid, int cid, {int at = 0}) =>
+        AiSummaryHistoryEntry(
+          bvid: bvid,
+          cid: cid,
+          title: '标题',
+          upName: 'UP',
+          cover: '',
+          model: 'deepseek-chat',
+          style: 'detailed',
+          createdAt: at,
+          cacheKey: 'aiSummaryV1_${bvid}_$cid',
+        );
+
+    test('新记录置顶', () {
+      final merged = AiSummaryHistory.merge([
+        entry('BV1', 1),
+        entry('BV2', 2),
+      ], entry('BV3', 3));
+      expect(merged.map((e) => e.bvid).toList(), ['BV3', 'BV1', 'BV2']);
+    });
+
+    test('相同 bvid+cid 被替换而非重复', () {
+      final merged = AiSummaryHistory.merge([
+        entry('BV1', 1, at: 1),
+        entry('BV2', 2, at: 2),
+      ], entry('BV1', 1, at: 9));
+      expect(merged, hasLength(2));
+      expect(merged.first.bvid, 'BV1');
+      expect(merged.first.createdAt, 9);
+    });
+
+    test('超出上限时裁剪最旧记录', () {
+      final existing = [
+        for (var i = 0; i < AiSummaryHistory.maxEntries; i++)
+          entry('BV$i', i, at: i),
+      ];
+      final merged = AiSummaryHistory.merge(
+        existing,
+        entry('BVnew', 999, at: 1000),
+      );
+      expect(merged, hasLength(AiSummaryHistory.maxEntries));
+      expect(merged.first.bvid, 'BVnew');
+      expect(merged.last.bvid, 'BV${AiSummaryHistory.maxEntries - 2}');
     });
   });
 }

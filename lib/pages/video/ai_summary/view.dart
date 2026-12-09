@@ -2,6 +2,7 @@ import 'package:PiliPlus/pages/video/ai_summary/widgets/ai_markdown_view.dart';
 import 'package:PiliPlus/pages/video/controller.dart';
 import 'package:PiliPlus/services/ai/ai_provider.dart';
 import 'package:PiliPlus/services/ai/ai_summary_cache.dart';
+import 'package:PiliPlus/services/ai/ai_summary_history.dart';
 import 'package:PiliPlus/services/ai/ai_summary_service.dart';
 import 'package:PiliPlus/services/ai/transcript.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -27,12 +28,13 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
 
   bool _loading = false;
   bool _needConfig = false;
-  bool _idle = false;
+  _IdleKind? _idle;
   String? _error;
   String? _content;
   String _stage = '';
   String _modelLabel = '';
   bool _fromCache = false;
+  bool _noSubtitle = false;
   int _generatedAt = 0;
 
   Set<String> get _formats => Pref.aiSummaryFormats
@@ -51,17 +53,62 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
       setState(() {
         _content = null;
         _error = null;
+        _noSubtitle = false;
         _fromCache = false;
-        _idle = true;
         _loading = false;
+        _idle = null;
       });
+      _bootstrap(switched: true);
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _load();
+      if (mounted) _bootstrap();
     });
   }
 
   late final Worker _cidWorker;
+
+  /// 进入面板时的初始行为：优先展示缓存；无缓存时根据设置决定自动生成还是等待点击。
+  void _bootstrap({bool switched = false}) {
+    if (!Pref.aiSummaryConfigured) {
+      if (mounted) setState(() => _needConfig = true);
+      return;
+    }
+    final cached = _cachedEntry();
+    if (cached != null) {
+      _applyCached(cached);
+      return;
+    }
+    if (Pref.aiSummaryAutoGenerate) {
+      _load();
+    } else if (mounted) {
+      setState(
+        () => _idle = switched ? _IdleKind.switched : _IdleKind.manual,
+      );
+    }
+  }
+
+  AiSummaryCacheEntry? _cachedEntry() => AiSummaryCache.read(
+    bvid: _videoCtr.bvid,
+    cid: _videoCtr.cid.value,
+    model: Pref.aiSummaryModel,
+    style: Pref.aiSummaryStyle,
+    formats: _formats,
+  );
+
+  void _applyCached(AiSummaryCacheEntry cached) {
+    if (!mounted) return;
+    setState(() {
+      _content = cached.content;
+      _modelLabel = cached.model;
+      _generatedAt = cached.createdAt;
+      _fromCache = true;
+      _loading = false;
+      _error = null;
+      _noSubtitle = false;
+      _idle = null;
+      _needConfig = false;
+    });
+  }
 
   @override
   void dispose() {
@@ -86,6 +133,7 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
       _loading = true;
       _needConfig = false;
       _error = null;
+      _noSubtitle = false;
       _stage = '正在获取字幕';
       if (force) {
         _content = null;
@@ -94,28 +142,17 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
     });
 
     if (!force) {
-      final cached = AiSummaryCache.read(
-        bvid: bvid,
-        cid: cid,
-        model: model,
-        style: style,
-        formats: formats,
-      );
+      final cached = _cachedEntry();
       if (cached != null) {
-        if (!mounted) return;
-        setState(() {
-          _content = cached.content;
-          _modelLabel = cached.model;
-          _generatedAt = cached.createdAt;
-          _fromCache = true;
-          _loading = false;
-        });
+        _applyCached(cached);
         return;
       }
     }
 
     try {
       final detail = _videoCtr.ugcIntroCtr.videoDetail.value;
+      final title = detail.title ?? '';
+      final upName = detail.owner?.name ?? '';
       final service = AiSummaryService(
         provider: AiProvider(
           baseUrl: Pref.aiSummaryBaseUrl,
@@ -126,8 +163,8 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
       final content = await service.generate(
         bvid: bvid,
         cid: cid,
-        title: detail.title ?? '',
-        upName: detail.owner?.name ?? '',
+        title: title,
+        upName: upName,
         style: style,
         formats: formats,
         subtitles: _videoCtr.subtitles,
@@ -153,6 +190,25 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
         content: content,
         createdAt: createdAt,
       );
+      await AiSummaryHistory.put(
+        AiSummaryHistoryEntry(
+          bvid: bvid,
+          cid: cid,
+          title: title,
+          upName: upName,
+          cover: _videoCtr.cover.value,
+          model: model,
+          style: style,
+          createdAt: createdAt,
+          cacheKey: AiSummaryCache.buildKey(
+            bvid: bvid,
+            cid: cid,
+            model: model,
+            style: style,
+            formats: formats,
+          ),
+        ),
+      );
       if (!mounted) return;
       setState(() {
         _content = content;
@@ -165,6 +221,7 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
       if (mounted && _videoCtr.cid.value == cid) {
         setState(() {
           _error = e.message;
+          _noSubtitle = true;
           _loading = false;
         });
       }
@@ -188,6 +245,12 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
   void _seekTo(int seconds) {
     try {
       _videoCtr.plPlayerController.seekTo(Duration(seconds: seconds));
+    } catch (_) {}
+  }
+
+  void _backToIntro() {
+    try {
+      _videoCtr.tabCtr.index = 0;
     } catch (_) {}
   }
 
@@ -215,15 +278,18 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
         },
       );
     }
-    if (_idle) {
+    if (_idle != null) {
+      final switched = _idle == _IdleKind.switched;
       return _buildNotice(
         theme,
         icon: Icons.auto_awesome_outlined,
-        title: '视频已切换',
-        desc: '当前分P还没有总结，点击下方按钮使用你配置的 AI 接口生成。',
+        title: switched ? '视频已切换' : '尚未生成总结',
+        desc: switched
+            ? '当前分P还没有总结，点击下方按钮使用你配置的 AI 接口生成。'
+            : '点击下方按钮，使用你配置的 AI 接口总结本视频字幕。',
         primaryText: '生成总结',
         onPrimary: () {
-          setState(() => _idle = false);
+          setState(() => _idle = null);
           _load(force: true);
         },
       );
@@ -240,11 +306,13 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
         desc: error,
         primaryText: '重试',
         onPrimary: () => _load(force: true),
-        secondaryText: '检查设置',
-        onSecondary: () async {
-          await Get.toNamed('/aiSummarySetting');
-          if (mounted) _load(force: true);
-        },
+        secondaryText: _noSubtitle ? '返回简介' : '检查设置',
+        onSecondary: _noSubtitle
+            ? _backToIntro
+            : () async {
+                await Get.toNamed('/aiSummarySetting');
+                if (mounted) _load(force: true);
+              },
       );
     }
     return _buildContent(theme);
@@ -416,3 +484,5 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
         '${two(time.hour)}:${two(time.minute)}';
   }
 }
+
+enum _IdleKind { manual, switched }

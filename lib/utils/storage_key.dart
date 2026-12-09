@@ -284,7 +284,9 @@ abstract final class SettingBoxKey {
       aiSummaryApiKey = 'aiSummaryApiKey',
       aiSummaryModel = 'aiSummaryModel',
       aiSummaryStyle = 'aiSummaryStyle',
-      aiSummaryFormats = 'aiSummaryFormats';
+      aiSummaryFormats = 'aiSummaryFormats',
+      aiSummaryDefaultTab = 'aiSummaryDefaultTab',
+      aiSummaryAutoGenerate = 'aiSummaryAutoGenerate';
 }
 
 abstract final class LocalCacheKey {

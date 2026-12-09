@@ -2,11 +2,13 @@ import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:PiliPlus/services/ai/ai_provider.dart';
 import 'package:PiliPlus/services/ai/ai_summary_cache.dart';
+import 'package:PiliPlus/services/ai/ai_summary_history.dart';
 import 'package:PiliPlus/services/ai/prompt.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 class AiSummarySettingPage extends StatefulWidget {
@@ -32,6 +34,8 @@ class _AiSummarySettingPageState extends State<AiSummarySettingPage> {
       .where((element) => element.isNotEmpty)
       .toSet();
   late bool _showOnVideo = Pref.showVideoAiSummary;
+  late bool _defaultTab = Pref.aiSummaryDefaultTab;
+  late bool _autoGenerate = Pref.aiSummaryAutoGenerate;
   bool _obscure = true;
   bool _testing = false;
 
@@ -217,6 +221,8 @@ class _AiSummarySettingPageState extends State<AiSummarySettingPage> {
                 },
                 title: Text(entry.value, style: const TextStyle(fontSize: 14)),
               ),
+            const Divider(height: 28),
+            _sectionTitle(theme, '页面行为'),
             SwitchListTile(
               dense: true,
               contentPadding: const EdgeInsets.symmetric(horizontal: 16),
@@ -228,6 +234,43 @@ class _AiSummarySettingPageState extends State<AiSummarySettingPage> {
               title: const Text(
                 '视频页显示「AI 总结」',
                 style: TextStyle(fontSize: 14),
+              ),
+            ),
+            SwitchListTile(
+              dense: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+              value: _defaultTab,
+              onChanged: (value) {
+                setState(() => _defaultTab = value);
+                GStorage.setting.put(SettingBoxKey.aiSummaryDefaultTab, value);
+              },
+              title: const Text(
+                '打开视频时定位到「AI 总结」',
+                style: TextStyle(fontSize: 14),
+              ),
+              subtitle: Text(
+                '仅 Tab 型布局生效；无字幕时自动返回简介页',
+                style: hintStyle,
+              ),
+            ),
+            SwitchListTile(
+              dense: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+              value: _autoGenerate,
+              onChanged: (value) {
+                setState(() => _autoGenerate = value);
+                GStorage.setting.put(
+                  SettingBoxKey.aiSummaryAutoGenerate,
+                  value,
+                );
+              },
+              title: const Text(
+                '进入后自动开始生成',
+                style: TextStyle(fontSize: 14),
+              ),
+              subtitle: Text(
+                '关闭后需点击「生成总结」按钮；命中缓存时仍直接展示',
+                style: hintStyle,
               ),
             ),
             const Divider(height: 28),
@@ -243,12 +286,30 @@ class _AiSummarySettingPageState extends State<AiSummarySettingPage> {
             ),
             ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+              leading: const Icon(Icons.history, size: 20),
+              title: const Text(
+                'AI 总结记录',
+                style: TextStyle(fontSize: 14),
+              ),
+              subtitle: Text(
+                '已保存 ${AiSummaryHistory.count()} 条',
+                style: hintStyle,
+              ),
+              trailing: const Icon(Icons.chevron_right, size: 20),
+              onTap: () async {
+                await Get.toNamed('/aiSummaryHistory');
+                if (mounted) setState(() {});
+              },
+            ),
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16),
               title: const Text(
                 '清除本机 AI 总结缓存',
                 style: TextStyle(fontSize: 14),
               ),
               onTap: () async {
                 await AiSummaryCache.clearAll();
+                if (mounted) setState(() {});
                 SmartDialog.showToast('已清除');
               },
             ),

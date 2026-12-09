@@ -146,6 +146,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       videoDetailController.isUgc &&
       !videoDetailController.isFileSource;
 
+  bool _aiTabApplied = false;
+
   final videoReplyPanelKey = GlobalKey();
   final videoRelatedKey = GlobalKey();
   final videoIntroKey = GlobalKey();
@@ -1320,6 +1322,21 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       if (_shouldShowAiSummary) 'AI 总结',
       if (_shouldShowSeasonPanel) '播放列表',
     ];
+    if (!_aiTabApplied) {
+      _aiTabApplied = true;
+      final openAi = videoDetailController.args['openAiSummary'] == true;
+      if ((openAi || Pref.aiSummaryDefaultTab) && _shouldShowAiSummary) {
+        final aiIndex = tabs.indexOf('AI 总结');
+        if (aiIndex != -1) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            if (videoDetailController.aiSummaryFallback) return;
+            final ctr = videoDetailController.tabCtr;
+            if (aiIndex < ctr.length) ctr.index = aiIndex;
+          });
+        }
+      }
+    }
     if (videoDetailController.tabCtr.length != tabs.length) {
       videoDetailController.tabCtr.dispose();
       videoDetailController.tabCtr = TabController(

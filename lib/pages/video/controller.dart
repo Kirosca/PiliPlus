@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert' show utf8, jsonDecode;
 import 'dart:io' show Platform, File;
-import 'dart:math' show min;
+import 'dart:math' show min, max;
 import 'dart:ui';
 
 import 'package:PiliPlus/common/style.dart';
@@ -113,6 +113,9 @@ class VideoDetailController extends GetxController
 
   /// tabs相关配置
   late TabController tabCtr;
+
+  /// 默认定位到 AI 总结但无可用字幕时，已回退到简介页
+  bool aiSummaryFallback = false;
 
   // 请求返回的视频信息
   late PlayUrlModel data;
@@ -429,13 +432,23 @@ class VideoDetailController extends GetxController
       getMediaList();
     }
 
+    final initialTabIndex = _initialTabIndex;
     tabCtr = TabController(
-      length: 2,
+      length: max(2, initialTabIndex + 1),
       vsync: this,
-      initialIndex: Pref.defaultShowComment || args.containsKey(rootRpIdKey)
-          ? 1
-          : 0,
+      initialIndex: initialTabIndex,
     );
+  }
+
+  int get _initialTabIndex {
+    if (args.containsKey(rootRpIdKey)) return 1;
+    final wantAi =
+        Pref.showVideoAiSummary &&
+        isUgc &&
+        !isFileSource &&
+        (args['openAiSummary'] == true || Pref.aiSummaryDefaultTab);
+    if (wantAi) return 1 + (showReply ? 1 : 0);
+    return Pref.defaultShowComment ? 1 : 0;
   }
 
   Future<void> getMediaList({
@@ -1233,6 +1246,24 @@ class VideoDetailController extends GetxController
           }
         } else {
           res.toast();
+        }
+      }
+    }
+
+    // 默认定位到 AI 总结但没有可用字幕时，回退到简介页
+    // 从历史记录进入（openAiSummary）时不做回退，保留缓存的展示入口
+    if (isUgc &&
+        !isFileSource &&
+        Pref.aiSummaryDefaultTab &&
+        args['openAiSummary'] != true) {
+      final hasUsableSubtitle = subtitles.any(
+        (e) => e.subtitleUrl?.isNotEmpty ?? false,
+      );
+      if (!hasUsableSubtitle) {
+        aiSummaryFallback = true;
+        final aiIndex = 1 + (showReply ? 1 : 0);
+        if (tabCtr.index == aiIndex) {
+          tabCtr.index = 0;
         }
       }
     }

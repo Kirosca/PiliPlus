@@ -17,6 +17,9 @@ class AiSummaryCacheEntry {
 abstract final class AiSummaryCache {
   static const String prefix = 'aiSummaryV1_';
 
+  /// 历史记录索引在 localCache 中的键名
+  static const String historyKey = 'aiSummaryIndex';
+
   static String buildKey({
     required String bvid,
     required int cid,
@@ -35,14 +38,17 @@ abstract final class AiSummaryCache {
     required String model,
     required String style,
     required Set<String> formats,
-  }) {
-    final key = buildKey(
+  }) => readByKey(
+    buildKey(
       bvid: bvid,
       cid: cid,
       model: model,
       style: style,
       formats: formats,
-    );
+    ),
+  );
+
+  static AiSummaryCacheEntry? readByKey(String key) {
     final raw = GStorage.localCache.get(key);
     if (raw is! String) return null;
     try {
@@ -52,7 +58,7 @@ abstract final class AiSummaryCache {
       if (content is! String || content.isEmpty) return null;
       return AiSummaryCacheEntry(
         content: content,
-        model: map['model'] as String? ?? model,
+        model: map['model'] as String? ?? '',
         createdAt: map['createdAt'] as int? ?? 0,
       );
     } catch (_) {
@@ -93,5 +99,8 @@ abstract final class AiSummaryCache {
     for (final key in keys) {
       await GStorage.localCache.delete(key);
     }
+    await GStorage.localCache.delete(historyKey);
   }
+
+  static Future<void> deleteKey(String key) => GStorage.localCache.delete(key);
 }

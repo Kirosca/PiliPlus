@@ -55,6 +55,7 @@ import 'package:PiliPlus/pages/popular_series/view.dart';
 import 'package:PiliPlus/pages/search/view.dart';
 import 'package:PiliPlus/pages/search_result/view.dart';
 import 'package:PiliPlus/pages/search_trending/view.dart';
+import 'package:PiliPlus/pages/setting/pages/ai_summary_history_page.dart';
 import 'package:PiliPlus/pages/setting/pages/ai_summary_setting.dart';
 import 'package:PiliPlus/pages/setting/pages/bar_set.dart';
 import 'package:PiliPlus/pages/setting/pages/color_select.dart';
@@ -171,6 +172,10 @@ class Routes {
     GetPage(
       name: '/aiSummarySetting',
       page: () => const AiSummarySettingPage(),
+    ),
+    GetPage(
+      name: '/aiSummaryHistory',
+      page: () => const AiSummaryHistoryPage(),
     ),
     GetPage(name: '/upowerRank', page: () => const UpowerRankPage()),
     GetPage(name: '/spaceSetting', page: () => const SpaceSettingPage()),

@@ -1213,4 +1213,10 @@ abstract final class Pref {
       aiSummaryBaseUrl.isNotEmpty &&
       aiSummaryApiKey.isNotEmpty &&
       aiSummaryModel.isNotEmpty;
+
+  static bool get aiSummaryDefaultTab =>
+      _setting.get(SettingBoxKey.aiSummaryDefaultTab, defaultValue: false);
+
+  static bool get aiSummaryAutoGenerate =>
+      _setting.get(SettingBoxKey.aiSummaryAutoGenerate, defaultValue: false);
 }
