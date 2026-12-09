@@ -97,15 +97,31 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
             onTap: () => setMaster(!masterEnabled),
           ),
           ListTile(
-            title: Text(
-              '├─ 标签可见范围：${Pref.qualityBadgeFullMode ? '📑 全部展示' : '✨ 仅精选'}',
-              style: TextStyle(
-                fontSize: 14,
-                color: colorScheme.onSurfaceVariant,
-              ),
+            title: Row(
+              children: [
+                SizedBox(
+                  width: 24,
+                  child: Text(
+                    '├─',
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    '标签可见范围：${Pref.qualityBadgeFullMode ? '📑 全部展示' : '✨ 仅精选'}',
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
             ),
             subtitle: Padding(
-              padding: const EdgeInsets.only(left: 22),
+              padding: const EdgeInsets.only(left: 25),
               child: Text(
                 '关闭后切换为「仅精选」，隐藏「稳健良作」与「样本较少」',
                 style: TextStyle(
@@ -121,15 +137,31 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
             onTap: () => setFullMode(!Pref.qualityBadgeFullMode),
           ),
           ListTile(
-            title: Text(
-              '└─ 封面显性评分',
-              style: TextStyle(
-                fontSize: 14,
-                color: colorScheme.onSurfaceVariant,
-              ),
+            title: Row(
+              children: [
+                SizedBox(
+                  width: 24,
+                  child: Text(
+                    '└─',
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    '封面显性评分',
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
             ),
             subtitle: Padding(
-              padding: const EdgeInsets.only(left: 22),
+              padding: const EdgeInsets.only(left: 25),
               child: Text(
                 '在封面品质标签右侧显示综合参考分（关闭后仅隐藏封面数字，点击标签仍可看明细）',
                 style: TextStyle(
