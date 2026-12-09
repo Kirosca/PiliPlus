@@ -81,30 +81,30 @@ void main() {
     });
 
     test('filterSearchVideos filtering logic end-to-end', () {
-      final video1 = SearchVideoItemModel(
-        title: '黑神话悟空真好玩',
-        tag: '单机,动作',
-        bvid: 'BV1',
-        owner: SearchOwner(name: '玩家A'),
-      );
-      final video2 = SearchVideoItemModel(
-        title: '艾尔登法环全收集',
-        tag: '魂系,RPG',
-        bvid: 'BV2',
-        owner: SearchOwner(name: '玩家B'),
-      );
-      final video3 = SearchVideoItemModel(
-        title: '原神抽卡日常',
-        tag: '手游,抽卡',
-        bvid: 'BV3',
-        owner: SearchOwner(name: '玩家C'),
-      );
-      final video4 = SearchVideoItemModel(
-        title: '黑神话手游版虚假宣传',
-        tag: '手游,测评',
-        bvid: 'BV4',
-        owner: SearchOwner(name: '玩家D'),
-      );
+      final video1 = SearchVideoItemModel.fromJson({
+        'title': '黑神话悟空真好玩',
+        'tag': '单机,动作',
+        'bvid': 'BV1',
+        'author': '玩家A',
+      });
+      final video2 = SearchVideoItemModel.fromJson({
+        'title': '艾尔登法环全收集',
+        'tag': '魂系,RPG',
+        'bvid': 'BV2',
+        'author': '玩家B',
+      });
+      final video3 = SearchVideoItemModel.fromJson({
+        'title': '原神抽卡日常',
+        'tag': '手游,抽卡',
+        'bvid': 'BV3',
+        'author': '玩家C',
+      });
+      final video4 = SearchVideoItemModel.fromJson({
+        'title': '黑神话手游版虚假宣传',
+        'tag': '手游,测评',
+        'bvid': 'BV4',
+        'author': '玩家D',
+      });
 
       final candidates = [video1, video2, video3, video4];
 

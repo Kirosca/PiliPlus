@@ -152,15 +152,19 @@ class VideoCardHLater extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 3),
-                    Row(
-                      spacing: 8,
-                      children: [
-                        stat,
-                        StatWidget(
-                          type: StatType.danmaku,
-                          value: videoItem.stat?.danmaku,
-                        ),
-                      ],
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Row(
+                        spacing: 8,
+                        children: [
+                          stat,
+                          StatWidget(
+                            type: StatType.danmaku,
+                            value: videoItem.stat?.danmaku,
+                          ),
+                        ],
+                      ),
                     ),
                   ],
           ),

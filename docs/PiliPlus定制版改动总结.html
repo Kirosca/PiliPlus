@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PiliPlus 定制版 · 本次改动总结</title>
+<style>
+  :root {
+    --bg: #f6f7fb;
+    --card: #ffffff;
+    --text: #1f2430;
+    --muted: #667089;
+    --line: #e5e8f0;
+    --accent: #5b6cff;
+    --accent-soft: #eef0ff;
+    --green: #1f9d63;
+    --green-soft: #e8f7ef;
+    --orange: #b9701a;
+    --orange-soft: #fdf3e5;
+    --red: #c43d4b;
+    --red-soft: #fdecee;
+    --radius: 14px;
+    --shadow: 0 6px 24px rgba(31, 36, 48, 0.06);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: linear-gradient(180deg, #eef1ff 0, var(--bg) 280px);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+      "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    line-height: 1.7;
+    font-size: 15px;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 40px 22px 80px; }
+  header.hero {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    padding: 34px 34px 28px;
+    box-shadow: var(--shadow);
+    position: relative;
+    overflow: hidden;
+  }
+  header.hero::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 5px;
+    background: linear-gradient(90deg, #5b6cff, #8f5bff, #5bb8ff);
+  }
+  h1 { margin: 0 0 8px; font-size: 27px; letter-spacing: .3px; }
+  .meta { color: var(--muted); margin: 0; font-size: 14px; }
+  .meta code { background: var(--accent-soft); color: var(--accent); padding: 1px 7px; border-radius: 6px; }
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 14px;
+    margin-top: 24px;
+  }
+  .stat {
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+  }
+  .stat .num { font-size: 25px; font-weight: 700; line-height: 1.2; }
+  .stat .label { color: var(--muted); font-size: 13px; margin-top: 3px; }
+  .stat.ok .num { color: var(--green); }
+  .stat.warn .num { color: var(--orange); }
+  .stat.accent .num { color: var(--accent); }
+
+  nav.toc {
+    margin: 26px 0 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  nav.toc a {
+    text-decoration: none;
+    color: var(--accent);
+    background: var(--accent-soft);
+    border-radius: 999px;
+    padding: 5px 13px;
+    font-size: 13px;
+    transition: .15s;
+  }
+  nav.toc a:hover { background: var(--accent); color: #fff; }
+
+  section {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 26px 30px;
+    margin-top: 22px;
+    box-shadow: var(--shadow);
+  }
+  h2 {
+    font-size: 20px;
+    margin: 0 0 16px;
+    padding-left: 12px;
+    border-left: 4px solid var(--accent);
+    line-height: 1.2;
+  }
+  h3 { font-size: 16px; margin: 22px 0 8px; }
+  p { margin: 8px 0; }
+  ul { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code {
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    font-size: 13px;
+    background: #f0f2f8;
+    border: 1px solid #e4e7f0;
+    border-radius: 5px;
+    padding: 1px 6px;
+    color: #3a4160;
+  }
+  .tag {
+    display: inline-block;
+    font-size: 12px;
+    padding: 1px 9px;
+    border-radius: 999px;
+    font-weight: 600;
+    vertical-align: 1px;
+  }
+  .tag.green { color: var(--green); background: var(--green-soft); }
+  .tag.blue { color: var(--accent); background: var(--accent-soft); }
+  .tag.orange { color: var(--orange); background: var(--orange-soft); }
+  .tag.red { color: var(--red); background: var(--red-soft); }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 12px 0;
+    font-size: 14px;
+  }
+  th, td {
+    text-align: left;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+  }
+  th {
+    background: #f7f8fc;
+    color: var(--muted);
+    font-weight: 600;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: #fafbff; }
+  td.path { white-space: nowrap; }
+  td.path code { white-space: nowrap; }
+
+  .callout {
+    border-radius: var(--radius);
+    padding: 14px 18px;
+    margin: 16px 0;
+    border: 1px solid;
+  }
+  .callout.info { background: var(--accent-soft); border-color: #d5daff; }
+  .callout.good { background: var(--green-soft); border-color: #c7eed9; }
+  .callout.warn { background: var(--orange-soft); border-color: #f3ddbe; }
+  .callout strong { display: block; margin-bottom: 4px; }
+
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 760px) {
+    .grid2 { grid-template-columns: 1fr; }
+    section { padding: 22px 18px; }
+    header.hero { padding: 26px 20px; }
+    table { font-size: 13px; }
+    th, td { padding: 8px 9px; }
+    td.path { white-space: normal; }
+  }
+
+  footer {
+    text-align: center;
+    color: var(--muted);
+    font-size: 13px;
+    margin-top: 34px;
+  }
+  .kbd { font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <h1>PiliPlus 定制版 · 本次改动总结</h1>
+    <p class="meta">
+      分支 <code>dev-sync-2.2.1</code> · 2026-12-09 · 工作区改动，尚未提交
+    </p>
+    <div class="stats">
+      <div class="stat accent">
+        <div class="num">22</div>
+        <div class="label">涉及文件（19 修改 + 3 新增）</div>
+      </div>
+      <div class="stat ok">
+        <div class="num">0 / 0</div>
+        <div class="label">flutter analyze 的 Error / Warning</div>
+      </div>
+      <div class="stat ok">
+        <div class="num">75</div>
+        <div class="label">单元测试全部通过</div>
+      </div>
+      <div class="stat warn">
+        <div class="num">56</div>
+        <div class="label">剩余 info 级 lint（上游原有）</div>
+      </div>
+    </div>
+    <nav class="toc">
+      <a href="#overview">总览</a>
+      <a href="#ux">用户体感影响</a>
+      <a href="#details">改动明细</a>
+      <a href="#phases">阶段执行</a>
+      <a href="#decisions">偏差与决策</a>
+      <a href="#verify">验证结果</a>
+      <a href="#followup">后续建议</a>
+    </nav>
+  </header>
+
+  <section id="overview">
+    <h2>一、总览</h2>
+    <p>
+      本次按 <code>docs/worker_fix_plan.md</code> 完成四个阶段：脚本与基线修复、选推引擎配额/回绕与缓存迁移、
+      评论/弹幕开关细节、自更新与卡片防溢出。随后额外补强了测试与三处边界保护。
+    </p>
+    <div class="grid2">
+      <div class="callout good">
+        <strong>已完成</strong>
+        4 个阶段全部落地；新增 12 个单测；静态检查达到 0 Error / 0 Warning；75 个测试全部通过。
+      </div>
+      <div class="callout info">
+        <strong>最终形态</strong>
+        Windows 更新弹窗保持 <code>GitHub</code> + <code>Gitee</code>；Android 仍按设备 ABI 匹配安装包；
+        commit 链接跟随发版分支。
+      </div>
+    </div>
+  </section>
+
+  <section id="ux">
+    <h2>二、用户体感影响</h2>
+
+    <h3>比较容易被感知</h3>
+    <ul>
+      <li><span class="tag green">选推</span> 关键词超过 15 条时，不再对所有规则同时请求，而是按游标轮转 15 条，减少请求风暴与风控风险。</li>
+      <li><span class="tag green">选推</span> 补位改为 Round-Robin，信息流不再被某一条“大库存”规则刷屏，内容更均匀。</li>
+      <li><span class="tag green">评论</span> 关闭动态/专栏评论后，列表卡片与详情页的评论入口会即时消失，不用下拉刷新。</li>
+      <li><span class="tag green">专栏</span> 关闭评论后，横屏分栏比例按钮与发评悬浮按钮也会一并隐藏，界面不再残留评论入口。</li>
+      <li><span class="tag green">更新</span> Android 会下载与机型 ABI 匹配的 APK；探测失败时仍回退通用包。</li>
+      <li><span class="tag green">更新</span> “查看完整更新(commit)”链接跟随 Release 的 <code>target_commitish</code>，非 main 发版也能打开。</li>
+      <li><span class="tag green">卡片</span> Web 推荐、稍后再看、空间投稿等卡片的统计行加 <code>FittedBox</code>，窄屏或大数字不再溢出花屏。</li>
+    </ul>
+
+    <h3>特定场景才会感知</h3>
+    <ul>
+      <li><span class="tag blue">选推</span> 单页冷门词条回绕时保留本批 <code>batchIds</code>，减少同一批视频反复重推。</li>
+      <li><span class="tag blue">选推</span> 增量新增/改词规则时预去重，更容易刷出新内容、重复更少。</li>
+      <li><span class="tag blue">存储</span> 冷启动的百条快照从 <code>setting</code> 迁到 <code>localCache</code>，使用无感；导出设置不再因数据过大而失败。</li>
+      <li><span class="tag blue">设置</span> “一键开关弹幕”文案改为“视频/番剧弹幕及控件、直播弹幕”，与实际控制范围一致。</li>
+    </ul>
+
+    <h3>基本无感，但更健康</h3>
+    <ul>
+      <li>修复 2 个失效单测、清理 12 条 analyzer warning。</li>
+      <li>修复单台真机直连时 PowerShell 取到序列号首字符的开发脚本 Bug。</li>
+      <li><code>patch.ps1</code> 支持本地跨机运行；<code>.gitignore</code> 忽略机器专属环境配置。</li>
+    </ul>
+
+    <div class="callout info">
+      <strong>唯一的功能取舍已撤销</strong>
+      施工单原本要求 Windows 更新弹窗改用 <code>GitHub (zip)</code> + <code>GitHub (exe)</code> 并移除 Gitee。
+      按你的要求已恢复为 <code>GitHub</code> + <code>Gitee</code>，不再缺少 Gitee 国内镜像入口。
+    </div>
+  </section>
+
+  <section id="details">
+    <h2>三、改动明细</h2>
+
+    <h3>3.1 选推引擎（bili_feed）</h3>
+    <table>
+      <thead>
+        <tr><th>文件</th><th>改动</th><th>用户体感</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="path"><code>core/bili_feed_batch_allocator.dart</code> <span class="tag blue">新增</span></td>
+          <td>抽出纯函数 <code>allocateFeedQuotas</code>：<code>n &le; 15</code> 均分 + 余数轮转；<code>n &gt; 15</code> 轮转挑选 15 条。</td>
+          <td>多关键词时请求量可控，单批仍能凑满 15 条。</td>
+        </tr>
+        <tr>
+          <td class="path"><code>page/bili_feed_controller.dart</code></td>
+          <td>接入配额分配器；回绕时保留本批 <code>batchIds</code>；Step 5a 改 Round-Robin；增量规则补 <code>isAlreadySeen</code> / <code>onWrapped</code>。</td>
+          <td>信息流更均匀、少重复，新增规则更容易出货。</td>
+        </tr>
+        <tr>
+          <td class="path"><code>model/bili_feed_rule.dart</code></td>
+          <td>冷启动快照迁移到 <code>GStorage.localCache</code>，兼容旧 <code>setting</code> 数据；空列表时回退旧数据；清理时双箱删除。</td>
+          <td>使用无感；设置导出更稳，旧缓存不丢。</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>3.2 评论 / 弹幕 / 卡片</h3>
+    <table>
+      <thead>
+        <tr><th>文件</th><th>改动</th><th>用户体感</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="path"><code>pages/article/view.dart</code></td>
+          <td>横屏分栏按钮与关闭动态底栏时的 FAB 均受 <code>controller.showReply</code> 控制。</td>
+          <td>关评论后专栏页不再残留评论入口。</td>
+        </tr>
+        <tr>
+          <td class="path"><code>pages/dynamics/widgets/action_panel.dart</code></td>
+          <td>用 <code>StreamBuilder</code> 监听 <code>showArticleReply</code> / <code>showDynamicReply</code>；同时兼容 <code>commentType == 12</code> 与 <code>DYNAMIC_TYPE_ARTICLE</code>。</td>
+          <td>从设置页返回列表，评论按钮即时显隐。</td>
+        </tr>
+        <tr>
+          <td class="path"><code>pages/setting/models/custom_settings.dart</code></td>
+          <td>“一键开关弹幕”文案改为“视频/番剧弹幕及控件、直播弹幕”。</td>
+          <td>文案更准确（小改动）。</td>
+        </tr>
+        <tr>
+          <td class="path"><code>common/widgets/video_card/video_card_v.dart</code></td>
+          <td>Rcmd 竖向卡片统计行改为 <code>Expanded</code> + <code>FittedBox</code>，替换 <code>Spacer</code>。</td>
+          <td>窄屏统计行不再溢出。</td>
+        </tr>
+        <tr>
+          <td class="path"><code>pages/later/widgets/video_card_h_later.dart</code></td>
+          <td>统计 <code>Row</code> 外包 <code>FittedBox(scaleDown)</code>。</td>
+          <td>稍后再看卡片不再溢出。</td>
+        </tr>
+        <tr>
+          <td class="path"><code>pages/member_video/widgets/video_card_h_member_video.dart</code></td>
+          <td>统计 <code>Row</code> 外包 <code>FittedBox(scaleDown)</code>。</td>
+          <td>空间投稿卡片不再溢出。</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>3.3 自更新器与工程脚本</h3>
+    <table>
+      <thead>
+        <tr><th>文件</th><th>改动</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="path"><code>core/bili_update.dart</code></td>
+          <td>commit 链接读取 <code>target_commitish</code>；Android 按 <code>supportedAbis</code> 匹配 APK 并回退通用包；ABI 探测异常也继续回退；Windows 按钮保持 GitHub + Gitee。</td>
+          <td>更新下载更准，不再硬编码 main。</td>
+        </tr>
+        <tr>
+          <td class="path"><code>scripts/run-phone.ps1</code></td>
+          <td>3 处 <code>$devices = Get-RealDevices</code> 改为 <code>@(Get-RealDevices)</code>。</td>
+          <td>修复单台真机时序列号被拆成字符。</td>
+        </tr>
+        <tr>
+          <td class="path"><code>lib/scripts/patch.ps1</code></td>
+          <td>补 <code>GITHUB_WORKSPACE</code> 本地回退；优先读取 <code>PUB_CACHE</code>。</td>
+          <td>支持本地跨机运行补丁脚本。</td>
+        </tr>
+        <tr>
+          <td class="path"><code>.gitignore</code></td>
+          <td>忽略 <code>scripts/env/*.ps1</code>，保留 <code>default.ps1</code>。</td>
+          <td>避免把各机器专属环境配置提交。</td>
+        </tr>
+        <tr>
+          <td class="path"><code>core/bili_filter_engine.dart</code></td>
+          <td>去掉非空字段的多余 <code>?.</code> 与 <code>?? ''</code>。</td>
+          <td>清理 6 条 analyzer warning。</td>
+        </tr>
+        <tr>
+          <td class="path"><code>pages/search_panel/video/controller.dart</code></td>
+          <td>删除只写不读的 <code>_autoFetchRetryCount</code> 及其赋值。</td>
+          <td>清理 1 条 unused_field warning。</td>
+        </tr>
+        <tr>
+          <td class="path"><code>model/bili_feed_video_item.dart</code></td>
+          <td>删除未使用的 <code>model_owner.dart</code> 导入。</td>
+          <td>清理 unused_import。</td>
+        </tr>
+        <tr>
+          <td class="path"><code>router/app_pages.dart</code></td>
+          <td>删除未使用的 <code>bili_feed_setting_view.dart</code> 导入。</td>
+          <td>清理 unused_import。</td>
+        </tr>
+        <tr>
+          <td class="path"><code>ANTIGRAVITY_HANDOVER.md</code></td>
+          <td>更新日期与最新基线进度快照。</td>
+          <td>交接文档同步。</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>3.4 测试</h3>
+    <table>
+      <thead>
+        <tr><th>文件</th><th>改动 / 新增</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="path"><code>test/utils/filter_engine_22_test.dart</code></td>
+          <td>4 个视频构造改用 <code>SearchVideoItemModel.fromJson</code>，修复 8 个编译错误。</td>
+        </tr>
+        <tr>
+          <td class="path"><code>test/utils/accounts/deleted_account_test.dart</code></td>
+          <td><code>setUpAll</code> 中补开 <code>GStorage.setting</code> 与 <code>GStorage.localCache</code>，修复 2 个 <code>LateInitializationError</code>。</td>
+        </tr>
+        <tr>
+          <td class="path"><code>test/bili_feed/bili_feed_batch_allocator_test.dart</code> <span class="tag blue">新增</span></td>
+          <td>7 个测试覆盖 n=1/5/4/15/18/20 与非法输入，验证配额总和、轮转均匀性与游标。</td>
+        </tr>
+        <tr>
+          <td class="path"><code>test/bili_feed/bili_feed_storage_cache_test.dart</code> <span class="tag blue">新增</span></td>
+          <td>5 个测试覆盖旧 setting 读取、localCache 迁移、空列表回退、100 条截断、双箱清理。</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="phases">
+    <h2>四、阶段执行情况</h2>
+    <table>
+      <thead>
+        <tr><th>阶段</th><th>内容</th><th>结果</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>阶段一</td>
+          <td>脚本修复、忽略规则、2 个失效测试、12 条 warning</td>
+          <td><span class="tag green">完成</span></td>
+        </tr>
+        <tr>
+          <td>阶段二</td>
+          <td>选推配额/轮询/回绕、localCache 迁移</td>
+          <td><span class="tag green">完成</span></td>
+        </tr>
+        <tr>
+          <td>阶段三</td>
+          <td>专栏 showReply、ActionPanel 实时刷新、弹幕文案</td>
+          <td><span class="tag green">完成</span></td>
+        </tr>
+        <tr>
+          <td>阶段四</td>
+          <td>BiliUpdate 增强、3 个卡片防溢出、交接文档</td>
+          <td><span class="tag green">完成</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="decisions">
+    <h2>五、与施工单的偏差与决策</h2>
+
+    <h3>5.1 为跑通而必须补做的 2 处</h3>
+    <ul>
+      <li>
+        <strong><code>_autoFetchRetryCount</code></strong>：施工单只要求删字段声明，但 L192 仍有一处赋值；
+        只删声明会编译失败，因此连赋值一并删除。
+      </li>
+      <li>
+        <strong><code>deleted_account_test</code> 的初始化</strong>：施工单只让开 <code>GStorage.setting</code>，
+        但 <code>Pref.buvid</code> 还会读 <code>GStorage.localCache</code>，因此补开了 <code>localCache</code>。
+      </li>
+    </ul>
+
+    <h3>5.2 阶段二的 0 warning 与 device_info_plus</h3>
+    <p>
+      施工单阶段二要求 <code>dart analyze lib/bili_feed</code> 达到 0 Warning，
+      但任务 1.5 又要求保留 <code>device_info_plus</code> 未使用导入到阶段四。
+      因此阶段二会临时剩 1 条 warning；阶段四真正使用 <code>DeviceInfoPlugin</code> 后消失。
+      最终 <code>flutter analyze</code> 已为 0 Warning。
+    </p>
+
+    <h3>5.3 Windows 更新按钮已回退</h3>
+    <div class="callout warn">
+      <strong>按用户要求撤销</strong>
+      施工单原先要求 Windows 改为 <code>GitHub (zip)</code> + <code>GitHub (exe)</code> 并移除 Gitee。
+      现已恢复为原来的 <code>GitHub</code> + <code>Gitee</code> 两个按钮。
+      Android ABI 匹配与 commit 链接增强保持不变。
+    </div>
+
+    <h3>5.4 额外补强（超出施工单）</h3>
+    <ul>
+      <li>配额分配抽成纯函数并补 7 个单测，解决阶段二核心逻辑无自动化覆盖的问题。</li>
+      <li><code>getLastFeedItems</code> 增加“localCache 为空列表时回退旧 setting”的保护。</li>
+      <li>Android ABI 探测异常时不再直接跳最新 Release，仍继续走通用 APK 回退。</li>
+      <li>新增 5 个 localCache 迁移存储测试。</li>
+    </ul>
+  </section>
+
+  <section id="verify">
+    <h2>六、验证结果</h2>
+    <table>
+      <thead>
+        <tr><th>命令</th><th>结果</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>flutter analyze --no-pub</code></td>
+          <td><span class="tag green">0 Error / 0 Warning</span>，56 条 info（上游原有）</td>
+        </tr>
+        <tr>
+          <td><code>flutter test --no-pub</code></td>
+          <td><span class="tag green">75 个测试全部通过</span>（原 63 + 新增 12）</td>
+        </tr>
+        <tr>
+          <td><code>git status --short</code></td>
+          <td>19 个修改 + 3 个新增，<strong>未 commit、未 push</strong></td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="followup">
+    <h2>七、后续建议</h2>
+    <ul>
+      <li>代码层问题已全部收口；建议连接真机补一次选推烟雾测试（1 / 5 / 16 条规则，观察单批是否凑满 15 条、是否均匀轮转）。</li>
+      <li>真实 B 站网络补仓/回绕链路无法用单测覆盖，配额算法本身已由纯函数单测保障。</li>
+      <li>确认无误后可按项目规范提交；当前工作区改动均未暂存。</li>
+    </ul>
+  </section>
+
+  <footer>
+    PiliPlus 定制版改动总结 · 生成于 2026-12-09 · 单文件离线 HTML
+  </footer>
+</div>
+</body>
+</html>

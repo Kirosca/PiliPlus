@@ -29,21 +29,22 @@ class BiliFeedRule {
   });
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'keyword': keyword,
-        'enabled': enabled,
-        'order': order,
-        'currentPage': currentPage,
-      };
+    'id': id,
+    'keyword': keyword,
+    'enabled': enabled,
+    'order': order,
+    'currentPage': currentPage,
+  };
 
   factory BiliFeedRule.fromJson(Map<String, dynamic> json) => BiliFeedRule(
-        id: json['id'] as String? ??
-            DateTime.now().millisecondsSinceEpoch.toString(),
-        keyword: json['keyword'] as String? ?? '',
-        enabled: json['enabled'] as bool? ?? true,
-        order: json['order'] as int? ?? 0,
-        currentPage: json['currentPage'] as int? ?? 1,
-      );
+    id:
+        json['id'] as String? ??
+        DateTime.now().millisecondsSinceEpoch.toString(),
+    keyword: json['keyword'] as String? ?? '',
+    enabled: json['enabled'] as bool? ?? true,
+    order: json['order'] as int? ?? 0,
+    currentPage: json['currentPage'] as int? ?? 1,
+  );
 }
 
 /// 选推规则与缓存的本地持久化管理（基于 Hive `GStorage.setting`）
@@ -62,21 +63,23 @@ class BiliFeedStorage {
       ? SettingBoxKey.curatedFeedRules
       : '${SettingBoxKey.curatedFeedRules}_$channelId';
 
-  static String _lastDataKey(String channelId) =>
-      channelId == defaultChannelId
-          ? SettingBoxKey.curatedFeedLastData
-          : '${SettingBoxKey.curatedFeedLastData}_$channelId';
+  static String _lastDataKey(String channelId) => channelId == defaultChannelId
+      ? SettingBoxKey.curatedFeedLastData
+      : '${SettingBoxKey.curatedFeedLastData}_$channelId';
 
   /// 读取全部选推频道列表；首次升级时自动创建默认「选推」频道以无缝继承旧版规则与缓存
   static List<BiliFeedChannel> getChannels() {
     try {
       final raw = GStorage.setting.get(SettingBoxKey.curatedFeedChannels);
       if (raw is List && raw.isNotEmpty) {
-        final channels = raw
-            .whereType<Map>()
-            .map((e) => BiliFeedChannel.fromJson(Map<String, dynamic>.from(e)))
-            .toList()
-          ..sort((a, b) => a.order.compareTo(b.order));
+        final channels =
+            raw
+                .whereType<Map>()
+                .map(
+                  (e) => BiliFeedChannel.fromJson(Map<String, dynamic>.from(e)),
+                )
+                .toList()
+              ..sort((a, b) => a.order.compareTo(b.order));
         if (channels.isNotEmpty) {
           return channels;
         }
@@ -121,7 +124,8 @@ class BiliFeedStorage {
 
   /// 导入全频道打包配置，返回解析后的新频道列表
   static Future<List<BiliFeedChannel>> importAllChannelsData(
-      dynamic json) async {
+    dynamic json,
+  ) async {
     final List list;
     if (json is List) {
       list = json;
@@ -152,11 +156,13 @@ class BiliFeedStorage {
             rule.order = j;
             parsedRules.add(rule);
           } else if (r is String && r.trim().isNotEmpty) {
-            parsedRules.add(BiliFeedRule(
-              id: '${DateTime.now().microsecondsSinceEpoch}_${i}_$j',
-              keyword: r.trim(),
-              order: j,
-            ));
+            parsedRules.add(
+              BiliFeedRule(
+                id: '${DateTime.now().microsecondsSinceEpoch}_${i}_$j',
+                keyword: r.trim(),
+                order: j,
+              ),
+            );
           }
         }
       }
@@ -191,16 +197,17 @@ class BiliFeedStorage {
             id: DateTime.now().microsecondsSinceEpoch.toString(),
             keyword: item.toString(),
           );
-        }).toList()
-          ..sort((a, b) => a.order.compareTo(b.order));
+        }).toList()..sort((a, b) => a.order.compareTo(b.order));
 
         if (channelId == defaultChannelId) {
           // 历史版本旧默认词条迁移：清理或替换为当前版本默认规则
           bool migrated = false;
           final initialLen = rules.length;
-          rules.removeWhere((rule) =>
-              rule.keyword == '八极拳' ||
-              rule.keyword == '#"八极拳" -#"ai" -#"二次元" -#业余');
+          rules.removeWhere(
+            (rule) =>
+                rule.keyword == '八极拳' ||
+                rule.keyword == '#"八极拳" -#"ai" -#"二次元" -#业余',
+          );
           if (rules.length != initialLen) {
             migrated = true;
             for (int i = 0; i < rules.length; i++) {
@@ -228,14 +235,14 @@ class BiliFeedStorage {
           final currentKeywords = rules.map((r) => r.keyword).toList();
           if ((currentKeywords.length == 3 &&
               ((currentKeywords[0] == oldDefaults[0] &&
-                currentKeywords[1] == oldDefaults[1] &&
-                currentKeywords[2] == oldDefaults[2]) ||
-               (currentKeywords[0] == previousDefaults[0] &&
-                currentKeywords[1] == previousDefaults[1] &&
-                currentKeywords[2] == previousDefaults[2]) ||
-               (currentKeywords[0] == v4Defaults[0] &&
-                currentKeywords[1] == v4Defaults[1] &&
-                currentKeywords[2] == v4Defaults[2])))) {
+                      currentKeywords[1] == oldDefaults[1] &&
+                      currentKeywords[2] == oldDefaults[2]) ||
+                  (currentKeywords[0] == previousDefaults[0] &&
+                      currentKeywords[1] == previousDefaults[1] &&
+                      currentKeywords[2] == previousDefaults[2]) ||
+                  (currentKeywords[0] == v4Defaults[0] &&
+                      currentKeywords[1] == v4Defaults[1] &&
+                      currentKeywords[2] == v4Defaults[2])))) {
             return _generateDefaultRules();
           }
 
@@ -251,8 +258,9 @@ class BiliFeedStorage {
     return channelId == defaultChannelId ? _generateDefaultRules() : [];
   }
 
-  static List<BiliFeedRule> _generateDefaultRules(
-      {String channelId = defaultChannelId}) {
+  static List<BiliFeedRule> _generateDefaultRules({
+    String channelId = defaultChannelId,
+  }) {
     final defaults = defaultKeywords.asMap().entries.map((entry) {
       return BiliFeedRule(
         id: 'default_${channelId}_${entry.key}',
@@ -317,7 +325,8 @@ class BiliFeedStorage {
     final rules = getRules(channelId: channelId);
     bool changed = false;
     for (final rule in rules) {
-      if (pageMap.containsKey(rule.id) && rule.currentPage != pageMap[rule.id]) {
+      if (pageMap.containsKey(rule.id) &&
+          rule.currentPage != pageMap[rule.id]) {
         rule.currentPage = pageMap[rule.id]!;
         changed = true;
       }
@@ -333,8 +342,12 @@ class BiliFeedStorage {
     String channelId = defaultChannelId,
   }) async {
     try {
+      final key = _lastDataKey(channelId);
       final saveList = items.take(100).map((e) => e.toJson()).toList();
-      await GStorage.setting.put(_lastDataKey(channelId), saveList);
+      await GStorage.localCache.put(key, saveList);
+      if (GStorage.setting.containsKey(key)) {
+        await GStorage.setting.delete(key);
+      }
     } catch (_) {}
   }
 
@@ -343,11 +356,18 @@ class BiliFeedStorage {
     String channelId = defaultChannelId,
   }) {
     try {
-      final raw = GStorage.setting.get(_lastDataKey(channelId));
+      final key = _lastDataKey(channelId);
+      final cached = GStorage.localCache.get(key);
+      final raw = (cached is List && cached.isNotEmpty)
+          ? cached
+          : GStorage.setting.get(key);
       if (raw is List && raw.isNotEmpty) {
         return raw
-            .map((e) => BiliFeedVideoItemModel.fromJson(
-                Map<String, dynamic>.from(e as Map)))
+            .map(
+              (e) => BiliFeedVideoItemModel.fromJson(
+                Map<String, dynamic>.from(e as Map),
+              ),
+            )
             .toList();
       }
     } catch (_) {}
@@ -359,7 +379,11 @@ class BiliFeedStorage {
     String channelId = defaultChannelId,
   }) async {
     try {
-      await GStorage.setting.delete(_lastDataKey(channelId));
+      final key = _lastDataKey(channelId);
+      await GStorage.localCache.delete(key);
+      if (GStorage.setting.containsKey(key)) {
+        await GStorage.setting.delete(key);
+      }
     } catch (_) {}
   }
 }

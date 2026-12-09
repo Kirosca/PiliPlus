@@ -244,18 +244,22 @@ class VideoCardHMemberVideo extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 3),
-          Row(
-            spacing: 8,
-            children: [
-              StatWidget(
-                type: StatType.play,
-                value: videoItem.stat.view,
-              ),
-              StatWidget(
-                type: StatType.danmaku,
-                value: videoItem.stat.danmu,
-              ),
-            ],
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(
+              spacing: 8,
+              children: [
+                StatWidget(
+                  type: StatType.play,
+                  value: videoItem.stat.view,
+                ),
+                StatWidget(
+                  type: StatType.danmaku,
+                  value: videoItem.stat.danmu,
+                ),
+              ],
+            ),
           ),
         ],
       ),

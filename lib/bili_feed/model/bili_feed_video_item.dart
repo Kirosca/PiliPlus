@@ -1,4 +1,3 @@
-import 'package:PiliPlus/models/model_owner.dart';
 import 'package:PiliPlus/models/model_rec_video_item.dart';
 import 'package:PiliPlus/models/model_video.dart';
 import 'package:PiliPlus/models/search/result.dart';
@@ -11,14 +10,14 @@ class BiliFeedOwner extends BaseOwner {
   }
 
   Map<String, dynamic> toJson() => {
-        'mid': mid,
-        'name': name,
-      };
+    'mid': mid,
+    'name': name,
+  };
 
   factory BiliFeedOwner.fromJson(Map<String, dynamic> json) => BiliFeedOwner(
-        mid: json['mid'] as int?,
-        name: json['name'] as String?,
-      );
+    mid: json['mid'] as int?,
+    name: json['name'] as String?,
+  );
 }
 
 /// 选推视频统计数据模型（播放量、弹幕数、点赞数、收藏数、评论数）
@@ -39,20 +38,20 @@ class BiliFeedStat extends BaseStat {
   }
 
   Map<String, dynamic> toJson() => {
-        'view': view,
-        'danmu': danmu,
-        'like': like,
-        if (favorite != null) 'favorite': favorite,
-        if (reply != null) 'reply': reply,
-      };
+    'view': view,
+    'danmu': danmu,
+    'like': like,
+    if (favorite != null) 'favorite': favorite,
+    if (reply != null) 'reply': reply,
+  };
 
   factory BiliFeedStat.fromJson(Map<String, dynamic> json) => BiliFeedStat(
-        view: json['view'] as int?,
-        danmu: json['danmu'] as int?,
-        like: json['like'] as int?,
-        favorite: json['favorite'] as int?,
-        reply: json['reply'] as int?,
-      );
+    view: json['view'] as int?,
+    danmu: json['danmu'] as int?,
+    like: json['like'] as int?,
+    favorite: json['favorite'] as int?,
+    reply: json['reply'] as int?,
+  );
 }
 
 /// 选推信息流视频卡片模型（继承 BaseRcmdVideoItemModel，直接兼容通用 VideoCardV 渲染）
@@ -128,26 +127,26 @@ class BiliFeedVideoItemModel extends BaseRcmdVideoItemModel {
   }
 
   Map<String, dynamic> toJson() => {
-        'title': title,
-        'bvid': bvid,
-        'aid': aid,
-        'cid': cid,
-        'cover': cover,
-        'duration': duration,
-        'pubdate': pubdate,
-        'owner': (owner is BiliFeedOwner)
-            ? (owner as BiliFeedOwner).toJson()
-            : {'mid': owner.mid, 'name': owner.name},
-        'stat': (stat is BiliFeedStat)
-            ? (stat as BiliFeedStat).toJson()
-            : {'view': stat.view, 'danmu': stat.danmu, 'like': stat.like},
-        'goto': goto,
-        'uri': uri,
-        'rcmdReason': rcmdReason,
-        'fromKeyword': fromKeyword,
-        if (typename != null) 'typename': typename,
-        if (tag != null) 'tag': tag,
-      };
+    'title': title,
+    'bvid': bvid,
+    'aid': aid,
+    'cid': cid,
+    'cover': cover,
+    'duration': duration,
+    'pubdate': pubdate,
+    'owner': (owner is BiliFeedOwner)
+        ? (owner as BiliFeedOwner).toJson()
+        : {'mid': owner.mid, 'name': owner.name},
+    'stat': (stat is BiliFeedStat)
+        ? (stat as BiliFeedStat).toJson()
+        : {'view': stat.view, 'danmu': stat.danmu, 'like': stat.like},
+    'goto': goto,
+    'uri': uri,
+    'rcmdReason': rcmdReason,
+    'fromKeyword': fromKeyword,
+    if (typename != null) 'typename': typename,
+    if (tag != null) 'tag': tag,
+  };
 
   factory BiliFeedVideoItemModel.fromJson(Map<String, dynamic> json) =>
       BiliFeedVideoItemModel(

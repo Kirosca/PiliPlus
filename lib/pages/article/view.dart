@@ -384,7 +384,7 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
     }),
     actions: [
       const SizedBox(width: 4),
-      if (!isPortrait) ratioWidget(maxWidth),
+      if (!isPortrait && controller.showReply) ratioWidget(maxWidth),
       IconButton(
         tooltip: '浏览器打开',
         onPressed: () => PageUtils.inAppWebview(controller.url),
@@ -462,7 +462,7 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
 
   Widget _buildBottom() {
     if (!controller.showDynActionBar) {
-      return fabButton;
+      return controller.showReply ? fabButton : const SizedBox.shrink();
     }
 
     late final primary = theme.colorScheme.primary;

@@ -9,8 +9,6 @@ import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
-import 'package:PiliPlus/utils/utils.dart';
-import 'package:PiliPlus/common/widgets/custom_icon.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
@@ -90,13 +88,11 @@ abstract final class BiliUpdate {
       'assets': [
         {
           'name': 'app-release.apk',
-          'browser_download_url':
-              'https://github.com/Kirosca/PiliPlus/releases/download/v2.1.2-v4/app-release.apk',
+          'browser_download_url': 'https://github.com/Kirosca/PiliPlus/releases/download/v2.1.2-v4/app-release.apk',
         },
         {
           'name': 'PiliPlus_ios.ipa',
-          'browser_download_url':
-              'https://github.com/Kirosca/PiliPlus/releases/download/v2.1.2-v4/PiliPlus_ios.ipa',
+          'browser_download_url': 'https://github.com/Kirosca/PiliPlus/releases/download/v2.1.2-v4/PiliPlus_ios.ipa',
         },
       ],
     };
@@ -158,7 +154,8 @@ abstract final class BiliUpdate {
                               ),
                             ),
                           ),
-                          if (releaseName.isNotEmpty && releaseName != tagName) ...[
+                          if (releaseName.isNotEmpty &&
+                              releaseName != tagName) ...[
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
@@ -182,9 +179,17 @@ abstract final class BiliUpdate {
 
                     const SizedBox(height: 8),
                     TextButton(
-                      onPressed: () => PageUtils.launchURL(
-                        '${Constants.sourceCodeUrl}/commits/main',
-                      ),
+                      onPressed: () {
+                        final commitish = (data['target_commitish'] as String?)
+                            ?.trim();
+                        final branch =
+                            (commitish != null && commitish.isNotEmpty)
+                            ? commitish
+                            : 'main';
+                        PageUtils.launchURL(
+                          '${Constants.sourceCodeUrl}/commits/$branch',
+                        );
+                      },
                       child: Text(
                         "点击查看完整更新(commit)内容",
                         style: TextStyle(color: colorScheme.primary),
@@ -235,7 +240,10 @@ abstract final class BiliUpdate {
                           if (title?.contains('测试') == true) {
                             SmartDialog.showToast('测试提示：已模拟点击【不再提醒】');
                           } else {
-                            GStorage.setting.put(SettingBoxKey.autoUpdate, false);
+                            GStorage.setting.put(
+                              SettingBoxKey.autoUpdate,
+                              false,
+                            );
                           }
                         },
                         child: Text(
@@ -383,10 +391,16 @@ abstract final class BiliUpdate {
 
       // Bullets (*, -, +)
       final leadingSpaces = rawLine.length - rawLine.trimLeft().length;
-      final isSubBullet = leadingSpaces >= 2 &&
-          (trimmed.startsWith('* ') || trimmed.startsWith('- ') || trimmed.startsWith('+ '));
-      final isTopBullet = !isSubBullet &&
-          (trimmed.startsWith('* ') || trimmed.startsWith('- ') || trimmed.startsWith('+ '));
+      final isSubBullet =
+          leadingSpaces >= 2 &&
+          (trimmed.startsWith('* ') ||
+              trimmed.startsWith('- ') ||
+              trimmed.startsWith('+ '));
+      final isTopBullet =
+          !isSubBullet &&
+          (trimmed.startsWith('* ') ||
+              trimmed.startsWith('- ') ||
+              trimmed.startsWith('+ '));
 
       if (isTopBullet || isSubBullet) {
         final content = trimmed.substring(2).trim();
@@ -403,7 +417,9 @@ abstract final class BiliUpdate {
                 Text(
                   isSubBullet ? '◦ ' : '• ',
                   style: TextStyle(
-                    color: isSubBullet ? colorScheme.outline : colorScheme.primary,
+                    color: isSubBullet
+                        ? colorScheme.outline
+                        : colorScheme.primary,
                     fontSize: 13,
                     fontWeight: FontWeight.bold,
                     height: 1.45,
@@ -549,7 +565,9 @@ abstract final class BiliUpdate {
               margin: const EdgeInsets.symmetric(horizontal: 2),
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
               decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
+                color: colorScheme.surfaceContainerHighest.withValues(
+                  alpha: 0.6,
+                ),
                 borderRadius: BorderRadius.circular(4),
                 border: Border.all(
                   color: colorScheme.outlineVariant.withValues(alpha: 0.5),
@@ -593,7 +611,23 @@ abstract final class BiliUpdate {
         final List assets = data['assets'];
 
         if (Platform.isAndroid) {
-          for (Map<String, dynamic> item in assets) {
+          List<String> abis = const [];
+          try {
+            abis = (await DeviceInfoPlugin().androidInfo).supportedAbis;
+          } catch (_) {}
+          for (final abi in abis) {
+            for (final raw in assets) {
+              final item = Map<String, dynamic>.from(raw as Map);
+              final String name = item['name'] ?? '';
+              if (name.endsWith('.apk') && name.contains(abi)) {
+                PageUtils.launchURL(item['browser_download_url']);
+                return;
+              }
+            }
+          }
+          // 回退：兼容单通用包（如 app-release.apk）
+          for (final raw in assets) {
+            final item = Map<String, dynamic>.from(raw as Map);
             final String name = item['name'] ?? '';
             if (name.endsWith('.apk')) {
               PageUtils.launchURL(item['browser_download_url']);

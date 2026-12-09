@@ -121,8 +121,10 @@ class VideoCardV extends StatelessWidget {
                               left: 6,
                               child: ConstrainedBox(
                                 constraints: BoxConstraints(
-                                  maxWidth: (maxWidth - 12)
-                                      .clamp(0.0, double.infinity),
+                                  maxWidth: (maxWidth - 12).clamp(
+                                    0.0,
+                                    double.infinity,
+                                  ),
                                 ),
                                 child: qBadge,
                               ),
@@ -240,21 +242,33 @@ class VideoCardV extends StatelessWidget {
   static final longFormat = DateFormat('yy-M-d');
 
   Widget videoStat(ThemeData theme) {
-    return Row(
-      children: [
+    final statWidgets = <Widget>[
+      StatWidget(
+        type: .play,
+        value: videoItem.stat.view,
+      ),
+      if (videoItem.goto != 'picture') ...[
+        const SizedBox(width: 4),
         StatWidget(
-          type: .play,
-          value: videoItem.stat.view,
+          type: .danmaku,
+          value: videoItem.stat.danmu,
         ),
-        if (videoItem.goto != 'picture') ...[
-          const SizedBox(width: 4),
-          StatWidget(
-            type: .danmaku,
-            value: videoItem.stat.danmu,
+      ],
+    ];
+    if (videoItem is RcmdVideoItemModel) {
+      return Row(
+        children: [
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: statWidgets,
+              ),
+            ),
           ),
-        ],
-        if (videoItem is RcmdVideoItemModel) ...[
-          const Spacer(),
+          const SizedBox(width: 4),
           Text.rich(
             maxLines: 1,
             TextSpan(
@@ -271,7 +285,8 @@ class VideoCardV extends StatelessWidget {
           ),
           const SizedBox(width: 2),
         ],
-      ],
-    );
+      );
+    }
+    return Row(children: statWidgets);
   }
 }

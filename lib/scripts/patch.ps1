@@ -2,6 +2,10 @@ param(
     [string]$platform = ""
 )
 
+if (-not $env:GITHUB_WORKSPACE) {
+    $env:GITHUB_WORKSPACE = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+}
+
 $env:GIT_AUTHOR_NAME = "ci"
 $env:GIT_AUTHOR_EMAIL = "example@example.com"
 $env:GIT_COMMITTER_NAME = "ci"
@@ -243,6 +247,10 @@ switch ($platform.ToLower()) {
         $PubCacheDir = "$env:LOCALAPPDATA/Pub/Cache"
     }
     default {}
+}
+
+if ($env:PUB_CACHE) {
+    $PubCacheDir = $env:PUB_CACHE
 }
 
 try {

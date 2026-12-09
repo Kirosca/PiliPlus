@@ -80,14 +80,14 @@ if ($Connect -ne '' -and -not $TcpIp) {
     Set-Content -Path $cacheFile -Value $Connect -Encoding ASCII
 }
 
-$devices = Get-RealDevices
+$devices = @(Get-RealDevices)
 
 if ($devices.Count -eq 0 -and (Test-Path $cacheFile)) {
     $savedAddr = (Get-Content $cacheFile -Raw).Trim()
     if ($savedAddr -ne '') {
         Write-Host "Trying last saved wireless phone: $savedAddr ..." -ForegroundColor Yellow
         & $script:AdbBin connect $savedAddr | Out-Null
-        $devices = Get-RealDevices
+        $devices = @(Get-RealDevices)
     }
 }
 
@@ -109,7 +109,7 @@ if ($devices.Count -eq 0) {
         New-Item -ItemType Directory -Force -Path $script:TmpDir | Out-Null
         Set-Content -Path $cacheFile -Value $connAddr -Encoding ASCII
     }
-    $devices = Get-RealDevices
+    $devices = @(Get-RealDevices)
 }
 
 if ($devices.Count -eq 0) {

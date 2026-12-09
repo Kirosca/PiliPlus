@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:PiliPlus/bili_feed/core/bili_feed_request_scheduler.dart';
+import 'package:PiliPlus/bili_feed/core/bili_feed_batch_allocator.dart';
 import 'package:PiliPlus/bili_feed/core/bili_filter_engine.dart';
 import 'package:PiliPlus/bili_feed/core/chinese_converter.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
@@ -48,10 +49,9 @@ class _KeywordWorker {
     searchController.titleMatchOnly.value = true;
     searchController.dimmedMode.value = false;
     // 恢复上次持久化保存的分页游标；若历史游标越界（如 > 50 页）则归 1 防卡死
-    final safePage =
-        (rule.currentPage < 1 || rule.currentPage > maxValidPage)
-            ? 1
-            : rule.currentPage;
+    final safePage = (rule.currentPage < 1 || rule.currentPage > maxValidPage)
+        ? 1
+        : rule.currentPage;
     rule.currentPage = safePage;
     searchController.page = safePage;
   }
@@ -282,8 +282,7 @@ class BiliFeedController extends GetxController
         if (BiliFilterEngine.isClassroomVideo(item)) {
           return false;
         }
-        final title =
-            ChineseConverter.toSimplified(item.title.toLowerCase());
+        final title = ChineseConverter.toSimplified(item.title.toLowerCase());
         if (title.contains('充电专属') ||
             title.contains('充电专享') ||
             title.contains('包月充电')) {
@@ -296,8 +295,8 @@ class BiliFeedController extends GetxController
         final key = (item.bvid != null && item.bvid!.isNotEmpty)
             ? item.bvid!
             : (item.aid != null && item.aid != 0)
-                ? item.aid.toString()
-                : '';
+            ? item.aid.toString()
+            : '';
         if (key.isNotEmpty) {
           _addSeenId(key);
           if (item.fromKeyword != null) {
@@ -358,8 +357,8 @@ class BiliFeedController extends GetxController
     return (item.bvid != null && item.bvid!.isNotEmpty)
         ? item.bvid!
         : (item.aid != null && item.aid != 0)
-            ? item.aid.toString()
-            : item.id?.toString() ?? '';
+        ? item.aid.toString()
+        : item.id?.toString() ?? '';
   }
 
   /// 调度多词条 Worker 拉取并组装一批新视频（单批上限 15 条）
@@ -368,14 +367,16 @@ class BiliFeedController extends GetxController
     required BiliFeedRequestType requestType,
     required int epoch,
   }) {
-    return BiliFeedRequestScheduler.instance.schedule<List<BiliFeedVideoItemModel>>(
-      channelId: channelId,
-      channelOrder: _resolveChannelOrder(),
-      type: requestType,
-      task: (isCancelled) => _executeFetchBatch(
-        isCancelled: () => isCancelled() || epoch != _requestEpoch || isClosed,
-      ),
-    );
+    return BiliFeedRequestScheduler.instance
+        .schedule<List<BiliFeedVideoItemModel>>(
+          channelId: channelId,
+          channelOrder: _resolveChannelOrder(),
+          type: requestType,
+          task: (isCancelled) => _executeFetchBatch(
+            isCancelled: () =>
+                isCancelled() || epoch != _requestEpoch || isClosed,
+          ),
+        );
   }
 
   /// 实际执行单频道批次拉取
@@ -401,25 +402,26 @@ class BiliFeedController extends GetxController
     //    避免规则数不能整除 15 时在补仓阶段产生结构性缺货
     const int maxTotal = 15;
     final int n = _workers.length;
-    final int baseQuota = maxTotal ~/ n;
-    final int remainder = n <= maxTotal ? maxTotal % n : 0;
-    final List<int> quotas = List<int>.filled(
-      n,
-      math.max(1, baseQuota),
+    final quotaPlan = allocateFeedQuotas(
+      n: n,
+      maxTotal: maxTotal,
+      remainderOffset: _remainderOffset,
     );
-    if (remainder > 0) {
-      final start = _remainderOffset % n;
-      for (int r = 0; r < remainder; r++) {
-        quotas[(start + r) % n] += 1;
-      }
-      _remainderOffset = (start + remainder) % n;
-    }
+    final List<int> quotas = quotaPlan.quotas;
+    _remainderOffset = quotaPlan.nextOffset;
+
+    final List<BiliFeedVideoItemModel> batch = [];
+    final Set<String> batchIds = {};
 
     void clearWorkerGlobalSeen(_KeywordWorker worker) {
       if (worker.deliveredIds.isEmpty) return;
+      // 保留本批次刚被抽入 batch 的 ID，防止单页冷门词条在 Step 5b 回绕时误删本批已读集导致下轮死循环重推
+      final keepInBatch = worker.deliveredIds.intersection(batchIds);
       _globalSeenIds.removeAll(worker.deliveredIds);
-      worker.deliveredIds.clear();
-      // 保留其他尚未回绕 Worker 仍需去重的 ID
+      worker.deliveredIds
+        ..clear()
+        ..addAll(keepInBatch);
+      _globalSeenIds.addAll(keepInBatch);
       for (final other in _workers) {
         if (!identical(other, worker)) {
           _globalSeenIds.addAll(other.deliveredIds);
@@ -432,15 +434,15 @@ class BiliFeedController extends GetxController
       return key.isNotEmpty && _globalSeenIds.contains(key);
     }
 
-    // 3. 串行遍历各 Worker：先清理缓冲区内已看过的失效条目，有效库存不足配额时向 API 补仓
-    //    Worker 间间隔 100ms，降低并发请求触发 B 站风控的概率
+    // 3. 串行遍历本轮分配到配额的 Worker 补仓
     for (int i = 0; i < n; i++) {
       if (isCancelled()) return [];
+      final target = quotas[i];
+      if (target <= 0) continue;
       final worker = _workers[i];
       if (!worker.didWrap && worker.buffer.isNotEmpty) {
         worker.buffer.removeWhere(isSeenInGlobal);
       }
-      final target = quotas[i];
       if (worker.buffer.length < target) {
         await worker.replenish(
           target,
@@ -454,9 +456,6 @@ class BiliFeedController extends GetxController
     }
 
     if (isCancelled()) return [];
-
-    final List<BiliFeedVideoItemModel> batch = [];
-    final Set<String> batchIds = {};
 
     // 从指定 Worker 缓冲区抽取一条视频（未回绕时受 _globalSeenIds 去重约束；已回绕时仅在本批次内去重）
     bool tryTakeOne(_KeywordWorker worker) {
@@ -475,39 +474,43 @@ class BiliFeedController extends GetxController
           worker.deliveredIds.add(idKey);
           _addSeenId(idKey);
         }
-        batch.add(BiliFeedVideoItemModel.fromSearchItem(
-          item,
-          worker.rule.keyword,
-        ));
+        batch.add(
+          BiliFeedVideoItemModel.fromSearchItem(
+            item,
+            worker.rule.keyword,
+          ),
+        );
         return true;
       }
       return false;
     }
 
-    // 4. 第一阶段抽取：从每个 Worker 缓冲区最多提取其分配配额（含余数分摊）
-    if (baseQuota > 0) {
-      for (int i = 0; i < n; i++) {
-        final worker = _workers[i];
-        final quota = quotas[i];
-        int count = 0;
-        while (count < quota && tryTakeOne(worker)) {
-          count++;
-        }
+    // 4. 第一阶段抽取：按各 Worker 配额抽取
+    for (int i = 0; i < n; i++) {
+      final quota = quotas[i];
+      if (quota <= 0) continue;
+      final worker = _workers[i];
+      int count = 0;
+      while (count < quota && tryTakeOne(worker)) {
+        count++;
       }
     }
 
-    // 5a. 第二阶段补位（先消耗现有缓冲区）：若某些冷门/报错规则出货不足，
-    //     按缓冲区剩余存量从高到低依次补足空位直至凑满 15 条
+    // 5a. 第二阶段补位（Round-Robin 轮询现有缓冲区，避免单条大库存规则霸屏）
     int remainingSlots = maxTotal - batch.length;
     if (remainingSlots > 0) {
       final sortedWorkers = List<_KeywordWorker>.from(_workers)
         ..sort((a, b) => b.buffer.length.compareTo(a.buffer.length));
-
-      for (final worker in sortedWorkers) {
-        while (remainingSlots > 0 && tryTakeOne(worker)) {
-          remainingSlots--;
+      bool progressed = true;
+      while (remainingSlots > 0 && progressed) {
+        progressed = false;
+        for (final worker in sortedWorkers) {
+          if (remainingSlots <= 0) break;
+          if (tryTakeOne(worker)) {
+            remainingSlots--;
+            progressed = true;
+          }
         }
-        if (remainingSlots <= 0) break;
       }
     }
 
@@ -563,14 +566,16 @@ class BiliFeedController extends GetxController
     return (item.bvid != null && item.bvid!.isNotEmpty)
         ? item.bvid!
         : (item.aid != null && item.aid != 0)
-            ? item.aid.toString()
-            : '';
+        ? item.aid.toString()
+        : '';
   }
 
   /// 移除当前选推列表中与 [newBatch] 重复的旧视频，并同步修正分隔卡片索引
   void _removeDuplicatesFromItems(List<BiliFeedVideoItemModel> newBatch) {
-    final newKeys =
-        newBatch.map(_getItemFeedKey).where((k) => k.isNotEmpty).toSet();
+    final newKeys = newBatch
+        .map(_getItemFeedKey)
+        .where((k) => k.isNotEmpty)
+        .toSet();
     if (newKeys.isEmpty || items.isEmpty) return;
 
     for (int i = items.length - 1; i >= 0; i--) {
@@ -720,7 +725,10 @@ class BiliFeedController extends GetxController
     final newFingerprint = _calcRulesFingerprint(newRules);
     final bool hasPageReset = _workers.any(
       (oldW) => newRules.any(
-        (r) => r.id == oldW.rule.id && r.currentPage == 1 && oldW.rule.currentPage != 1,
+        (r) =>
+            r.id == oldW.rule.id &&
+            r.currentPage == 1 &&
+            oldW.rule.currentPage != 1,
       ),
     );
     if (newFingerprint == _rulesFingerprint && !hasPageReset) {
@@ -806,22 +814,42 @@ class BiliFeedController extends GetxController
     _isLoading = true;
     try {
       final int quota = math.max(1, 15 ~/ math.max(1, _workers.length));
-      final scheduledOk = await BiliFeedRequestScheduler.instance.schedule<bool>(
-        channelId: channelId,
-        channelOrder: _resolveChannelOrder(),
-        type: BiliFeedRequestType.refresh,
-        task: (isCancelled) async {
-          bool cancelled() =>
-              isCancelled() || epoch != _requestEpoch || isClosed;
-          for (final worker in addedWorkers) {
-            if (cancelled()) return false;
-            await worker.replenish(quota, isCancelled: cancelled);
-            if (cancelled()) return false;
-            await Future.delayed(const Duration(milliseconds: 100));
-          }
-          return !cancelled();
-        },
-      );
+      final scheduledOk = await BiliFeedRequestScheduler.instance
+          .schedule<bool>(
+            channelId: channelId,
+            channelOrder: _resolveChannelOrder(),
+            type: BiliFeedRequestType.refresh,
+            task: (isCancelled) async {
+              bool cancelled() =>
+                  isCancelled() || epoch != _requestEpoch || isClosed;
+              bool isSeenInGlobal(SearchVideoItemModel item) {
+                final key = _getIdKey(item);
+                return key.isNotEmpty && _globalSeenIds.contains(key);
+              }
+
+              for (final worker in addedWorkers) {
+                if (cancelled()) return false;
+                await worker.replenish(
+                  quota,
+                  isCancelled: cancelled,
+                  isAlreadySeen: isSeenInGlobal,
+                  onWrapped: () {
+                    if (worker.deliveredIds.isEmpty) return;
+                    _globalSeenIds.removeAll(worker.deliveredIds);
+                    worker.deliveredIds.clear();
+                    for (final other in _workers) {
+                      if (!identical(other, worker)) {
+                        _globalSeenIds.addAll(other.deliveredIds);
+                      }
+                    }
+                  },
+                );
+                if (cancelled()) return false;
+                await Future.delayed(const Duration(milliseconds: 100));
+              }
+              return !cancelled();
+            },
+          );
       if (scheduledOk != true || epoch != _requestEpoch || isClosed) return;
 
       final List<BiliFeedVideoItemModel> freshBatch = [];

@@ -6,11 +6,12 @@ import 'package:get/get.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
-String _formatGroupStatus(String desc, int enabled, int total) => switch (enabled) {
-  0 => '$desc（已全关）',
-  _ when enabled == total => '$desc（已全开）',
-  _ => '$desc（部分开启 $enabled/$total）',
-};
+String _formatGroupStatus(String desc, int enabled, int total) =>
+    switch (enabled) {
+      0 => '$desc（已全关）',
+      _ when enabled == total => '$desc（已全开）',
+      _ => '$desc（部分开启 $enabled/$total）',
+    };
 
 List<SettingsModel> get customSettings => [
   NormalModel(
@@ -48,9 +49,9 @@ List<SettingsModel> get customSettings => [
   ),
   GroupSwitchModel(
     title: '一键开关弹幕',
-    subtitle: '视频/番剧/直播弹幕及控件',
+    subtitle: '视频/番剧弹幕及控件、直播弹幕',
     getSubtitle: (enabled, total) =>
-        _formatGroupStatus('视频/番剧/直播弹幕及控件', enabled, total),
+        _formatGroupStatus('视频/番剧弹幕及控件、直播弹幕', enabled, total),
     leading: const Icon(CustomIcons.dm_settings),
     setKeys: const [
       SettingBoxKey.enableShowDanmaku,

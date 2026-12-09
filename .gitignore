@@ -156,3 +156,7 @@ dist
 test*
 !/test/
 !/test/**
+
+# Local machine debug profiles
+scripts/env/*.ps1
+!scripts/env/default.ps1

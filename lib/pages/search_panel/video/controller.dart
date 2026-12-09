@@ -141,7 +141,6 @@ class SearchVideoController
   void clearSeenVideoIds() => _seenVideoIds.clear();
 
   int _consecutiveEmptyCount = 0;
-  int _autoFetchRetryCount = 0;
   int _requestEpoch = 0;
 
   /// 客户端二次校验视频时长，兜底过滤登录态下 B 站强行插入的时长不匹配个性化推荐视频
@@ -162,6 +161,7 @@ class SearchVideoController
       VideoDurationType.hourPlus => d >= 3600,
     };
   }
+
   @override
   void onInit() {
     super.onInit();
@@ -189,7 +189,6 @@ class SearchVideoController
       dimmedVideoKeys.clear();
       _qualityEvalCache.clear();
       _consecutiveEmptyCount = 0;
-      _autoFetchRetryCount = 0;
     }
 
     try {
@@ -213,14 +212,17 @@ class SearchVideoController
             final List<SearchVideoItemModel> filteredList;
             if (useDimmed) {
               // 虚化显示模式：保留所有去重且符合时长的视频，标记未命中语法者以便半透明展示
-              final candidates = BiliFeedHook.applyFilter(
-                rawList,
-                keyword: keyword,
-                titleMatchOnly: false,
-                seenVideoIds: _seenVideoIds,
-              )
-                  .where((item) => _matchesDurationFilter(item, targetDuration))
-                  .toList();
+              final candidates =
+                  BiliFeedHook.applyFilter(
+                        rawList,
+                        keyword: keyword,
+                        titleMatchOnly: false,
+                        seenVideoIds: _seenVideoIds,
+                      )
+                      .where(
+                        (item) => _matchesDurationFilter(item, targetDuration),
+                      )
+                      .toList();
               final passed = BiliFeedHook.applyFilter(
                 candidates,
                 keyword: keyword,
@@ -235,14 +237,17 @@ class SearchVideoController
               }
               filteredList = candidates;
             } else {
-              filteredList = BiliFeedHook.applyFilter(
-                rawList,
-                keyword: keyword,
-                titleMatchOnly: titleMatchOnly.value,
-                seenVideoIds: _seenVideoIds,
-              )
-                  .where((item) => _matchesDurationFilter(item, targetDuration))
-                  .toList();
+              filteredList =
+                  BiliFeedHook.applyFilter(
+                        rawList,
+                        keyword: keyword,
+                        titleMatchOnly: titleMatchOnly.value,
+                        seenVideoIds: _seenVideoIds,
+                      )
+                      .where(
+                        (item) => _matchesDurationFilter(item, targetDuration),
+                      )
+                      .toList();
             }
             page++;
 
@@ -352,337 +357,339 @@ class SearchVideoController
         snapSizes: const [0.78],
         builder: (context, scrollController) => StatefulBuilder(
           builder: (context, setState) {
-          final theme = Theme.of(context);
-          Widget dateWidget([bool isFirst = true]) {
-            final enable =
-                pubTimeType == null &&
-                (isFirst ? customPubBeginDate : customPubEndDate);
-            return SearchText(
-              text: DateFormatUtils.longFormat.format(
-                isFirst ? pubBeginDate : pubEndDate,
-              ),
-              textAlign: TextAlign.center,
-              onTap: (text) {
-                showDatePicker(
-                  context: context,
-                  initialDate: isFirst ? pubBeginDate : pubEndDate,
-                  firstDate: isFirst ? DateTime(2009, 6, 26) : pubBeginDate,
-                  lastDate: isFirst ? pubEndDate : DateTime.now(),
-                ).then((selectedDate) {
-                  if (selectedDate != null) {
-                    if (isFirst) {
-                      customPubBeginDate = true;
-                      pubBeginDate = selectedDate;
-                    } else {
-                      customPubEndDate = true;
-                      pubEndDate = selectedDate;
-                    }
-                    pubTimeType = null;
-                    SmartDialog.dismiss();
-                    pubBegin =
-                        DateTime(
-                          pubBeginDate.year,
-                          pubBeginDate.month,
-                          pubBeginDate.day,
-                          0,
-                          0,
-                          0,
-                        ).millisecondsSinceEpoch ~/
-                        1000;
-                    pubEnd =
-                        DateTime(
-                          pubEndDate.year,
-                          pubEndDate.month,
-                          pubEndDate.day,
-                          23,
-                          59,
-                          59,
-                        ).millisecondsSinceEpoch ~/
-                        1000;
-                    setState(() {});
-                    onSortSearch(getBack: false);
-                  }
-                });
-              },
-              bgColor: enable
-                  ? theme.colorScheme.secondaryContainer
-                  : theme.colorScheme.outline.withValues(alpha: 0.1),
-              textColor: enable
-                  ? theme.colorScheme.onSecondaryContainer
-                  : theme.colorScheme.outline.withValues(alpha: 0.8),
-            );
-          }
-
-          return SingleChildScrollView(
-            controller: scrollController,
-            padding: EdgeInsets.only(
-              top: 4,
-              left: 16,
-              right: 16,
-              bottom: 32 + MediaQuery.viewPaddingOf(context).bottom,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SizedBox(height: 10),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text('🗝️ 筛选语法过滤', style: TextStyle(fontSize: 16)),
-                    Obx(
-                      () => Switch(
-                        value: titleMatchOnly.value,
-                        onChanged: (val) async {
-                          titleMatchOnly.value = val;
-                          await GStorage.setting.put(
-                            SettingBoxKey.searchFilterSyntax,
-                            val,
-                          );
-                          onSortSearch(getBack: false);
-                        },
-                      ),
-                    ),
-                  ],
+            final theme = Theme.of(context);
+            Widget dateWidget([bool isFirst = true]) {
+              final enable =
+                  pubTimeType == null &&
+                  (isFirst ? customPubBeginDate : customPubEndDate);
+              return SearchText(
+                text: DateFormatUtils.longFormat.format(
+                  isFirst ? pubBeginDate : pubEndDate,
                 ),
-                Obx(() {
-                  if (!titleMatchOnly.value) return const SizedBox.shrink();
-                  return Padding(
-                    padding: const EdgeInsets.only(left: 16),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          '└─ 虚化显示模糊内容',
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                        Switch(
-                          value: dimmedMode.value,
+                textAlign: TextAlign.center,
+                onTap: (text) {
+                  showDatePicker(
+                    context: context,
+                    initialDate: isFirst ? pubBeginDate : pubEndDate,
+                    firstDate: isFirst ? DateTime(2009, 6, 26) : pubBeginDate,
+                    lastDate: isFirst ? pubEndDate : DateTime.now(),
+                  ).then((selectedDate) {
+                    if (selectedDate != null) {
+                      if (isFirst) {
+                        customPubBeginDate = true;
+                        pubBeginDate = selectedDate;
+                      } else {
+                        customPubEndDate = true;
+                        pubEndDate = selectedDate;
+                      }
+                      pubTimeType = null;
+                      SmartDialog.dismiss();
+                      pubBegin =
+                          DateTime(
+                            pubBeginDate.year,
+                            pubBeginDate.month,
+                            pubBeginDate.day,
+                            0,
+                            0,
+                            0,
+                          ).millisecondsSinceEpoch ~/
+                          1000;
+                      pubEnd =
+                          DateTime(
+                            pubEndDate.year,
+                            pubEndDate.month,
+                            pubEndDate.day,
+                            23,
+                            59,
+                            59,
+                          ).millisecondsSinceEpoch ~/
+                          1000;
+                      setState(() {});
+                      onSortSearch(getBack: false);
+                    }
+                  });
+                },
+                bgColor: enable
+                    ? theme.colorScheme.secondaryContainer
+                    : theme.colorScheme.outline.withValues(alpha: 0.1),
+                textColor: enable
+                    ? theme.colorScheme.onSecondaryContainer
+                    : theme.colorScheme.outline.withValues(alpha: 0.8),
+              );
+            }
+
+            return SingleChildScrollView(
+              controller: scrollController,
+              padding: EdgeInsets.only(
+                top: 4,
+                left: 16,
+                right: 16,
+                bottom: 32 + MediaQuery.viewPaddingOf(context).bottom,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('🗝️ 筛选语法过滤', style: TextStyle(fontSize: 16)),
+                      Obx(
+                        () => Switch(
+                          value: titleMatchOnly.value,
                           onChanged: (val) async {
-                            dimmedMode.value = val;
+                            titleMatchOnly.value = val;
                             await GStorage.setting.put(
-                              SettingBoxKey.searchFilterDimmed,
+                              SettingBoxKey.searchFilterSyntax,
                               val,
                             );
                             onSortSearch(getBack: false);
                           },
                         ),
-                      ],
-                    ),
-                  );
-                }),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text('🏷️ 视频品质标签', style: TextStyle(fontSize: 16)),
-                    Obx(() {
-                      BiliQualityPrefs.version.value;
-                      return Switch(
-                        value: Pref.qualityBadgeSearch,
-                        onChanged: (val) async {
-                          await BiliQualityPrefs.setEnabled(
-                            SettingBoxKey.qualityBadgeSearch,
-                            val,
-                          );
-                          if (!val) clearQualityFilter();
-                          loadingState.refresh();
-                        },
-                      );
-                    }),
-                  ],
-                ),
-                Obx(() {
-                  BiliQualityPrefs.version.value;
-                  if (!Pref.qualityBadgeSearch) return const SizedBox.shrink();
-                  return Padding(
-                    padding: const EdgeInsets.only(left: 16),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              '├─ 标签可见范围：${Pref.qualityBadgeFullMode ? '📑 全部展示' : '✨ 仅精选'}',
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                            Switch(
-                              value: Pref.qualityBadgeFullMode,
-                              onChanged: (val) async {
-                                await BiliQualityPrefs.setEnabled(
-                                  SettingBoxKey.qualityBadgeFullMode,
-                                  val,
-                                );
-                                loadingState.refresh();
-                              },
-                            ),
-                          ],
-                        ),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              '└─ 封面显性评分',
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                            Switch(
-                              value: Pref.qualityBadgeShowScore,
-                              onChanged: (val) async {
-                                await BiliQualityPrefs.setEnabled(
-                                  SettingBoxKey.qualityBadgeShowScore,
-                                  val,
-                                );
-                                loadingState.refresh();
-                              },
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  );
-                }),
-                if (MediaQuery.sizeOf(context).width <= Grid.smallCardWidth * 2)
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text('📖 双列视频展示', style: TextStyle(fontSize: 16)),
-                      Obx(
-                        () => Switch(
-                          value: isGridMode.value,
-                          onChanged: (_) => toggleGridMode(),
-                        ),
                       ),
                     ],
                   ),
-                const Divider(),
-                const SizedBox(height: 10),
-                const Text('发布时间', style: TextStyle(fontSize: 16)),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: VideoPubTimeType.values.map(
-                    (e) {
-                      final isCurr = e == pubTimeType;
-                      return SearchText(
-                        text: e.label,
-                        onTap: (text) {
-                          pubTimeType = e;
-                          DateTime now = DateTime.now();
-                          if (e == VideoPubTimeType.all) {
-                            pubBegin = null;
-                            pubEnd = null;
-                          } else {
-                            pubBegin =
-                                DateTime(
-                                  now.year,
-                                  now.month,
-                                  now.day -
-                                      (e == VideoPubTimeType.day
-                                          ? 0
-                                          : e == VideoPubTimeType.week
-                                          ? 6
-                                          : 179),
-                                  0,
-                                  0,
-                                  0,
-                                ).millisecondsSinceEpoch ~/
-                                1000;
-                            pubEnd =
-                                DateTime(
-                                  now.year,
-                                  now.month,
-                                  now.day,
-                                  23,
-                                  59,
-                                  59,
-                                ).millisecondsSinceEpoch ~/
-                                1000;
-                          }
-                          onSortSearch();
-                        },
-                        bgColor: isCurr
-                            ? theme.colorScheme.secondaryContainer
-                            : null,
-                        textColor: isCurr
-                            ? theme.colorScheme.onSecondaryContainer
-                            : null,
-                      );
-                    },
-                  ).toList(),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  spacing: 8,
-                  children: [
-                    Expanded(child: dateWidget()),
-                    const Text('至', style: TextStyle(fontSize: 13)),
-                    Expanded(child: dateWidget(false)),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                const Text('内容时长', style: TextStyle(fontSize: 16)),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: VideoDurationType.values.map(
-                    (e) {
-                      final isCurr = e == videoDurationType;
-                      return SearchText(
-                        text: e.label,
-                        onTap: (_) {
-                          videoDurationType = e;
-                          onSortSearch(label: e.label);
-                        },
-                        bgColor: isCurr
-                            ? theme.colorScheme.secondaryContainer
-                            : null,
-                        textColor: isCurr
-                            ? theme.colorScheme.onSecondaryContainer
-                            : null,
-                      );
-                    },
-                  ).toList(),
-                ),
-                const SizedBox(height: 20),
-                const Text('内容分区', style: TextStyle(fontSize: 16)),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: VideoZoneType.values.map(
-                    (e) {
-                      final isCurr = e == videoZoneType;
-                      return SearchText(
-                        text: e.label,
-                        onTap: (_) {
-                          videoZoneType = e;
-                          onSortSearch(label: e.label);
-                        },
-                        bgColor: isCurr
-                            ? theme.colorScheme.secondaryContainer
-                            : null,
-                        textColor: isCurr
-                            ? theme.colorScheme.onSecondaryContainer
-                            : null,
-                      );
-                    },
-                  ).toList(),
-                ),
-              ],
-            ),
-          );
-        },
+                  Obx(() {
+                    if (!titleMatchOnly.value) return const SizedBox.shrink();
+                    return Padding(
+                      padding: const EdgeInsets.only(left: 16),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            '└─ 虚化显示模糊内容',
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          Switch(
+                            value: dimmedMode.value,
+                            onChanged: (val) async {
+                              dimmedMode.value = val;
+                              await GStorage.setting.put(
+                                SettingBoxKey.searchFilterDimmed,
+                                val,
+                              );
+                              onSortSearch(getBack: false);
+                            },
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('🏷️ 视频品质标签', style: TextStyle(fontSize: 16)),
+                      Obx(() {
+                        BiliQualityPrefs.version.value;
+                        return Switch(
+                          value: Pref.qualityBadgeSearch,
+                          onChanged: (val) async {
+                            await BiliQualityPrefs.setEnabled(
+                              SettingBoxKey.qualityBadgeSearch,
+                              val,
+                            );
+                            if (!val) clearQualityFilter();
+                            loadingState.refresh();
+                          },
+                        );
+                      }),
+                    ],
+                  ),
+                  Obx(() {
+                    BiliQualityPrefs.version.value;
+                    if (!Pref.qualityBadgeSearch)
+                      return const SizedBox.shrink();
+                    return Padding(
+                      padding: const EdgeInsets.only(left: 16),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                '├─ 标签可见范围：${Pref.qualityBadgeFullMode ? '📑 全部展示' : '✨ 仅精选'}',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                              Switch(
+                                value: Pref.qualityBadgeFullMode,
+                                onChanged: (val) async {
+                                  await BiliQualityPrefs.setEnabled(
+                                    SettingBoxKey.qualityBadgeFullMode,
+                                    val,
+                                  );
+                                  loadingState.refresh();
+                                },
+                              ),
+                            ],
+                          ),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                '└─ 封面显性评分',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                              Switch(
+                                value: Pref.qualityBadgeShowScore,
+                                onChanged: (val) async {
+                                  await BiliQualityPrefs.setEnabled(
+                                    SettingBoxKey.qualityBadgeShowScore,
+                                    val,
+                                  );
+                                  loadingState.refresh();
+                                },
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                  if (MediaQuery.sizeOf(context).width <=
+                      Grid.smallCardWidth * 2)
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text('📖 双列视频展示', style: TextStyle(fontSize: 16)),
+                        Obx(
+                          () => Switch(
+                            value: isGridMode.value,
+                            onChanged: (_) => toggleGridMode(),
+                          ),
+                        ),
+                      ],
+                    ),
+                  const Divider(),
+                  const SizedBox(height: 10),
+                  const Text('发布时间', style: TextStyle(fontSize: 16)),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: VideoPubTimeType.values.map(
+                      (e) {
+                        final isCurr = e == pubTimeType;
+                        return SearchText(
+                          text: e.label,
+                          onTap: (text) {
+                            pubTimeType = e;
+                            DateTime now = DateTime.now();
+                            if (e == VideoPubTimeType.all) {
+                              pubBegin = null;
+                              pubEnd = null;
+                            } else {
+                              pubBegin =
+                                  DateTime(
+                                    now.year,
+                                    now.month,
+                                    now.day -
+                                        (e == VideoPubTimeType.day
+                                            ? 0
+                                            : e == VideoPubTimeType.week
+                                            ? 6
+                                            : 179),
+                                    0,
+                                    0,
+                                    0,
+                                  ).millisecondsSinceEpoch ~/
+                                  1000;
+                              pubEnd =
+                                  DateTime(
+                                    now.year,
+                                    now.month,
+                                    now.day,
+                                    23,
+                                    59,
+                                    59,
+                                  ).millisecondsSinceEpoch ~/
+                                  1000;
+                            }
+                            onSortSearch();
+                          },
+                          bgColor: isCurr
+                              ? theme.colorScheme.secondaryContainer
+                              : null,
+                          textColor: isCurr
+                              ? theme.colorScheme.onSecondaryContainer
+                              : null,
+                        );
+                      },
+                    ).toList(),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    spacing: 8,
+                    children: [
+                      Expanded(child: dateWidget()),
+                      const Text('至', style: TextStyle(fontSize: 13)),
+                      Expanded(child: dateWidget(false)),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  const Text('内容时长', style: TextStyle(fontSize: 16)),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: VideoDurationType.values.map(
+                      (e) {
+                        final isCurr = e == videoDurationType;
+                        return SearchText(
+                          text: e.label,
+                          onTap: (_) {
+                            videoDurationType = e;
+                            onSortSearch(label: e.label);
+                          },
+                          bgColor: isCurr
+                              ? theme.colorScheme.secondaryContainer
+                              : null,
+                          textColor: isCurr
+                              ? theme.colorScheme.onSecondaryContainer
+                              : null,
+                        );
+                      },
+                    ).toList(),
+                  ),
+                  const SizedBox(height: 20),
+                  const Text('内容分区', style: TextStyle(fontSize: 16)),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: VideoZoneType.values.map(
+                      (e) {
+                        final isCurr = e == videoZoneType;
+                        return SearchText(
+                          text: e.label,
+                          onTap: (_) {
+                            videoZoneType = e;
+                            onSortSearch(label: e.label);
+                          },
+                          bgColor: isCurr
+                              ? theme.colorScheme.secondaryContainer
+                              : null,
+                          textColor: isCurr
+                              ? theme.colorScheme.onSecondaryContainer
+                              : null,
+                        );
+                      },
+                    ).toList(),
+                  ),
+                ],
+              ),
+            );
+          },
         ),
       ),
     );

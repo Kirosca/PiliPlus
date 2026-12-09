@@ -256,7 +256,8 @@ abstract final class BiliFilterEngine {
     final result = uniqueTerms.join(' ');
     return result.isEmpty
         ? ChineseConverter.toSimplified(
-            keyword.replaceAll(RegExp(r'[-#@|]'), ' ').trim())
+            keyword.replaceAll(RegExp(r'[-#@|]'), ' ').trim(),
+          )
         : result;
   }
 
@@ -271,7 +272,7 @@ abstract final class BiliFilterEngine {
 
     final filteredList = list.where((item) {
       // 0. 黑名单 UP 主一票否决（检查全局黑名单与本地偏好黑名单）
-      final authorMid = item.owner?.mid;
+      final authorMid = item.owner.mid;
       if (authorMid != null &&
           (GlobalData().blackMids.contains(authorMid) ||
               Pref.blackMids.contains(authorMid))) {
@@ -280,8 +281,8 @@ abstract final class BiliFilterEngine {
 
       // 规则存在时执行安检过滤（将视频标题、UP 主名、Tag 列表统一转简体小写后比对）
       if (query.hasRules) {
-        final videoTitle = cleanText(item.title ?? '');
-        final videoAuthor = cleanText(item.owner?.name ?? '');
+        final videoTitle = cleanText(item.title);
+        final videoAuthor = cleanText(item.owner.name ?? '');
         final rawTags = cleanText(item.tag ?? '');
         final tagList = rawTags
             .split(RegExp(r'[,，、\s]+'))
@@ -305,7 +306,7 @@ abstract final class BiliFilterEngine {
               if (ex.isExact
                   ? tagSet.contains(ex.val)
                   : (tagList.any((t) => t.contains(ex.val)) ||
-                      rawTags.contains(ex.val))) {
+                        rawTags.contains(ex.val))) {
                 return false;
               }
           }
@@ -317,29 +318,36 @@ abstract final class BiliFilterEngine {
           final anyBranchMatch = query.branches.any((branch) {
             // (1) 标题条件全满足 (AND)
             if (titleMatchOnly) {
-              final titleConds =
-                  branch.where((c) => c.target == FilterTarget.title);
-              final titleMatch = titleConds
-                  .every((c) => videoTitle.contains(c.val));
+              final titleConds = branch.where(
+                (c) => c.target == FilterTarget.title,
+              );
+              final titleMatch = titleConds.every(
+                (c) => videoTitle.contains(c.val),
+              );
               if (!titleMatch) return false;
             }
 
             // (2) 标签条件全满足 (AND)
-            final tagConds =
-                branch.where((c) => c.target == FilterTarget.tag);
-            final tagMatch = tagConds.every((c) => c.isExact
-                ? tagSet.contains(c.val)
-                : (tagList.any((t) => t.contains(c.val)) ||
-                    rawTags.contains(c.val)));
+            final tagConds = branch.where((c) => c.target == FilterTarget.tag);
+            final tagMatch = tagConds.every(
+              (c) => c.isExact
+                  ? tagSet.contains(c.val)
+                  : (tagList.any((t) => t.contains(c.val)) ||
+                        rawTags.contains(c.val)),
+            );
             if (!tagMatch) return false;
 
             // (3) 作者条件宽松匹配 (OR)：同一分支内满足任一指定 UP 主即可
-            final authorConds =
-                branch.where((c) => c.target == FilterTarget.author);
-            final authorMatch = authorConds.isEmpty ||
-                authorConds.any((c) => c.isExact
-                    ? videoAuthor == c.val
-                    : videoAuthor.contains(c.val));
+            final authorConds = branch.where(
+              (c) => c.target == FilterTarget.author,
+            );
+            final authorMatch =
+                authorConds.isEmpty ||
+                authorConds.any(
+                  (c) => c.isExact
+                      ? videoAuthor == c.val
+                      : videoAuthor.contains(c.val),
+                );
             return authorMatch;
           });
 
@@ -352,14 +360,14 @@ abstract final class BiliFilterEngine {
         final idKey = (item.bvid != null && item.bvid!.isNotEmpty)
             ? item.bvid
             : (item.aid != null && item.aid != 0)
-                ? item.aid.toString()
-                : (item.seasonId != null && item.seasonId != 0)
-                    ? 'season_${item.seasonId}'
-                    : (item.roomId != null && item.roomId != 0)
-                        ? 'room_${item.roomId}'
-                        : (item.id != null && item.id != 0)
-                            ? item.id.toString()
-                            : null;
+            ? item.aid.toString()
+            : (item.seasonId != null && item.seasonId != 0)
+            ? 'season_${item.seasonId}'
+            : (item.roomId != null && item.roomId != 0)
+            ? 'room_${item.roomId}'
+            : (item.id != null && item.id != 0)
+            ? item.id.toString()
+            : null;
 
         if (idKey != null && idKey.isNotEmpty) {
           if (seenVideoIds.contains(idKey)) {
@@ -383,7 +391,7 @@ abstract final class BiliFilterEngine {
   static bool isChargingVideo(SearchVideoItemModel item) {
     if (item.isCharging == true) return true;
     if (item.badge == '充电专属') return true;
-    final title = ChineseConverter.toSimplified((item.title ?? '').toLowerCase());
+    final title = ChineseConverter.toSimplified(item.title.toLowerCase());
     if (title.contains('充电专属') ||
         title.contains('充电专享') ||
         title.contains('包月充电')) {
@@ -414,7 +422,8 @@ abstract final class BiliFilterEngine {
       } catch (_) {}
     }
     final lowerUri = (uri ?? '').toLowerCase();
-    if (lowerUri.contains('/cheese/') || lowerUri.contains('bilibili://cheese')) {
+    if (lowerUri.contains('/cheese/') ||
+        lowerUri.contains('bilibili://cheese')) {
       return true;
     }
     return false;
