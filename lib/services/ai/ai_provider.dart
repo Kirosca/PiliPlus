@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/services/ai/ai_message.dart';
 import 'package:PiliPlus/services/ai/ai_usage.dart';
@@ -9,6 +11,29 @@ class AiChatResult {
 
   final String content;
   final AiUsage usage;
+}
+
+class AiBalanceItem {
+  const AiBalanceItem({
+    required this.currency,
+    required this.total,
+    this.granted = '',
+    this.toppedUp = '',
+  });
+
+  final String currency;
+  final String total;
+  final String granted;
+  final String toppedUp;
+}
+
+class AiBalanceInfo {
+  const AiBalanceInfo({required this.available, required this.items});
+
+  final bool available;
+  final List<AiBalanceItem> items;
+
+  bool get isEmpty => items.isEmpty;
 }
 
 class AiApiException implements Exception {
@@ -49,6 +74,13 @@ class AiProvider {
       baseUrl.isNotEmpty && apiKey.isNotEmpty && model.isNotEmpty;
 
   String get endpoint => '$baseUrl/chat/completions';
+
+  /// 余额查询端点。DeepSeek 为 `{站点}/user/balance`，不带 `/v1`。
+  String get balanceEndpoint {
+    var root = baseUrl;
+    if (root.endsWith('/v1')) root = root.substring(0, root.length - 3);
+    return '$root/user/balance';
+  }
 
   Options get _options => Options(
     headers: {
@@ -101,6 +133,88 @@ class AiProvider {
     }
   }
 
+  /// 流式对话（OpenAI 兼容 SSE）。
+  ///
+  /// [onDelta] 会在每次收到增量时回调当前累计的完整文本。
+  Future<AiChatResult> chatStream({
+    required List<AiMessage> messages,
+    double temperature = 0.3,
+    int? maxTokens,
+    void Function(String accumulated)? onDelta,
+  }) async {
+    if (!isConfigured) {
+      throw const AiApiException('请先在设置中填写 AI 接口地址、API Key 与模型');
+    }
+    final buffer = StringBuffer();
+    var usage = const AiUsage();
+    try {
+      final res = await Request.dio.post(
+        endpoint,
+        data: {
+          'model': model,
+          'messages': [for (final message in messages) message.toJson()],
+          'temperature': temperature,
+          'stream': true,
+          'stream_options': {'include_usage': true},
+          'max_tokens': ?maxTokens,
+        },
+        options: _options.copyWith(responseType: ResponseType.stream),
+      );
+      final body = res.data;
+      if (body is! ResponseBody) {
+        // 服务端忽略了 stream 参数，按普通响应处理。
+        final content = _contentOf(body);
+        if (content != null) {
+          onDelta?.call(content);
+          return AiChatResult(content: content, usage: _usageOf(body));
+        }
+        throw AiApiException(
+          _messageOf(body) ?? 'AI 接口返回内容为空',
+          statusCode: res.statusCode,
+        );
+      }
+      final lines = body.stream
+          .cast<List<int>>()
+          .transform(utf8.decoder)
+          .transform(const LineSplitter());
+      await for (final line in lines) {
+        final trimmed = line.trim();
+        if (trimmed.isEmpty) continue;
+        if (!trimmed.startsWith('data:')) {
+          final errorMessage = _messageOf(_tryDecode(trimmed));
+          if (errorMessage != null) throw AiApiException(errorMessage);
+          continue;
+        }
+        final payload = trimmed.substring(5).trim();
+        if (payload.isEmpty) continue;
+        if (payload == '[DONE]') break;
+        final json = _tryDecode(payload);
+        if (json is! Map) continue;
+        final usageMap = json['usage'];
+        if (usageMap is Map) usage = _parseUsageMap(usageMap);
+        final choices = json['choices'];
+        if (choices is! List || choices.isEmpty) continue;
+        final delta = (choices.first as Map)['delta'];
+        if (delta is! Map) continue;
+        final content = delta['content'];
+        if (content is String && content.isNotEmpty) {
+          buffer.write(content);
+          onDelta?.call(buffer.toString());
+        }
+      }
+      final content = buffer.toString();
+      if (content.trim().isEmpty) {
+        throw const AiApiException('AI 接口未返回内容');
+      }
+      return AiChatResult(content: content, usage: usage);
+    } on DioException catch (e) {
+      throw AiApiException(
+        _dioMessage(e),
+        statusCode: e.response?.statusCode,
+      );
+    }
+  }
+
   /// 获取接口支持的模型列表（OpenAI 兼容的 `/models`）。
   Future<List<String>> listModels() async {
     if (baseUrl.isEmpty || apiKey.isEmpty) {
@@ -136,6 +250,53 @@ class AiProvider {
       }
     }
     return ids.toList()..sort();
+  }
+
+  /// 查询账户余额（仅部分服务商支持）。
+  Future<AiBalanceInfo> fetchBalance() async {
+    if (baseUrl.isEmpty || apiKey.isEmpty) {
+      throw const AiApiException('请先填写接口地址与 API Key');
+    }
+    try {
+      final res = await Request.dio.get(
+        balanceEndpoint,
+        options: _options,
+      );
+      return parseBalance(res.data);
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) {
+        throw const AiApiException('当前接口不支持余额查询');
+      }
+      throw AiApiException(
+        _dioMessage(e),
+        statusCode: e.response?.statusCode,
+      );
+    }
+  }
+
+  static AiBalanceInfo parseBalance(Object? data) {
+    if (data is! Map) {
+      return const AiBalanceInfo(available: false, items: []);
+    }
+    final items = <AiBalanceItem>[];
+    final list = data['balance_infos'];
+    if (list is List) {
+      for (final item in list) {
+        if (item is! Map) continue;
+        items.add(
+          AiBalanceItem(
+            currency: item['currency']?.toString() ?? '',
+            total: item['total_balance']?.toString() ?? '',
+            granted: item['granted_balance']?.toString() ?? '',
+            toppedUp: item['topped_up_balance']?.toString() ?? '',
+          ),
+        );
+      }
+    }
+    return AiBalanceInfo(
+      available: data['is_available'] == true,
+      items: items,
+    );
   }
 
   /// 发送一条最小化请求，验证接口地址、Key 与模型是否可用。
@@ -194,10 +355,20 @@ class AiProvider {
     if (data is! Map) return const AiUsage();
     final usage = data['usage'];
     if (usage is! Map) return const AiUsage();
-    return AiUsage(
-      promptTokens: (usage['prompt_tokens'] as num?)?.toInt() ?? 0,
-      completionTokens: (usage['completion_tokens'] as num?)?.toInt() ?? 0,
-    );
+    return _parseUsageMap(usage);
+  }
+
+  AiUsage _parseUsageMap(Map usage) => AiUsage(
+    promptTokens: (usage['prompt_tokens'] as num?)?.toInt() ?? 0,
+    completionTokens: (usage['completion_tokens'] as num?)?.toInt() ?? 0,
+  );
+
+  Object? _tryDecode(String text) {
+    try {
+      return jsonDecode(text);
+    } catch (_) {
+      return null;
+    }
   }
 
   String _dioMessage(DioException error) {

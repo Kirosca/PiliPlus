@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:PiliPlus/pages/video/ai_summary/widgets/ai_frame_image.dart';
@@ -5,6 +6,7 @@ import 'package:PiliPlus/pages/video/ai_summary/widgets/ai_markdown_view.dart';
 import 'package:PiliPlus/pages/video/controller.dart';
 import 'package:PiliPlus/services/ai/ai_provider.dart';
 import 'package:PiliPlus/services/ai/ai_summary_cache.dart';
+import 'package:PiliPlus/services/ai/ai_summary_exporter.dart';
 import 'package:PiliPlus/services/ai/ai_summary_history.dart';
 import 'package:PiliPlus/services/ai/ai_summary_service.dart';
 import 'package:PiliPlus/services/ai/ai_usage.dart';
@@ -43,6 +45,10 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
   AiUsage _usage = const AiUsage();
   int _generatedAt = 0;
 
+  /// 当前播放章节的起始秒，用于同步高亮目录/章节项
+  final ValueNotifier<int> _chapterStart = ValueNotifier<int>(-1);
+  List<int> _chapters = const [];
+
   Set<String> get _formats => Pref.aiSummaryFormats
       .split(',')
       .where((element) => element.isNotEmpty)
@@ -54,6 +60,10 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
   @override
   void initState() {
     super.initState();
+    _positionWorker = ever<int>(
+      _videoCtr.plPlayerController.position,
+      _syncChapter,
+    );
     _cidWorker = ever<int>(_videoCtr.cid, (_) {
       if (!mounted) return;
       setState(() {
@@ -65,6 +75,7 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
         _idle = null;
         _transcriptRetried = false;
       });
+      _rebuildChapters();
       _bootstrap(switched: true);
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -73,6 +84,64 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
   }
 
   late final Worker _cidWorker;
+  late final Worker _positionWorker;
+
+  void _syncChapter(int seconds) {
+    final chapters = _chapters;
+    if (chapters.isEmpty) {
+      if (_chapterStart.value != -1) _chapterStart.value = -1;
+      return;
+    }
+    var current = -1;
+    for (final chapter in chapters) {
+      if (chapter <= seconds) {
+        current = chapter;
+      } else {
+        break;
+      }
+    }
+    if (_chapterStart.value != current) _chapterStart.value = current;
+  }
+
+  void _rebuildChapters() {
+    final content = _content;
+    if (content == null || content.isEmpty) {
+      _chapters = const [];
+      _chapterStart.value = -1;
+      return;
+    }
+    final set = <int>{};
+    for (final raw in content.split('\n')) {
+      final line = raw.trim();
+      final isHeading = line.startsWith('#');
+      final isListItem = RegExp(
+        r'^(?:[-*+]|\d+[.)])\s+',
+      ).hasMatch(line);
+      if (!isHeading && !isListItem) continue;
+      final match = RegExp(r'(\d{1,2}:\d{2}(?::\d{2})?)').firstMatch(line);
+      final seconds = match == null
+          ? null
+          : _timestampToSeconds(match.group(1)!);
+      if (seconds != null) set.add(seconds);
+    }
+    _chapters = set.toList()..sort();
+    _chapterStart.value = -1;
+    _syncChapter(_videoCtr.plPlayerController.position.value);
+  }
+
+  int? _timestampToSeconds(String value) {
+    final parts = value.split(':');
+    if (parts.length != 2 && parts.length != 3) return null;
+    final numbers = <int>[];
+    for (final part in parts) {
+      final number = int.tryParse(part);
+      if (number == null) return null;
+      numbers.add(number);
+    }
+    return numbers.length == 2
+        ? numbers[0] * 60 + numbers[1]
+        : numbers[0] * 3600 + numbers[1] * 60 + numbers[2];
+  }
 
   /// 进入面板时的初始行为：优先展示缓存；无缓存时根据设置决定自动生成还是等待点击。
   void _bootstrap({bool switched = false}) {
@@ -100,6 +169,7 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
     model: Pref.aiSummaryModel,
     style: Pref.aiSummaryStyle,
     formats: _formats,
+    promptExtra: Pref.aiSummaryCustomPrompt,
   );
 
   void _applyCached(AiSummaryCacheEntry cached) {
@@ -119,11 +189,14 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
         completionTokens: cached.completionTokens,
       );
     });
+    _rebuildChapters();
   }
 
   @override
   void dispose() {
     _cidWorker.dispose();
+    _positionWorker.dispose();
+    _chapterStart.dispose();
     super.dispose();
   }
 
@@ -152,6 +225,8 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
     final model = Pref.aiSummaryModel;
     final style = Pref.aiSummaryStyle;
     final formats = _formats;
+    final customPrompt = Pref.aiSummaryCustomPrompt;
+    final stream = Pref.aiSummaryStream;
 
     setState(() {
       _loading = true;
@@ -196,6 +271,18 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
         upName: upName,
         style: style,
         formats: formats,
+        customPrompt: customPrompt,
+        stream: stream,
+        onPartial: stream
+            ? (partial) {
+                if (mounted && _videoCtr.cid.value == cid) {
+                  setState(() {
+                    _content = partial;
+                    _stage = '正在生成（流式）';
+                  });
+                }
+              }
+            : null,
         subtitles: _videoCtr.subtitles,
         onProgress: (progress) {
           if (mounted && _videoCtr.cid.value == cid) {
@@ -222,6 +309,7 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
         createdAt: createdAt,
         promptTokens: result.usage.promptTokens,
         completionTokens: result.usage.completionTokens,
+        promptExtra: customPrompt,
       );
       await AiSummaryHistory.put(
         AiSummaryHistoryEntry(
@@ -241,6 +329,7 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
             model: model,
             style: style,
             formats: formats,
+            promptExtra: customPrompt,
           ),
         ),
       );
@@ -253,6 +342,7 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
         _usage = result.usage;
         _loading = false;
       });
+      _rebuildChapters();
     } on AiTranscriptException catch (e) {
       if (!mounted || _videoCtr.cid.value != cid) return;
       // 字幕可能还在加载：自动重试一次
@@ -341,6 +431,40 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
     SmartDialog.showToast('已复制总结内容');
   }
 
+  Future<void> _export() async {
+    final content = _content;
+    if (content == null || !mounted) return;
+    final title = _videoCtr.ugcIntroCtr.videoDetail.value.title ?? '';
+    await showModalBottomSheet(
+      context: context,
+      useSafeArea: true,
+      builder: (sheetContext) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(height: 8),
+          for (final format in AiExportFormat.values)
+            ListTile(
+              leading: const Icon(Icons.description_outlined),
+              title: Text(format.label),
+              onTap: () async {
+                Navigator.of(sheetContext).pop();
+                try {
+                  await AiSummaryExporter.export(
+                    title: title,
+                    markdown: content,
+                    format: format,
+                  );
+                } catch (e) {
+                  SmartDialog.showToast('导出失败：$e');
+                }
+              },
+            ),
+          const SizedBox(height: 12),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
@@ -374,7 +498,7 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
         },
       );
     }
-    if (_loading || (_content == null && _error == null)) {
+    if (_content == null && _error == null) {
       return _buildLoading(theme);
     }
     final error = _error;
@@ -421,6 +545,12 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
                 ),
               ),
               IconButton(
+                tooltip: '导出',
+                visualDensity: VisualDensity.compact,
+                onPressed: _export,
+                icon: const Icon(Icons.ios_share, size: 17),
+              ),
+              IconButton(
                 tooltip: '复制',
                 visualDensity: VisualDensity.compact,
                 onPressed: _copy,
@@ -450,6 +580,7 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
                   AiMarkdownView(
                     data: _content!,
                     onSeek: _seekTo,
+                    highlightSecond: _chapterStart,
                     frameBuilder: (seconds) => AiFrameImage(
                       bvid: _videoCtr.bvid,
                       cid: _videoCtr.cid.value,

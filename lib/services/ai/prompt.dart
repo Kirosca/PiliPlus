@@ -8,6 +8,9 @@ abstract final class AiPrompt {
     'minimal': '精简',
     'detailed': '详细',
     'tutorial': '教程',
+    'academic': '学术',
+    'minutes': '会议纪要',
+    'xiaohongshu': '小红书',
   };
 
   static const Map<String, String> formatLabels = {
@@ -23,6 +26,7 @@ abstract final class AiPrompt {
     required String segments,
     required String style,
     required Set<String> formats,
+    String customPrompt = '',
   }) {
     final buffer = StringBuffer()
       ..writeln('请根据下面的视频转录内容，生成一份结构化的中文 Markdown 笔记。')
@@ -64,8 +68,25 @@ abstract final class AiPrompt {
       ..write(switch (style) {
         'minimal' => '精简，只保留最重要的结论与要点，尽量短。',
         'tutorial' => '教程，按操作步骤组织，保留命令、参数和注意事项，便于照着复现。',
+        'academic' =>
+          '学术，使用严谨客观的书面语，突出研究问题、方法、证据与结论，'
+              '避免口语化表达与主观煽情。',
+        'minutes' =>
+          '会议纪要，按「议题—讨论要点—结论/待办」组织，'
+              '列出明确的责任人与后续行动项，去除寒暄。',
+        'xiaohongshu' =>
+          '小红书笔记，口语化、有亲和力，多用短句与 emoji，'
+              '开头给出吸引人的看点，正文分点列出干货，结尾给出互动引导。',
         _ => '详细，尽量完整记录每个部分的讨论与细节。',
       });
+    final extraPrompt = customPrompt.trim();
+    if (extraPrompt.isNotEmpty) {
+      buffer
+        ..writeln()
+        ..writeln()
+        ..writeln('附加要求（优先级最高，与以上要求冲突时以此为准）：')
+        ..write(extraPrompt);
+    }
     return buffer.toString();
   }
 

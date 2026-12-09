@@ -37,10 +37,23 @@ abstract final class AiSummaryCache {
     required String model,
     required String style,
     required Set<String> formats,
+    String promptExtra = '',
   }) {
     final sortedFormats = formats.toList()..sort();
     final formatKey = sortedFormats.join('+');
-    return '$prefix${bvid}_${cid}_${model.replaceAll('/', '_')}_${style}_$formatKey';
+    final extra = promptExtra.trim();
+    final extraSuffix = extra.isEmpty ? '' : '_p${_hash(extra)}';
+    return '$prefix${bvid}_${cid}_${model.replaceAll('/', '_')}_${style}_$formatKey$extraSuffix';
+  }
+
+  /// 稳定的轻量哈希（FNV-1a），用于把自定义提示词纳入缓存键。
+  static String _hash(String value) {
+    var hash = 0x811c9dc5;
+    for (final unit in value.codeUnits) {
+      hash ^= unit;
+      hash = (hash * 0x01000193) & 0xffffffff;
+    }
+    return hash.toRadixString(16);
   }
 
   static AiSummaryCacheEntry? read({
@@ -49,6 +62,7 @@ abstract final class AiSummaryCache {
     required String model,
     required String style,
     required Set<String> formats,
+    String promptExtra = '',
   }) => readByKey(
     buildKey(
       bvid: bvid,
@@ -56,6 +70,7 @@ abstract final class AiSummaryCache {
       model: model,
       style: style,
       formats: formats,
+      promptExtra: promptExtra,
     ),
   );
 
@@ -89,6 +104,7 @@ abstract final class AiSummaryCache {
     required int createdAt,
     int promptTokens = 0,
     int completionTokens = 0,
+    String promptExtra = '',
   }) {
     final key = buildKey(
       bvid: bvid,
@@ -96,9 +112,31 @@ abstract final class AiSummaryCache {
       model: model,
       style: style,
       formats: formats,
+      promptExtra: promptExtra,
     );
     return GStorage.localCache.put(
       key,
+      jsonEncode({
+        'content': content,
+        'model': model,
+        'createdAt': createdAt,
+        'promptTokens': promptTokens,
+        'completionTokens': completionTokens,
+      }),
+    );
+  }
+
+  /// 按已存在的 cacheKey 原样写入正文，用于从远端恢复。
+  static Future<void> writeRaw({
+    required String cacheKey,
+    required String content,
+    required String model,
+    required int createdAt,
+    int promptTokens = 0,
+    int completionTokens = 0,
+  }) {
+    return GStorage.localCache.put(
+      cacheKey,
       jsonEncode({
         'content': content,
         'model': model,

@@ -2,7 +2,9 @@ import 'package:PiliPlus/services/ai/ai_frame.dart';
 import 'package:PiliPlus/services/ai/ai_provider.dart';
 import 'package:PiliPlus/services/ai/ai_summary_cache.dart';
 import 'package:PiliPlus/services/ai/ai_summary_history.dart';
+import 'package:PiliPlus/services/ai/ai_summary_sync.dart';
 import 'package:PiliPlus/services/ai/ai_usage.dart';
+import 'package:PiliPlus/services/ai/prompt.dart';
 import 'package:PiliPlus/services/ai/request_chunker.dart';
 import 'package:PiliPlus/services/ai/transcript.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -51,6 +53,19 @@ void main() {
   });
 
   group('AiSummaryCache.buildKey', () {
+    test('自定义提示词参与缓存键', () {
+      String key({String extra = ''}) => AiSummaryCache.buildKey(
+        bvid: 'BV1xx411c7mD',
+        cid: 1,
+        model: 'deepseek-chat',
+        style: 'detailed',
+        formats: {'link'},
+        promptExtra: extra,
+      );
+      expect(key(), isNot(key(extra: '用表格对比')));
+      expect(key(extra: '用表格对比'), key(extra: ' 用表格对比 '));
+    });
+
     test('输出内容顺序不影响缓存键', () {
       final a = AiSummaryCache.buildKey(
         bvid: 'BV1xx411c7mD',
@@ -80,6 +95,68 @@ void main() {
           );
       expect(key(), isNot(key(model: 'gpt-4o-mini')));
       expect(key(), isNot(key(style: 'minimal')));
+    });
+  });
+
+  group('AiPrompt', () {
+    test('自定义提示词追加在末尾', () {
+      final prompt = AiPrompt.buildNote(
+        title: 't',
+        upName: 'u',
+        segments: '[00:00] 内容',
+        style: 'detailed',
+        formats: {'link'},
+        customPrompt: '用表格对比各方案',
+      );
+      expect(prompt, contains('附加要求'));
+      expect(prompt, contains('用表格对比各方案'));
+    });
+
+    test('新增风格可生成对应要求', () {
+      final prompt = AiPrompt.buildNote(
+        title: 't',
+        upName: 'u',
+        segments: '[00:00] 内容',
+        style: 'academic',
+        formats: const {},
+      );
+      expect(prompt, contains('学术'));
+    });
+  });
+
+  group('AiSummarySyncService', () {
+    test('拼接备份文件地址时去除末尾斜杠', () {
+      expect(
+        AiSummarySyncService.endpoint('https://dav.example.com/dav/'),
+        'https://dav.example.com/dav/PiliPlus_ai_summary.json',
+      );
+      expect(
+        AiSummarySyncService.endpoint(' https://dav.example.com/dav '),
+        'https://dav.example.com/dav/PiliPlus_ai_summary.json',
+      );
+    });
+  });
+
+  group('AiProvider.parseBalance', () {
+    test('解析余额列表', () {
+      final info = AiProvider.parseBalance({
+        'is_available': true,
+        'balance_infos': [
+          {
+            'currency': 'CNY',
+            'total_balance': '12.34',
+            'granted_balance': '2.00',
+            'topped_up_balance': '10.34',
+          },
+        ],
+      });
+      expect(info.available, isTrue);
+      expect(info.items, hasLength(1));
+      expect(info.items.first.total, '12.34');
+    });
+
+    test('异常结构返回空结果', () {
+      expect(AiProvider.parseBalance(null).isEmpty, isTrue);
     });
   });
 

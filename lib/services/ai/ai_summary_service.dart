@@ -44,6 +44,9 @@ class AiSummaryService {
     required String upName,
     required String style,
     required Set<String> formats,
+    String customPrompt = '',
+    bool stream = false,
+    void Function(String partial)? onPartial,
     List<Subtitle>? subtitles,
     void Function(AiSummaryProgress progress)? onProgress,
   }) async {
@@ -66,26 +69,33 @@ class AiSummaryService {
 
     final notes = <String>[];
     var usage = const AiUsage();
+    // 多块时逐块流式会反复覆盖界面，仅在单块时启用。
+    final useStream = stream && chunks.length == 1;
     for (var i = 0; i < chunks.length; i++) {
       onProgress?.call(
         AiSummaryProgress(
           chunks.length == 1 ? '正在生成总结' : '正在总结第 ${i + 1}/${chunks.length} 段',
         ),
       );
-      final result = await provider.chat(
-        messages: [
-          const AiMessage.system(AiPrompt.system),
-          AiMessage.user(
-            AiPrompt.buildNote(
-              title: title,
-              upName: upName,
-              segments: _formatSegments(chunks[i]),
-              style: style,
-              formats: formats,
-            ),
+      final messages = [
+        const AiMessage.system(AiPrompt.system),
+        AiMessage.user(
+          AiPrompt.buildNote(
+            title: title,
+            upName: upName,
+            segments: _formatSegments(chunks[i]),
+            style: style,
+            formats: formats,
+            customPrompt: customPrompt,
           ),
-        ],
-      );
+        ),
+      ];
+      final result = useStream
+          ? await provider.chatStream(
+              messages: messages,
+              onDelta: onPartial,
+            )
+          : await provider.chat(messages: messages);
       notes.add(result.content);
       usage = usage + result.usage;
     }

@@ -286,7 +286,12 @@ abstract final class SettingBoxKey {
       aiSummaryStyle = 'aiSummaryStyle',
       aiSummaryFormats = 'aiSummaryFormats',
       aiSummaryDefaultTab = 'aiSummaryDefaultTab',
-      aiSummaryAutoGenerate = 'aiSummaryAutoGenerate';
+      aiSummaryAutoGenerate = 'aiSummaryAutoGenerate',
+      aiSummaryCustomPrompt = 'aiSummaryCustomPrompt',
+      aiSummaryStream = 'aiSummaryStream',
+      aiSummaryWebDavUrl = 'aiSummaryWebDavUrl',
+      aiSummaryWebDavUser = 'aiSummaryWebDavUser',
+      aiSummaryWebDavPass = 'aiSummaryWebDavPass';
 }
 
 abstract final class LocalCacheKey {

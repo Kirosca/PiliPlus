@@ -1,6 +1,7 @@
 import 'package:PiliPlus/common/widgets/gesture/tap_gesture_recognizer.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 轻量 Markdown 渲染器。
@@ -14,6 +15,7 @@ class AiMarkdownView extends StatelessWidget {
     required this.data,
     this.onSeek,
     this.frameBuilder,
+    this.highlightSecond,
   });
 
   final String data;
@@ -23,6 +25,9 @@ class AiMarkdownView extends StatelessWidget {
 
   /// 处理 `*Screenshot-[mm:ss]` 标记时的画面构建器
   final Widget Function(int seconds)? frameBuilder;
+
+  /// 当前播放章节起始秒，用于目录/章节项高亮
+  final ValueListenable<int>? highlightSecond;
 
   @override
   Widget build(BuildContext context) {
@@ -57,6 +62,68 @@ class AiMarkdownView extends StatelessWidget {
     );
   }
 
+  Widget _buildList(
+    BuildContext context,
+    bool ordered,
+    List<String> items,
+    TextStyle base,
+  ) {
+    final theme = Theme.of(context);
+
+    Widget buildColumn(int? highlight) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < items.length; i++)
+            Container(
+              margin: const EdgeInsets.only(bottom: 3),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+              decoration: _isCurrentChapter(items[i], highlight)
+                  ? BoxDecoration(
+                      color: theme.colorScheme.primary.withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(4),
+                    )
+                  : null,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: ordered ? 22 : 14,
+                    child: Text(
+                      ordered ? '${i + 1}.' : '•',
+                      style: base.copyWith(color: theme.colorScheme.primary),
+                    ),
+                  ),
+                  Expanded(
+                    child: Text.rich(
+                      TextSpan(
+                        style: base,
+                        children: _inline(context, items[i], base),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      );
+    }
+
+    final listener = highlightSecond;
+    if (listener == null) return buildColumn(null);
+    return ValueListenableBuilder<int>(
+      valueListenable: listener,
+      builder: (context, value, _) => buildColumn(value),
+    );
+  }
+
+  bool _isCurrentChapter(String item, int? highlight) {
+    if (highlight == null || highlight < 0) return false;
+    final match = RegExp(r'(\d{1,2}:\d{2}(?::\d{2})?)').firstMatch(item);
+    if (match == null) return false;
+    return _parseTimestamp(match.group(1)!) == highlight;
+  }
+
   Widget _buildBlock(BuildContext context, _Block block) {
     final theme = Theme.of(context);
     final base = TextStyle(
@@ -64,7 +131,15 @@ class AiMarkdownView extends StatelessWidget {
       height: 1.55,
       color: theme.colorScheme.onSurface,
     );
+    return _buildBlockInner(context, block, theme, base);
+  }
 
+  Widget _buildBlockInner(
+    BuildContext context,
+    _Block block,
+    ThemeData theme,
+    TextStyle base,
+  ) {
     return switch (block) {
       _Heading(:final level, :final text) => Padding(
         padding: EdgeInsets.only(top: level <= 2 ? 8 : 4, bottom: 2),
@@ -88,34 +163,11 @@ class AiMarkdownView extends StatelessWidget {
       _Paragraph(:final text) => Text.rich(
         TextSpan(style: base, children: _inline(context, text, base)),
       ),
-      _List(:final ordered, :final items) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (var i = 0; i < items.length; i++)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 3),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: ordered ? 22 : 14,
-                    child: Text(
-                      ordered ? '${i + 1}.' : '•',
-                      style: base.copyWith(color: theme.colorScheme.primary),
-                    ),
-                  ),
-                  Expanded(
-                    child: Text.rich(
-                      TextSpan(
-                        style: base,
-                        children: _inline(context, items[i], base),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-        ],
+      _List(:final ordered, :final items) => _buildList(
+        context,
+        ordered,
+        items,
+        base,
       ),
       _Quote(:final text) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -179,7 +231,9 @@ class AiMarkdownView extends StatelessWidget {
       r'|(`[^`]+`)'
       r'|(\[[^\]]+\]\([^)]+\))'
       r'|(\*[^*\n]+\*)'
-      r'|(\[\d{1,2}:\d{2}(?::\d{2})?\])',
+      r'|(\[\d{1,2}:\d{2}(?::\d{2})?\])'
+      // 目录等场景常见的裸时间 / 全角括号时间：mm:ss / h:mm:ss
+      r'|((?<![\d:\[])\d{1,2}:\d{2}(?::\d{2})?(?![\d:\]]))',
     );
     var index = 0;
     for (final match in pattern.allMatches(text)) {
@@ -187,6 +241,27 @@ class AiMarkdownView extends StatelessWidget {
         spans.add(TextSpan(text: text.substring(index, match.start)));
       }
       final token = match.group(0)!;
+      if (match.group(6) != null) {
+        // 裸时间：与方括号时间一样可点击
+        final seconds = _parseTimestamp(token);
+        if (seconds != null && onSeek != null) {
+          spans.add(
+            TextSpan(
+              text: token,
+              style: TextStyle(
+                color: theme.colorScheme.primary,
+                fontWeight: FontWeight.w600,
+              ),
+              recognizer: NoDeadlineTapGestureRecognizer()
+                ..onTap = () => onSeek!(seconds),
+            ),
+          );
+        } else {
+          spans.add(TextSpan(text: token));
+        }
+        index = match.end;
+        continue;
+      }
       if (token.startsWith('**')) {
         spans.add(
           TextSpan(
@@ -209,18 +284,34 @@ class AiMarkdownView extends StatelessWidget {
         final mid = token.indexOf('](');
         final label = token.substring(1, mid);
         final url = token.substring(mid + 2, token.length - 1);
-        spans.add(
-          TextSpan(
-            text: label,
-            style: TextStyle(
-              color: theme.colorScheme.primary,
-              decoration: TextDecoration.underline,
-              decorationColor: theme.colorScheme.primary,
+        // 目录里的「章节链接」常带时间锚点，如 [#t=03:24]，直接当作时间戳跳转
+        final anchorSeconds = _parseAnchorSeconds(url);
+        if (anchorSeconds != null && onSeek != null) {
+          spans.add(
+            TextSpan(
+              text: label,
+              style: TextStyle(
+                color: theme.colorScheme.primary,
+                fontWeight: FontWeight.w600,
+              ),
+              recognizer: NoDeadlineTapGestureRecognizer()
+                ..onTap = () => onSeek!(anchorSeconds),
             ),
-            recognizer: NoDeadlineTapGestureRecognizer()
-              ..onTap = () => PageUtils.launchURL(url),
-          ),
-        );
+          );
+        } else {
+          spans.add(
+            TextSpan(
+              text: label,
+              style: TextStyle(
+                color: theme.colorScheme.primary,
+                decoration: TextDecoration.underline,
+                decorationColor: theme.colorScheme.primary,
+              ),
+              recognizer: NoDeadlineTapGestureRecognizer()
+                ..onTap = () => PageUtils.launchURL(url),
+            ),
+          );
+        }
       } else if (token.startsWith('*')) {
         spans.add(
           TextSpan(
@@ -253,6 +344,22 @@ class AiMarkdownView extends StatelessWidget {
       spans.add(TextSpan(text: text.substring(index)));
     }
     return spans;
+  }
+
+  /// 解析目录锚点里的时间，支持 `#t=03:24`、`#03:24`、`#t=204`（秒）。
+  int? _parseAnchorSeconds(String url) {
+    var value = url.trim();
+    if (value.isEmpty) return null;
+    if (!value.startsWith('#')) return null;
+    value = value.substring(1);
+    final queryIndex = value.indexOf('?');
+    if (queryIndex >= 0) value = value.substring(0, queryIndex);
+    final tIndex = value.indexOf('t=');
+    if (tIndex >= 0) value = value.substring(tIndex + 2);
+    value = value.trim();
+    if (value.isEmpty) return null;
+    if (RegExp(r'^\d+$').hasMatch(value)) return int.tryParse(value);
+    return _parseTimestamp(value);
   }
 
   int? _parseTimestamp(String value) {

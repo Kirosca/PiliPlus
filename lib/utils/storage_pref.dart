@@ -1219,4 +1219,19 @@ abstract final class Pref {
 
   static bool get aiSummaryAutoGenerate =>
       _setting.get(SettingBoxKey.aiSummaryAutoGenerate, defaultValue: false);
+
+  static String get aiSummaryCustomPrompt =>
+      _setting.get(SettingBoxKey.aiSummaryCustomPrompt, defaultValue: '');
+
+  static bool get aiSummaryStream =>
+      _setting.get(SettingBoxKey.aiSummaryStream, defaultValue: false);
+
+  static String get aiSummaryWebDavUrl =>
+      _setting.get(SettingBoxKey.aiSummaryWebDavUrl, defaultValue: '');
+
+  static String get aiSummaryWebDavUser =>
+      _setting.get(SettingBoxKey.aiSummaryWebDavUser, defaultValue: '');
+
+  static String get aiSummaryWebDavPass =>
+      _setting.get(SettingBoxKey.aiSummaryWebDavPass, defaultValue: '');
 }

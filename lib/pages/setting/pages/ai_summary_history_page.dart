@@ -4,6 +4,7 @@ import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:PiliPlus/pages/video/ai_summary/widgets/ai_frame_image.dart';
 import 'package:PiliPlus/pages/video/ai_summary/widgets/ai_markdown_view.dart';
 import 'package:PiliPlus/services/ai/ai_summary_cache.dart';
+import 'package:PiliPlus/services/ai/ai_summary_exporter.dart';
 import 'package:PiliPlus/services/ai/ai_summary_history.dart';
 import 'package:PiliPlus/services/ai/ai_usage.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
@@ -21,6 +22,8 @@ class AiSummaryHistoryPage extends StatefulWidget {
 class _AiSummaryHistoryPageState extends State<AiSummaryHistoryPage> {
   late List<AiSummaryHistoryEntry> _entries = AiSummaryHistory.load();
   late AiSummaryStorageStats _stats = AiSummaryHistory.stats();
+  final TextEditingController _search = TextEditingController();
+  String _query = '';
 
   @override
   void initState() {
@@ -28,6 +31,23 @@ class _AiSummaryHistoryPageState extends State<AiSummaryHistoryPage> {
     AiSummaryHistory.ensureMigrated().then((_) {
       if (mounted) _reload();
     });
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  List<AiSummaryHistoryEntry> get _filtered {
+    final query = _query.trim().toLowerCase();
+    if (query.isEmpty) return _entries;
+    return _entries.where((entry) {
+      return entry.title.toLowerCase().contains(query) ||
+          entry.upName.toLowerCase().contains(query) ||
+          entry.model.toLowerCase().contains(query) ||
+          entry.bvid.toLowerCase().contains(query);
+    }).toList();
   }
 
   void _reload() {
@@ -124,6 +144,7 @@ class _AiSummaryHistoryPageState extends State<AiSummaryHistoryPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final filtered = _filtered;
     return SimpleScaffold(
       appBar: AppBar(
         title: const Text('AI 总结记录'),
@@ -137,46 +158,15 @@ class _AiSummaryHistoryPageState extends State<AiSummaryHistoryPage> {
         child: Column(
           children: [
             if (_entries.isNotEmpty) _buildStatsHeader(theme),
+            if (_entries.isNotEmpty) _buildSearchBar(theme),
             Expanded(
-              child: _entries.isEmpty
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 32),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.history,
-                              size: 40,
-                              color: theme.colorScheme.outline,
-                            ),
-                            const SizedBox(height: 14),
-                            const Text(
-                              '还没有生成过总结',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              '在视频详情页的「AI 总结」标签页生成后，会出现在这里。',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                height: 1.55,
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    )
+              child: filtered.isEmpty
+                  ? _buildEmpty(theme)
                   : ListView.separated(
                       padding: EdgeInsets.only(
                         bottom: 24 + MediaQuery.viewPaddingOf(context).bottom,
                       ),
-                      itemCount: _entries.length,
+                      itemCount: filtered.length,
                       separatorBuilder: (_, _) => Divider(
                         height: 1,
                         indent: 16,
@@ -184,7 +174,7 @@ class _AiSummaryHistoryPageState extends State<AiSummaryHistoryPage> {
                         color: theme.dividerColor.withValues(alpha: 0.4),
                       ),
                       itemBuilder: (context, index) {
-                        final entry = _entries[index];
+                        final entry = filtered[index];
                         return InkWell(
                           onTap: () => _showActions(entry),
                           child: Padding(
@@ -255,6 +245,74 @@ class _AiSummaryHistoryPageState extends State<AiSummaryHistoryPage> {
     );
   }
 
+  Widget _buildSearchBar(ThemeData theme) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: TextField(
+        controller: _search,
+        textInputAction: TextInputAction.search,
+        onChanged: (value) => setState(() => _query = value),
+        decoration: InputDecoration(
+          isDense: true,
+          hintText: '搜索标题、UP 主或模型',
+          prefixIcon: const Icon(Icons.search, size: 20),
+          suffixIcon: _query.isEmpty
+              ? null
+              : IconButton(
+                  tooltip: '清除',
+                  onPressed: () {
+                    _search.clear();
+                    setState(() => _query = '');
+                  },
+                  icon: const Icon(Icons.close, size: 18),
+                ),
+          border: const OutlineInputBorder(
+            borderRadius: BorderRadius.all(Radius.circular(8)),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmpty(ThemeData theme) {
+    final searching = _entries.isNotEmpty;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              searching ? Icons.search_off : Icons.history,
+              size: 40,
+              color: theme.colorScheme.outline,
+            ),
+            const SizedBox(height: 14),
+            Text(
+              searching ? '没有匹配的记录' : '还没有生成过总结',
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              searching
+                  ? '换个关键词试试，支持标题、UP 主、模型名与 BV 号。'
+                  : '在视频详情页的「AI 总结」标签页生成后，会出现在这里。',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.55,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildStatsHeader(ThemeData theme) {
     return Container(
       width: double.infinity,
@@ -308,6 +366,37 @@ class AiSummaryDetailPage extends StatelessWidget {
     );
   }
 
+  Future<void> _showExport(BuildContext context, String markdown) async {
+    await showModalBottomSheet(
+      context: context,
+      useSafeArea: true,
+      builder: (sheetContext) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(height: 8),
+          for (final format in AiExportFormat.values)
+            ListTile(
+              leading: const Icon(Icons.description_outlined),
+              title: Text(format.label),
+              onTap: () async {
+                Navigator.of(sheetContext).pop();
+                try {
+                  await AiSummaryExporter.export(
+                    title: entry.title,
+                    markdown: markdown,
+                    format: format,
+                  );
+                } catch (e) {
+                  SmartDialog.showToast('导出失败：$e');
+                }
+              },
+            ),
+          const SizedBox(height: 12),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -320,6 +409,12 @@ class AiSummaryDetailPage extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
         ),
         actions: [
+          if (cached != null)
+            IconButton(
+              tooltip: '导出',
+              onPressed: () => _showExport(context, cached.content),
+              icon: const Icon(Icons.ios_share),
+            ),
           IconButton(
             tooltip: '播放视频',
             onPressed: _play,
