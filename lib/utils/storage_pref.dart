@@ -402,16 +402,16 @@ abstract final class Pref {
       _setting.get(SettingBoxKey.showRelatedVideo, defaultValue: true);
 
   static bool get showVideoReply =>
-      _setting.get(SettingBoxKey.showVideoReply, defaultValue: true);
+      _setting.get(SettingBoxKey.showVideoReply, defaultValue: false);
 
   static bool get showBangumiReply =>
-      _setting.get(SettingBoxKey.showBangumiReply, defaultValue: true);
+      _setting.get(SettingBoxKey.showBangumiReply, defaultValue: false);
 
   static bool get showDynamicReply =>
-      _setting.get(SettingBoxKey.showDynamicReply, defaultValue: true);
+      _setting.get(SettingBoxKey.showDynamicReply, defaultValue: false);
 
   static bool get showArticleReply =>
-      _setting.get(SettingBoxKey.showArticleReply, defaultValue: true);
+      _setting.get(SettingBoxKey.showArticleReply, defaultValue: false);
 
   static bool get alwaysExpandIntroPanel =>
       _setting.get(SettingBoxKey.alwaysExpandIntroPanel, defaultValue: false);
@@ -752,13 +752,13 @@ abstract final class Pref {
   );
 
   static bool get enableShowDanmaku =>
-      _setting.get(SettingBoxKey.enableShowDanmaku, defaultValue: true);
+      _setting.get(SettingBoxKey.enableShowDanmaku, defaultValue: false);
 
   static bool get showDanmakuControls =>
-      _setting.get(SettingBoxKey.showDanmakuControls, defaultValue: true);
+      _setting.get(SettingBoxKey.showDanmakuControls, defaultValue: false);
 
   static bool get enableShowLiveDanmaku =>
-      _setting.get(SettingBoxKey.enableShowLiveDanmaku, defaultValue: true);
+      _setting.get(SettingBoxKey.enableShowLiveDanmaku, defaultValue: false);
 
   static bool get enableQuickFav =>
       _setting.get(SettingBoxKey.enableQuickFav, defaultValue: false);

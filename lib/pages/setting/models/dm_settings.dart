@@ -19,7 +19,7 @@ List<SettingsModel> get dmSettings => [
     subtitle: '是否展示弹幕',
     leading: const Icon(CustomIcons.dm_settings),
     setKey: SettingBoxKey.enableShowDanmaku,
-    defaultVal: true,
+    defaultVal: false,
     onChanged: (value) {
       if (value && !Pref.showDanmakuControls) {
         GStorage.setting.put(SettingBoxKey.showDanmakuControls, true);
@@ -31,7 +31,7 @@ List<SettingsModel> get dmSettings => [
     subtitle: '是否展示弹幕相关按钮',
     leading: const Icon(CustomIcons.dm_off),
     setKey: SettingBoxKey.showDanmakuControls,
-    defaultVal: true,
+    defaultVal: false,
     onChanged: (value) {
       if (!value && Pref.enableShowDanmaku) {
         GStorage.setting.put(SettingBoxKey.enableShowDanmaku, false);

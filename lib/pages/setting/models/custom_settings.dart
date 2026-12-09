@@ -40,6 +40,7 @@ List<SettingsModel> get customSettings => [
     getSubtitle: (enabled, total) =>
         _formatGroupStatus('视频/番剧/动态/专栏评论', enabled, total),
     leading: const Icon(MdiIcons.commentTextOutline),
+    defaultVal: false,
     setKeys: const [
       SettingBoxKey.showVideoReply,
       SettingBoxKey.showBangumiReply,
@@ -53,6 +54,7 @@ List<SettingsModel> get customSettings => [
     getSubtitle: (enabled, total) =>
         _formatGroupStatus('视频/番剧弹幕/直播弹幕', enabled, total),
     leading: const Icon(CustomIcons.dm_settings),
+    defaultVal: false,
     setKeys: const [
       SettingBoxKey.enableShowDanmaku,
       SettingBoxKey.showDanmakuControls,
