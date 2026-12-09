@@ -49,7 +49,12 @@ abstract final class AiPrompt {
       ..writeln();
 
     final extras = <String>[
-      if (formats.contains('toc')) '- 在正文开头生成一个基于二级标题的目录。',
+      if (formats.contains('toc'))
+        formats.contains('link')
+            ? '- 在正文开头生成目录，每个目录项写成「- 章节标题 *Content-[mm:ss]」，'
+                  '不要使用 Markdown 锚点链接（如 `[标题](#标题)`）。'
+            : '- 在正文开头生成一个基于二级标题的目录，使用普通列表项，'
+                  '不要使用 Markdown 锚点链接（如 `[标题](#标题)`）。',
       if (formats.contains('link'))
         '- 每个二级标题末尾必须追加该章节开始时间，格式为 `*Content-[mm:ss]`，'
             '例如：`## 主要观点 *Content-[03:24]`。时间必须取自转录内容中真实出现的时间。',

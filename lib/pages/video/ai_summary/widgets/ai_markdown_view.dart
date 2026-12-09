@@ -298,6 +298,14 @@ class AiMarkdownView extends StatelessWidget {
                 ..onTap = () => onSeek!(anchorSeconds),
             ),
           );
+        } else if (url.startsWith('#')) {
+          // 站内锚点但解析不出时间（如 #ai-总结）：不调用外部浏览器，避免报错
+          spans.add(
+            TextSpan(
+              text: label,
+              style: TextStyle(color: theme.colorScheme.onSurface),
+            ),
+          );
         } else {
           spans.add(
             TextSpan(
@@ -346,7 +354,8 @@ class AiMarkdownView extends StatelessWidget {
     return spans;
   }
 
-  /// 解析目录锚点里的时间，支持 `#t=03:24`、`#03:24`、`#t=204`（秒）。
+  /// 解析目录锚点里的时间，支持 `#t=03:24`、`#03:24`、`#t=204`（秒），
+  /// 以及模型常见的 `#标题-content-0000`（MMSS）格式。
   int? _parseAnchorSeconds(String url) {
     var value = url.trim();
     if (value.isEmpty) return null;
@@ -354,6 +363,24 @@ class AiMarkdownView extends StatelessWidget {
     value = value.substring(1);
     final queryIndex = value.indexOf('?');
     if (queryIndex >= 0) value = value.substring(0, queryIndex);
+
+    // 形如 #标题-content-0000 / #标题-content-0115（分钟+秒）
+    final contentMatch = RegExp(
+      r'-content-(\d{3,6})$',
+      caseSensitive: false,
+    ).firstMatch(value);
+    if (contentMatch != null) {
+      final digits = contentMatch.group(1)!;
+      final tail = digits.length >= 4
+          ? digits.substring(digits.length - 4)
+          : digits.padLeft(4, '0');
+      final minutes = int.tryParse(tail.substring(0, 2));
+      final seconds = int.tryParse(tail.substring(2, 4));
+      if (minutes != null && seconds != null) {
+        return minutes * 60 + seconds;
+      }
+    }
+
     final tIndex = value.indexOf('t=');
     if (tIndex >= 0) value = value.substring(tIndex + 2);
     value = value.trim();
