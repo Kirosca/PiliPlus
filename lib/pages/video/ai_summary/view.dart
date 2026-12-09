@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:PiliPlus/pages/video/ai_summary/widgets/ai_frame_image.dart';
 import 'package:PiliPlus/pages/video/ai_summary/widgets/ai_markdown_view.dart';
 import 'package:PiliPlus/pages/video/controller.dart';
@@ -37,6 +39,7 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
   String _modelLabel = '';
   bool _fromCache = false;
   bool _noSubtitle = false;
+  bool _transcriptRetried = false;
   AiUsage _usage = const AiUsage();
   int _generatedAt = 0;
 
@@ -60,6 +63,7 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
         _fromCache = false;
         _loading = false;
         _idle = null;
+        _transcriptRetried = false;
       });
       _bootstrap(switched: true);
     });
@@ -123,7 +127,20 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
     super.dispose();
   }
 
-  Future<void> _load({bool force = false}) async {
+  Future<void> _waitForSubtitles() async {
+    if (_videoCtr.subtitles.isNotEmpty) return;
+    final deadline = DateTime.now().add(const Duration(milliseconds: 3000));
+    while (mounted &&
+        _videoCtr.subtitles.isEmpty &&
+        DateTime.now().isBefore(deadline)) {
+      await Future.delayed(const Duration(milliseconds: 150));
+    }
+  }
+
+  Future<void> _load({
+    bool force = false,
+    bool waitForSubtitles = true,
+  }) async {
     if (_loading) return;
     if (!Pref.aiSummaryConfigured) {
       if (mounted) setState(() => _needConfig = true);
@@ -157,6 +174,10 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
       }
     }
 
+    if (waitForSubtitles) {
+      await _waitForSubtitles();
+    }
+
     try {
       final detail = _videoCtr.ugcIntroCtr.videoDetail.value;
       final title = detail.title ?? '';
@@ -188,6 +209,7 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
         setState(() => _loading = false);
         return;
       }
+      _transcriptRetried = false;
       final content = result.content;
       final createdAt = DateTime.now().millisecondsSinceEpoch;
       await AiSummaryCache.write(
@@ -232,13 +254,22 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
         _loading = false;
       });
     } on AiTranscriptException catch (e) {
-      if (mounted && _videoCtr.cid.value == cid) {
-        setState(() {
-          _error = e.message;
-          _noSubtitle = true;
-          _loading = false;
-        });
+      if (!mounted || _videoCtr.cid.value != cid) return;
+      // 字幕可能还在加载：自动重试一次
+      if (!_transcriptRetried && !e.message.contains('登录')) {
+        _transcriptRetried = true;
+        setState(() => _stage = '字幕仍在加载，正在重试');
+        await Future.delayed(const Duration(milliseconds: 900));
+        if (!mounted || _videoCtr.cid.value != cid) return;
+        setState(() => _loading = false);
+        _load(force: true, waitForSubtitles: false);
+        return;
       }
+      setState(() {
+        _error = e.message;
+        _noSubtitle = true;
+        _loading = false;
+      });
     } on AiApiException catch (e) {
       if (mounted && _videoCtr.cid.value == cid) {
         setState(() {
@@ -263,6 +294,38 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
       controller.seekTo(Duration(seconds: seconds));
       if (shouldPlay) controller.play();
     } catch (_) {}
+  }
+
+  /// 从当前播放器截取指定时间点的高清画面（会临时跳转并恢复进度）。
+  Future<Uint8List?> _captureFrame(int seconds) async {
+    final vp = _videoCtr.plPlayerController.videoPlayerController;
+    if (vp == null) return null;
+    final oldPosition = vp.state.position;
+    final wasPlaying = vp.state.playing;
+    try {
+      if (wasPlaying) await vp.pause();
+      await vp.seek(Duration(seconds: seconds));
+      final deadline = DateTime.now().add(const Duration(seconds: 2));
+      while (DateTime.now().isBefore(deadline)) {
+        final delta = vp.state.position.inMilliseconds - seconds * 1000;
+        if (delta.abs() < 500 && !vp.state.buffering) break;
+        await Future.delayed(const Duration(milliseconds: 80));
+      }
+      // 等一帧渲染完成，避免截到黑屏
+      await Future.delayed(const Duration(milliseconds: 120));
+      final image = await vp.screenshot();
+      if (image == null) return null;
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      return data?.buffer.asUint8List();
+    } catch (_) {
+      return null;
+    } finally {
+      try {
+        await vp.seek(oldPosition);
+        if (wasPlaying) await vp.play();
+      } catch (_) {}
+    }
   }
 
   void _backToIntro() {
@@ -392,6 +455,7 @@ class _AiSummaryPanelState extends State<AiSummaryPanel>
                       cid: _videoCtr.cid.value,
                       seconds: seconds,
                       onSeek: _seekTo,
+                      onCaptureHd: _captureFrame,
                     ),
                   ),
                   const SizedBox(height: 18),

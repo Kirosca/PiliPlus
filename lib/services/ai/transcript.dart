@@ -51,7 +51,11 @@ abstract final class AiTranscriptService {
   }) async {
     var subtitles = known ?? const <Subtitle>[];
     if (subtitles.isEmpty) {
-      subtitles = await _fetchSubtitles(bvid, cid);
+      final fetched = await _fetchSubtitles(bvid, cid);
+      if (fetched == null) {
+        throw const AiTranscriptException('字幕信息获取失败，请稍后重试');
+      }
+      subtitles = fetched;
     }
     if (subtitles.isEmpty) {
       throw const AiTranscriptException('该视频没有可用字幕，无法生成 AI 总结');
@@ -82,7 +86,7 @@ abstract final class AiTranscriptService {
     );
   }
 
-  static Future<List<Subtitle>> _fetchSubtitles(
+  static Future<List<Subtitle>?> _fetchSubtitles(
     String bvid,
     int cid,
   ) async {
@@ -90,7 +94,7 @@ abstract final class AiTranscriptService {
     if (res case Success(:final response)) {
       return response.subtitle?.subtitles ?? const <Subtitle>[];
     }
-    return const <Subtitle>[];
+    return null;
   }
 
   /// 优先级：人工中文 > AI 中文 > 任意中文 > 任意可用
