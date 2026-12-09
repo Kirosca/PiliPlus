@@ -88,7 +88,9 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
                       color: colorScheme.onSurfaceVariant,
                     ),
                   ),
-                  const TextSpan(text: '：加双引号精确匹配，如： "短语"、@"UP主"、#"标签" (排除同样支持，如 -@"UP主")'),
+                  const TextSpan(
+                    text: '：加双引号精确匹配，如： "短语"、@"UP主"、#"标签" (排除同样支持，如 -@"UP主")',
+                  ),
                 ],
               ),
             ),
@@ -116,10 +118,14 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
       }
       final posText = branchParts.join(' 或 ');
 
-      final exclTokens = query.exclusions.where((t) => t.target == target).toList();
-      final negText = exclTokens.map((t) {
-        return t.isExact ? '排除精确「${t.val}」' : '排除「${t.val}」';
-      }).join('、');
+      final exclTokens = query.exclusions
+          .where((t) => t.target == target)
+          .toList();
+      final negText = exclTokens
+          .map((t) {
+            return t.isExact ? '排除精确「${t.val}」' : '排除「${t.val}」';
+          })
+          .join('、');
 
       if (posText.isEmpty && negText.isEmpty) {
         return null;
@@ -138,30 +144,40 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
       ];
 
       if (posText.isNotEmpty) {
-        spans.add(TextSpan(
-          text: posText,
-          style: TextStyle(color: colorScheme.onSurface),
-        ));
+        spans.add(
+          TextSpan(
+            text: posText,
+            style: TextStyle(color: colorScheme.onSurface),
+          ),
+        );
       }
 
       if (negText.isNotEmpty) {
         if (posText.isNotEmpty) {
-          spans.add(TextSpan(
-            text: '；且 ',
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              color: colorScheme.error,
+          spans.add(
+            TextSpan(
+              text: '；且 ',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: colorScheme.error,
+              ),
             ),
-          ));
+          );
         }
-        spans.add(TextSpan(
-          text: negText,
-          style: TextStyle(color: colorScheme.error),
-        ));
+        spans.add(
+          TextSpan(
+            text: negText,
+            style: TextStyle(color: colorScheme.error),
+          ),
+        );
       }
 
       return TextSpan(
-        style: TextStyle(fontSize: 12, height: 1.45, color: colorScheme.onSurface),
+        style: TextStyle(
+          fontSize: 12,
+          height: 1.45,
+          color: colorScheme.onSurface,
+        ),
         children: spans,
       );
     }
@@ -182,14 +198,20 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
             padding: EdgeInsets.only(top: i == 0 ? 2 : 4),
             child: Text.rich(
               TextSpan(
-                style: TextStyle(fontSize: 12, height: 1.45, color: colorScheme.onSurface),
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.45,
+                  color: colorScheme.onSurface,
+                ),
                 children: [
                   const TextSpan(text: '• '),
                   TextSpan(
                     text: i == 0 ? '条件' : '或',
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
-                      color: i == 0 ? colorScheme.onSurfaceVariant : colorScheme.tertiary,
+                      color: i == 0
+                          ? colorScheme.onSurfaceVariant
+                          : colorScheme.tertiary,
                     ),
                   ),
                   const TextSpan(text: '：'),
@@ -210,7 +232,11 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
               padding: const EdgeInsets.only(left: 14, top: 1),
               child: Text.rich(
                 TextSpan(
-                  style: TextStyle(fontSize: 11.5, height: 1.4, color: colorScheme.onSurface),
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    height: 1.4,
+                    color: colorScheme.onSurface,
+                  ),
                   children: [
                     TextSpan(
                       text: '- $dimLabel：',
@@ -234,7 +260,11 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
             padding: const EdgeInsets.only(top: 5),
             child: Text.rich(
               TextSpan(
-                style: TextStyle(fontSize: 12, height: 1.45, color: colorScheme.error),
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.45,
+                  color: colorScheme.error,
+                ),
                 children: [
                   const TextSpan(text: '• '),
                   TextSpan(
@@ -252,7 +282,9 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
         );
 
         for (final (dimLabel, dimTarget) in dims) {
-          final tokens = query.exclusions.where((t) => t.target == dimTarget).toList();
+          final tokens = query.exclusions
+              .where((t) => t.target == dimTarget)
+              .toList();
           if (tokens.isEmpty) continue;
           final exclText = tokens
               .map((t) => t.isExact ? '排除精确「${t.val}」' : '排除「${t.val}」')
@@ -262,7 +294,11 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
               padding: const EdgeInsets.only(left: 14, top: 1),
               child: Text.rich(
                 TextSpan(
-                  style: TextStyle(fontSize: 11.5, height: 1.4, color: colorScheme.error),
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    height: 1.4,
+                    color: colorScheme.error,
+                  ),
                   children: [
                     TextSpan(
                       text: '- $dimLabel：',
@@ -283,15 +319,30 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
       // 单分支或纯排除模式：按三大维度纵向归类
       final titleSpan = buildDimensionSpan('标题', FilterTarget.title);
       if (titleSpan != null) {
-        lineWidgets.add(Padding(padding: const EdgeInsets.only(top: 2), child: Text.rich(titleSpan)));
+        lineWidgets.add(
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text.rich(titleSpan),
+          ),
+        );
       }
       final tagSpan = buildDimensionSpan('标签', FilterTarget.tag);
       if (tagSpan != null) {
-        lineWidgets.add(Padding(padding: const EdgeInsets.only(top: 2), child: Text.rich(tagSpan)));
+        lineWidgets.add(
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text.rich(tagSpan),
+          ),
+        );
       }
       final authorSpan = buildDimensionSpan('UP主', FilterTarget.author);
       if (authorSpan != null) {
-        lineWidgets.add(Padding(padding: const EdgeInsets.only(top: 2), child: Text.rich(authorSpan)));
+        lineWidgets.add(
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text.rich(authorSpan),
+          ),
+        );
       }
     }
 
@@ -332,10 +383,13 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
   List<BiliFeedRule> rules = [];
   bool _hasChanged = false;
   bool _needFullReload = false;
+  late bool _useFilterSyntax;
 
   @override
   void initState() {
     super.initState();
+    _useFilterSyntax =
+        BiliFeedStorage.getChannel(widget.channelId)?.useFilterSyntax ?? true;
     _loadRules();
   }
 
@@ -379,10 +433,29 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
     }
   }
 
+  /// 切换本频道是否应用筛选语法
+  Future<void> _setUseFilterSyntax(bool value) async {
+    final channels = BiliFeedStorage.getChannels();
+    for (final channel in channels) {
+      if (channel.id == widget.channelId) {
+        channel.useFilterSyntax = value;
+        break;
+      }
+    }
+    await BiliFeedStorage.saveChannels(channels);
+    _hasChanged = true;
+    _needFullReload = true;
+    if (Get.isRegistered<BiliFeedController>(tag: _controllerTag)) {
+      Get.find<BiliFeedController>(tag: _controllerTag).markNeedReload();
+    }
+    if (mounted) setState(() => _useFilterSyntax = value);
+  }
+
   /// 弹出添加或编辑规则对话框（内含实时语法解析预览）
   void _addOrEditRule([BiliFeedRule? existingRule]) {
-    final textController =
-        TextEditingController(text: existingRule?.keyword ?? '');
+    final textController = TextEditingController(
+      text: existingRule?.keyword ?? '',
+    );
     showDialog(
       context: context,
       builder: (context) {
@@ -413,7 +486,10 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
                   ValueListenableBuilder<TextEditingValue>(
                     valueListenable: textController,
                     builder: (context, value, child) {
-                      return _buildRuleExplanation(value.text, Theme.of(context).colorScheme);
+                      return _buildRuleExplanation(
+                        value.text,
+                        Theme.of(context).colorScheme,
+                      );
                     },
                   ),
                 ],
@@ -427,8 +503,9 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
             ),
             FilledButton(
               onPressed: () {
-                final text =
-                    textController.text.replaceAll(RegExp(r'[\r\n]+'), ' ').trim();
+                final text = textController.text
+                    .replaceAll(RegExp(r'[\r\n]+'), ' ')
+                    .trim();
                 if (text.isEmpty) {
                   SmartDialog.showToast('规则关键词不能为空');
                   return;
@@ -506,13 +583,15 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
   void _executeResetWithUndo() {
     // 深拷贝当前规则列表作为撤回备份
     final backupRules = rules
-        .map((r) => BiliFeedRule(
-              id: r.id,
-              keyword: r.keyword,
-              enabled: r.enabled,
-              order: r.order,
-              currentPage: r.currentPage,
-            ))
+        .map(
+          (r) => BiliFeedRule(
+            id: r.id,
+            keyword: r.keyword,
+            enabled: r.enabled,
+            order: r.order,
+            currentPage: r.currentPage,
+          ),
+        )
         .toList();
 
     // 生成默认规则并持久化
@@ -629,11 +708,13 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
             rule.order = i;
             newRules.add(rule);
           } else if (item is String && item.trim().isNotEmpty) {
-            newRules.add(BiliFeedRule(
-              id: '${DateTime.now().microsecondsSinceEpoch}_$i',
-              keyword: item.trim(),
-              order: i,
-            ));
+            newRules.add(
+              BiliFeedRule(
+                id: '${DateTime.now().microsecondsSinceEpoch}_$i',
+                keyword: item.trim(),
+                order: i,
+              ),
+            );
           }
         }
         if (newRules.isEmpty) {
@@ -682,6 +763,34 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
       ),
       body: CustomScrollView(
         slivers: [
+          SliverToBoxAdapter(
+            child: Column(
+              children: [
+                ListTile(
+                  title: const Text('应用筛选语法'),
+                  subtitle: Text(
+                    _useFilterSyntax
+                        ? '规则按 @UP主、#标签、-排除、| 等语法解析与过滤'
+                        : '规则按普通关键词搜索，不解析语法符号',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  trailing: Transform.scale(
+                    scale: 0.8,
+                    alignment: .centerRight,
+                    child: Switch(
+                      value: _useFilterSyntax,
+                      onChanged: _setUseFilterSyntax,
+                    ),
+                  ),
+                  onTap: () => _setUseFilterSyntax(!_useFilterSyntax),
+                ),
+                const Divider(height: 1),
+              ],
+            ),
+          ),
           // 可拖拽排序的规则列表，支持长按/拖动手柄调整优先级顺序
           SliverReorderableList(
             itemCount: rules.length,
@@ -709,7 +818,9 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
                     rule.keyword,
                     style: TextStyle(
                       fontWeight: FontWeight.w500,
-                      decoration: rule.enabled ? null : TextDecoration.lineThrough,
+                      decoration: rule.enabled
+                          ? null
+                          : TextDecoration.lineThrough,
                       color: rule.enabled ? null : colorScheme.outline,
                     ),
                   ),

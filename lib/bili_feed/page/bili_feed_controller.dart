@@ -39,9 +39,18 @@ class _KeywordWorker {
   /// 记录本轮补仓遇到的最后一条接口错误信息（用于刷新失败时向用户提示）
   String? lastErrorMsg;
 
-  _KeywordWorker({required this.channelId, required this.rule}) {
+  /// 是否对本频道规则应用布尔筛选语法
+  final bool useFilterSyntax;
+
+  _KeywordWorker({
+    required this.channelId,
+    required this.rule,
+    this.useFilterSyntax = true,
+  }) {
     searchController = SearchVideoController(
-      keyword: rule.keyword,
+      keyword: useFilterSyntax
+          ? rule.keyword
+          : BiliFilterEngine.stripSyntax(rule.keyword),
       searchType: SearchType.video,
       tag: 'curated_${channelId}_${rule.id}',
     );
@@ -143,8 +152,10 @@ class _KeywordWorker {
           continue;
         }
 
-        // 复用搜索模块四维过滤（黑名单 / NOT 排除 / OR-AND 分支 / _seenVideoIds 去重）
-        final filtered = searchController.getDataList(response);
+        // 启用语法时复用搜索模块四维过滤；关闭时只保留接口原始结果，避免语法过滤生效
+        final filtered = useFilterSyntax
+            ? searchController.getDataList(response)
+            : response.list;
         // 无论本页过滤后是否为空，页码都向前推进，确保下次不会卡死在同一页
         searchController.page++;
         rule.currentPage = searchController.page;
@@ -253,6 +264,15 @@ class BiliFeedController extends GetxController
   bool _isLoading = false;
   bool get isLoading => _isLoading;
 
+  /// 连续拉取到空批次（全被过滤/已看过）的次数
+  int _emptyBatchCount = 0;
+
+  /// 连续无新数据后暂停触底自动加载，避免在存量数据中循环请求
+  bool _autoLoadPaused = false;
+
+  /// 上次触底加载时间，用于节流
+  DateTime _lastLoadMoreAt = DateTime.fromMillisecondsSinceEpoch(0);
+
   /// 请求世代令牌：用于让规则重载（onReload）覆盖旧的在途请求，避免被 _isLoading 丢弃
   int _requestEpoch = 0;
 
@@ -345,10 +365,18 @@ class BiliFeedController extends GetxController
     final rules = BiliFeedStorage.getRules(channelId: channelId)
         .where((r) => r.enabled)
         .toList();
+    final useFilterSyntax =
+        BiliFeedStorage.getChannel(channelId)?.useFilterSyntax ?? true;
     _rulesFingerprint = _calcRulesFingerprint(rules);
     _disposeWorkers();
     for (final rule in rules) {
-      _workers.add(_KeywordWorker(channelId: channelId, rule: rule));
+      _workers.add(
+        _KeywordWorker(
+          channelId: channelId,
+          rule: rule,
+          useFilterSyntax: useFilterSyntax,
+        ),
+      );
     }
   }
 
@@ -597,6 +625,8 @@ class BiliFeedController extends GetxController
       return;
     }
     _isLoading = true;
+    _emptyBatchCount = 0;
+    _autoLoadPaused = false;
     final int epoch = _requestEpoch;
 
     try {
@@ -654,7 +684,15 @@ class BiliFeedController extends GetxController
 
   /// 上滑触底触发：拉取新批次并追加到列表尾部
   Future<void> onLoadMore({bool force = false}) async {
-    if (!force && _isLoading) return;
+    if (!force) {
+      // 节流 + 连续空批次保护：避免触底后在存量数据中反复请求
+      if (_isLoading || _autoLoadPaused) return;
+      final now = DateTime.now();
+      if (now.difference(_lastLoadMoreAt) < const Duration(milliseconds: 500)) {
+        return;
+      }
+      _lastLoadMoreAt = now;
+    }
     _isLoading = true;
     final int epoch = _requestEpoch;
 
@@ -668,6 +706,8 @@ class BiliFeedController extends GetxController
       );
       if (newBatch == null || epoch != _requestEpoch || isClosed) return;
       if (newBatch.isNotEmpty) {
+        _emptyBatchCount = 0;
+        _autoLoadPaused = false;
         // 先去掉选推页中与新批次重复的旧视频
         _removeDuplicatesFromItems(newBatch);
         items.addAll(newBatch);
@@ -683,6 +723,12 @@ class BiliFeedController extends GetxController
         loadingState.value = Success(List<BiliFeedVideoItemModel>.from(items));
       } else if (items.isEmpty) {
         loadingState.value = const Success(<BiliFeedVideoItemModel>[]);
+      } else {
+        // 连续两次拿不到新视频：暂停触底自动加载，等用户下拉刷新再恢复
+        _emptyBatchCount++;
+        if (_emptyBatchCount >= 2) {
+          _autoLoadPaused = true;
+        }
       }
     } catch (e) {
       if (epoch != _requestEpoch) return;
@@ -699,6 +745,8 @@ class BiliFeedController extends GetxController
   /// 全量重置并重新加载（清空列表、全局去重集与各规则页码）
   Future<void> onReload() async {
     _requestEpoch++;
+    _emptyBatchCount = 0;
+    _autoLoadPaused = false;
     items.clear();
     _globalSeenIds.clear();
     lastRefreshAt = null;
@@ -719,9 +767,13 @@ class BiliFeedController extends GetxController
 
   /// 增量同步规则变化：仅移除被关闭/删除/改词规则对应的旧视频，其余规则的页码与展示内容原样保留
   Future<void> _syncRulesIncrementally() async {
+    _emptyBatchCount = 0;
+    _autoLoadPaused = false;
     final newRules = BiliFeedStorage.getRules(channelId: channelId)
         .where((r) => r.enabled)
         .toList();
+    final useFilterSyntax =
+        BiliFeedStorage.getChannel(channelId)?.useFilterSyntax ?? true;
     final newFingerprint = _calcRulesFingerprint(newRules);
     final bool hasPageReset = _workers.any(
       (oldW) => newRules.any(
@@ -785,7 +837,11 @@ class BiliFeedController extends GetxController
       if (existing != null) {
         updatedWorkers.add(existing);
       } else {
-        final fresh = _KeywordWorker(channelId: channelId, rule: rule);
+        final fresh = _KeywordWorker(
+          channelId: channelId,
+          rule: rule,
+          useFilterSyntax: useFilterSyntax,
+        );
         updatedWorkers.add(fresh);
         addedWorkers.add(fresh);
       }

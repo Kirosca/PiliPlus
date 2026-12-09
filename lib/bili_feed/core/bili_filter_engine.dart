@@ -261,6 +261,18 @@ abstract final class BiliFilterEngine {
         : result;
   }
 
+  /// 关闭筛选语法时使用：只去掉语法符号，保留全部词汇作为普通关键词
+  static String stripSyntax(String keyword) {
+    final raw = keyword.trim();
+    if (raw.isEmpty) return '';
+    final stripped = raw
+        .replaceAll(RegExp(r'[@#|"]'), ' ')
+        .replaceAll(RegExp(r'(^|\s)-+'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    return ChineseConverter.toSimplified(stripped);
+  }
+
   /// 搜索视频列表的二级精确过滤（2.2 布尔引擎：NOT 优先 -> OR 分支 -> AND 分支内全匹配）
   static List<SearchVideoItemModel> filterSearchVideos(
     List<SearchVideoItemModel> list, {

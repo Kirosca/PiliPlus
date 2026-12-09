@@ -15,27 +15,36 @@ class BiliFeedChannel {
   /// 频道排序序号（越小越靠前）
   int order;
 
+  /// 是否对该频道的规则应用布尔筛选语法
+  ///
+  /// 关闭后规则按纯关键词搜索，`@`、`#`、`-`、`|` 等符号不再参与解析与过滤。
+  bool useFilterSyntax;
+
   BiliFeedChannel({
     required this.id,
     required this.name,
     this.enabled = true,
     this.order = 0,
+    this.useFilterSyntax = true,
   });
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'enabled': enabled,
-        'order': order,
-      };
+    'id': id,
+    'name': name,
+    'enabled': enabled,
+    'order': order,
+    'useFilterSyntax': useFilterSyntax,
+  };
 
   factory BiliFeedChannel.fromJson(Map<String, dynamic> json) =>
       BiliFeedChannel(
-        id: json['id'] as String? ??
+        id:
+            json['id'] as String? ??
             DateTime.now().millisecondsSinceEpoch.toString(),
         name: normalizeName(json['name'] as String?),
         enabled: json['enabled'] as bool? ?? true,
         order: json['order'] as int? ?? 0,
+        useFilterSyntax: json['useFilterSyntax'] as bool? ?? true,
       );
 
   /// 规范化频道名称：去除首尾空白、空值回退为「选推」并截断至 [maxNameLength]

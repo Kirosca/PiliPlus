@@ -96,6 +96,14 @@ class BiliFeedStorage {
     return [defaultChannel];
   }
 
+  /// 读取指定频道配置
+  static BiliFeedChannel? getChannel(String channelId) {
+    for (final channel in getChannels()) {
+      if (channel.id == channelId) return channel;
+    }
+    return null;
+  }
+
   /// 持久化保存频道列表
   static Future<void> saveChannels(List<BiliFeedChannel> channels) async {
     final list = channels.map((c) => c.toJson()).toList();
