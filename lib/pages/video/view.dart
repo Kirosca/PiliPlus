@@ -25,6 +25,7 @@ import 'package:PiliPlus/pages/common/common_intro_controller.dart';
 import 'package:PiliPlus/pages/danmaku/view.dart';
 import 'package:PiliPlus/pages/episode_panel/view.dart';
 import 'package:PiliPlus/pages/video/ai_conclusion/view.dart';
+import 'package:PiliPlus/pages/video/ai_summary/view.dart';
 import 'package:PiliPlus/pages/video/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/local/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/local/view.dart';
@@ -68,6 +69,7 @@ import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/theme_utils.dart';
 import 'package:extended_nested_scroll_view/extended_nested_scroll_view.dart';
 import 'package:flutter/foundation.dart' show kDebugMode, clampDouble;
@@ -138,6 +140,11 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     }
     return pgcIntroController.pgcItem.hasEpisodesOrSeasons;
   }
+
+  bool get _shouldShowAiSummary =>
+      Pref.showVideoAiSummary &&
+      videoDetailController.isUgc &&
+      !videoDetailController.isFileSource;
 
   final videoReplyPanelKey = GlobalKey();
   final videoRelatedKey = GlobalKey();
@@ -599,6 +606,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                         videoIntro(isHorizontal: false, needCtr: false),
                         if (videoDetailController.showReply)
                           videoReplyPanel(isNested: true),
+                        if (_shouldShowAiSummary) aiSummaryPanel(),
                         if (_shouldShowSeasonPanel) seasonPanel,
                       ],
                     ),
@@ -811,6 +819,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                           height: maxHeight,
                         ),
                         if (videoDetailController.showReply) videoReplyPanel(),
+                        if (_shouldShowAiSummary) aiSummaryPanel(),
                         if (_shouldShowSeasonPanel) seasonPanel,
                       ],
                     ),
@@ -871,6 +880,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                             children: [
                               if (videoDetailController.showReply)
                                 videoReplyPanel(),
+                              if (_shouldShowAiSummary) aiSummaryPanel(),
                               if (_shouldShowSeasonPanel) seasonPanel,
                             ],
                           ),
@@ -974,6 +984,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                             ),
                           ),
                         if (videoDetailController.showReply) videoReplyPanel(),
+                        if (_shouldShowAiSummary) aiSummaryPanel(),
                         if (_shouldShowSeasonPanel) seasonPanel,
                       ],
                     ),
@@ -1060,6 +1071,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                               double flex = 1;
                               if (videoDetailController.showReply) flex++;
                               if (shouldShowSeasonPanel) flex++;
+                              if (_shouldShowAiSummary) flex++;
                               return maxWidth / flex;
                             }(),
                             height: bottomHeight,
@@ -1067,6 +1079,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                         ),
                         if (videoDetailController.showReply)
                           Expanded(child: videoReplyPanel()),
+                        if (_shouldShowAiSummary)
+                          Expanded(child: aiSummaryPanel()),
                         if (shouldShowSeasonPanel) Expanded(child: seasonPanel),
                       ],
                     ),
@@ -1303,6 +1317,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       if (showIntro)
         videoDetailController.isFileSource ? '离线视频' : introText ?? '简介',
       if (videoDetailController.showReply) '评论',
+      if (_shouldShowAiSummary) 'AI 总结',
       if (_shouldShowSeasonPanel) '播放列表',
     ];
     if (videoDetailController.tabCtr.length != tabs.length) {
@@ -1396,7 +1411,9 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                   ),
                 ),
               ),
-            if (videoDetailController.plPlayerController.showDanmakuControls) ...[
+            if (videoDetailController
+                .plPlayerController
+                .showDanmakuControls) ...[
               SizedBox(
                 height: 32,
                 child: TextButton(
@@ -1838,6 +1855,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     isNested: isNested,
     heroTag: heroTag,
   );
+
+  Widget aiSummaryPanel() => AiSummaryPanel(heroTag: heroTag);
 
   // ai总结
   void showAiBottomSheet() {

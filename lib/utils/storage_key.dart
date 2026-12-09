@@ -278,7 +278,13 @@ abstract final class SettingBoxKey {
       qualityBadgeFullMode = 'qualityBadgeFullMode',
       qualityBadgeShowScore = 'qualityBadgeShowScore',
       appFont = 'appFont',
-      foldDepth = 'foldDepth';
+      foldDepth = 'foldDepth',
+      showVideoAiSummary = 'showVideoAiSummary',
+      aiSummaryBaseUrl = 'aiSummaryBaseUrl',
+      aiSummaryApiKey = 'aiSummaryApiKey',
+      aiSummaryModel = 'aiSummaryModel',
+      aiSummaryStyle = 'aiSummaryStyle',
+      aiSummaryFormats = 'aiSummaryFormats';
 }
 
 abstract final class LocalCacheKey {

@@ -1183,4 +1183,34 @@ abstract final class Pref {
 
   static bool get qualityBadgeShowScore =>
       _setting.get(SettingBoxKey.qualityBadgeShowScore, defaultValue: true);
+
+  // AI 视频总结
+  static bool get showVideoAiSummary =>
+      _setting.get(SettingBoxKey.showVideoAiSummary, defaultValue: true);
+
+  static String get aiSummaryBaseUrl => _setting.get(
+    SettingBoxKey.aiSummaryBaseUrl,
+    defaultValue: 'https://api.deepseek.com/v1',
+  );
+
+  static String get aiSummaryApiKey =>
+      _setting.get(SettingBoxKey.aiSummaryApiKey, defaultValue: '');
+
+  static String get aiSummaryModel => _setting.get(
+    SettingBoxKey.aiSummaryModel,
+    defaultValue: 'deepseek-chat',
+  );
+
+  static String get aiSummaryStyle =>
+      _setting.get(SettingBoxKey.aiSummaryStyle, defaultValue: 'detailed');
+
+  static String get aiSummaryFormats => _setting.get(
+    SettingBoxKey.aiSummaryFormats,
+    defaultValue: 'link,summary',
+  );
+
+  static bool get aiSummaryConfigured =>
+      aiSummaryBaseUrl.isNotEmpty &&
+      aiSummaryApiKey.isNotEmpty &&
+      aiSummaryModel.isNotEmpty;
 }

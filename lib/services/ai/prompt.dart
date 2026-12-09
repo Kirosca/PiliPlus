@@ -1,0 +1,86 @@
+/// 提示词参考 BiliNote（MIT License）改写，见同目录 NOTICE.md。
+abstract final class AiPrompt {
+  static const String system =
+      '你是一名严谨的中文视频笔记助手。只输出 Markdown 正文，'
+      '不要用代码块包裹整篇内容，也不要输出与笔记无关的说明。';
+
+  static const Map<String, String> styleLabels = {
+    'minimal': '精简',
+    'detailed': '详细',
+    'tutorial': '教程',
+  };
+
+  static const Map<String, String> formatLabels = {
+    'toc': '目录',
+    'link': '时间戳跳转',
+    'summary': '结尾总结',
+  };
+
+  static String buildNote({
+    required String title,
+    required String upName,
+    required String segments,
+    required String style,
+    required Set<String> formats,
+  }) {
+    final buffer = StringBuffer()
+      ..writeln('请根据下面的视频转录内容，生成一份结构化的中文 Markdown 笔记。')
+      ..writeln()
+      ..writeln('视频标题：${title.isEmpty ? '未知' : title}')
+      ..writeln('UP 主：${upName.isEmpty ? '未知' : upName}')
+      ..writeln()
+      ..writeln('转录内容格式为「[mm:ss] 文本」，每行一句话：')
+      ..writeln('---')
+      ..writeln(segments)
+      ..writeln('---')
+      ..writeln()
+      ..writeln('写作要求：')
+      ..writeln('1. 完整覆盖主要内容，不要遗漏关键结论、数据和步骤。')
+      ..writeln('2. 去掉广告、寒暄、口头禅和重复内容。')
+      ..writeln('3. 使用 Markdown 标题与列表组织内容，段落保持简短。')
+      ..writeln('4. 专有名词、技术术语保留英文原文。')
+      ..writeln('5. 数学公式使用 LaTeX 语法。')
+      ..writeln('6. 只输出 Markdown 正文，不要用代码块包裹整篇内容。')
+      ..writeln();
+
+    final extras = <String>[
+      if (formats.contains('toc')) '- 在正文开头生成一个基于二级标题的目录。',
+      if (formats.contains('link'))
+        '- 每个二级标题末尾必须追加该章节开始时间，格式为 `*Content-[mm:ss]`，'
+            '例如：`## 主要观点 *Content-[03:24]`。时间必须取自转录内容中真实出现的时间。',
+      if (formats.contains('summary')) '- 在正文末尾添加 `## AI 总结`，用一段话概括整个视频。',
+    ];
+
+    buffer
+      ..writeln('额外要求：')
+      ..writeAll(extras, '\n')
+      ..writeln()
+      ..writeln()
+      ..write('风格要求：')
+      ..write(switch (style) {
+        'minimal' => '精简，只保留最重要的结论与要点，尽量短。',
+        'tutorial' => '教程，按操作步骤组织，保留命令、参数和注意事项，便于照着复现。',
+        _ => '详细，尽量完整记录每个部分的讨论与细节。',
+      });
+    return buffer.toString();
+  }
+
+  static String buildMerge(List<String> notes) {
+    final buffer = StringBuffer()
+      ..writeln('你将收到同一个视频的 ${notes.length} 段笔记片段，请合并成一份完整笔记：')
+      ..writeln('- 只做合并与去重，不要发明新内容')
+      ..writeln('- 保持原有 Markdown 标题层级')
+      ..writeln('- 保留所有 *Content-[mm:ss] 标记')
+      ..writeln('- 使用中文，专有名词保留英文')
+      ..writeln('- 只输出 Markdown 正文')
+      ..writeln();
+    for (var i = 0; i < notes.length; i++) {
+      buffer
+        ..writeln('--- 片段 ${i + 1} 开始 ---')
+        ..writeln(notes[i])
+        ..writeln('--- 片段 ${i + 1} 结束 ---')
+        ..writeln();
+    }
+    return buffer.toString();
+  }
+}

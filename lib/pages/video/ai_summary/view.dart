@@ -1,0 +1,418 @@
+import 'package:PiliPlus/pages/video/ai_summary/widgets/ai_markdown_view.dart';
+import 'package:PiliPlus/pages/video/controller.dart';
+import 'package:PiliPlus/services/ai/ai_provider.dart';
+import 'package:PiliPlus/services/ai/ai_summary_cache.dart';
+import 'package:PiliPlus/services/ai/ai_summary_service.dart';
+import 'package:PiliPlus/services/ai/transcript.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
+
+class AiSummaryPanel extends StatefulWidget {
+  const AiSummaryPanel({super.key, required this.heroTag});
+
+  final String heroTag;
+
+  @override
+  State<AiSummaryPanel> createState() => _AiSummaryPanelState();
+}
+
+class _AiSummaryPanelState extends State<AiSummaryPanel>
+    with AutomaticKeepAliveClientMixin {
+  late final VideoDetailController _videoCtr = Get.find<VideoDetailController>(
+    tag: widget.heroTag,
+  );
+
+  bool _loading = false;
+  bool _needConfig = false;
+  bool _idle = false;
+  String? _error;
+  String? _content;
+  String _stage = '';
+  String _modelLabel = '';
+  bool _fromCache = false;
+  int _generatedAt = 0;
+
+  Set<String> get _formats => Pref.aiSummaryFormats
+      .split(',')
+      .where((element) => element.isNotEmpty)
+      .toSet();
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void initState() {
+    super.initState();
+    _cidWorker = ever<int>(_videoCtr.cid, (_) {
+      if (!mounted) return;
+      setState(() {
+        _content = null;
+        _error = null;
+        _fromCache = false;
+        _idle = true;
+        _loading = false;
+      });
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _load();
+    });
+  }
+
+  late final Worker _cidWorker;
+
+  @override
+  void dispose() {
+    _cidWorker.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load({bool force = false}) async {
+    if (_loading) return;
+    if (!Pref.aiSummaryConfigured) {
+      if (mounted) setState(() => _needConfig = true);
+      return;
+    }
+
+    final bvid = _videoCtr.bvid;
+    final cid = _videoCtr.cid.value;
+    final model = Pref.aiSummaryModel;
+    final style = Pref.aiSummaryStyle;
+    final formats = _formats;
+
+    setState(() {
+      _loading = true;
+      _needConfig = false;
+      _error = null;
+      _stage = '正在获取字幕';
+      if (force) {
+        _content = null;
+        _fromCache = false;
+      }
+    });
+
+    if (!force) {
+      final cached = AiSummaryCache.read(
+        bvid: bvid,
+        cid: cid,
+        model: model,
+        style: style,
+        formats: formats,
+      );
+      if (cached != null) {
+        if (!mounted) return;
+        setState(() {
+          _content = cached.content;
+          _modelLabel = cached.model;
+          _generatedAt = cached.createdAt;
+          _fromCache = true;
+          _loading = false;
+        });
+        return;
+      }
+    }
+
+    try {
+      final detail = _videoCtr.ugcIntroCtr.videoDetail.value;
+      final service = AiSummaryService(
+        provider: AiProvider(
+          baseUrl: Pref.aiSummaryBaseUrl,
+          apiKey: Pref.aiSummaryApiKey,
+          model: model,
+        ),
+      );
+      final content = await service.generate(
+        bvid: bvid,
+        cid: cid,
+        title: detail.title ?? '',
+        upName: detail.owner?.name ?? '',
+        style: style,
+        formats: formats,
+        subtitles: _videoCtr.subtitles,
+        onProgress: (progress) {
+          if (mounted && _videoCtr.cid.value == cid) {
+            setState(() => _stage = progress.stage);
+          }
+        },
+      );
+      if (!mounted) return;
+      // 生成期间切换了分P，丢弃旧结果
+      if (_videoCtr.cid.value != cid) {
+        setState(() => _loading = false);
+        return;
+      }
+      final createdAt = DateTime.now().millisecondsSinceEpoch;
+      await AiSummaryCache.write(
+        bvid: bvid,
+        cid: cid,
+        model: model,
+        style: style,
+        formats: formats,
+        content: content,
+        createdAt: createdAt,
+      );
+      if (!mounted) return;
+      setState(() {
+        _content = content;
+        _modelLabel = model;
+        _generatedAt = createdAt;
+        _fromCache = false;
+        _loading = false;
+      });
+    } on AiTranscriptException catch (e) {
+      if (mounted && _videoCtr.cid.value == cid) {
+        setState(() {
+          _error = e.message;
+          _loading = false;
+        });
+      }
+    } on AiApiException catch (e) {
+      if (mounted && _videoCtr.cid.value == cid) {
+        setState(() {
+          _error = e.message;
+          _loading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted && _videoCtr.cid.value == cid) {
+        setState(() {
+          _error = '生成失败：$e';
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  void _seekTo(int seconds) {
+    try {
+      _videoCtr.plPlayerController.seekTo(Duration(seconds: seconds));
+    } catch (_) {}
+  }
+
+  Future<void> _copy() async {
+    final content = _content;
+    if (content == null) return;
+    await Clipboard.setData(ClipboardData(text: content));
+    SmartDialog.showToast('已复制总结内容');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final theme = Theme.of(context);
+    if (_needConfig) {
+      return _buildNotice(
+        theme,
+        icon: Icons.key_outlined,
+        title: '未配置 AI 接口',
+        desc: '在设置中填写 DeepSeek 等 OpenAI 兼容接口的地址、API Key 与模型后即可使用。',
+        primaryText: '前往设置',
+        onPrimary: () async {
+          await Get.toNamed('/aiSummarySetting');
+          if (mounted) _load();
+        },
+      );
+    }
+    if (_idle) {
+      return _buildNotice(
+        theme,
+        icon: Icons.auto_awesome_outlined,
+        title: '视频已切换',
+        desc: '当前分P还没有总结，点击下方按钮使用你配置的 AI 接口生成。',
+        primaryText: '生成总结',
+        onPrimary: () {
+          setState(() => _idle = false);
+          _load(force: true);
+        },
+      );
+    }
+    if (_loading || (_content == null && _error == null)) {
+      return _buildLoading(theme);
+    }
+    final error = _error;
+    if (error != null) {
+      return _buildNotice(
+        theme,
+        icon: Icons.error_outline,
+        title: '生成失败',
+        desc: error,
+        primaryText: '重试',
+        onPrimary: () => _load(force: true),
+        secondaryText: '检查设置',
+        onSecondary: () async {
+          await Get.toNamed('/aiSummarySetting');
+          if (mounted) _load(force: true);
+        },
+      );
+    }
+    return _buildContent(theme);
+  }
+
+  Widget _buildContent(ThemeData theme) {
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 2, 4, 2),
+          child: Row(
+            children: [
+              Icon(
+                Icons.auto_awesome,
+                size: 15,
+                color: theme.colorScheme.primary,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  _fromCache ? 'AI 总结 · 本地缓存' : 'AI 总结',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: '复制',
+                visualDensity: VisualDensity.compact,
+                onPressed: _copy,
+                icon: const Icon(Icons.copy_all_outlined, size: 17),
+              ),
+              IconButton(
+                tooltip: '重新生成',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => _load(force: true),
+                icon: const Icon(Icons.refresh, size: 18),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: SelectionArea(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                14,
+                2,
+                14,
+                20 + MediaQuery.viewPaddingOf(context).bottom,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AiMarkdownView(data: _content!, onSeek: _seekTo),
+                  const SizedBox(height: 18),
+                  Text(
+                    '由 ${_modelLabel.isEmpty ? Pref.aiSummaryModel : _modelLabel} 生成'
+                    ' · ${_formatTime(_generatedAt)}\n内容由 AI 生成，仅供参考',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      height: 1.5,
+                      color: theme.colorScheme.outline,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildLoading(ThemeData theme) {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(
+              width: 26,
+              height: 26,
+              child: CircularProgressIndicator(strokeWidth: 2.4),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              _stage.isEmpty ? '正在准备' : _stage,
+              style: TextStyle(
+                fontSize: 13.5,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '首次生成可能需要 10–30 秒，请勿离开当前页面',
+              style: TextStyle(
+                fontSize: 11.5,
+                color: theme.colorScheme.outline,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNotice(
+    ThemeData theme, {
+    required IconData icon,
+    required String title,
+    required String desc,
+    String? primaryText,
+    VoidCallback? onPrimary,
+    String? secondaryText,
+    VoidCallback? onSecondary,
+  }) {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 40, color: theme.colorScheme.outline),
+            const SizedBox(height: 14),
+            Text(
+              title,
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              desc,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.55,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            if (primaryText != null) ...[
+              const SizedBox(height: 18),
+              FilledButton.tonal(
+                onPressed: onPrimary,
+                child: Text(primaryText),
+              ),
+            ],
+            if (secondaryText != null) ...[
+              const SizedBox(height: 4),
+              TextButton(
+                onPressed: onSecondary,
+                child: Text(secondaryText),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _formatTime(int milliseconds) {
+    if (milliseconds <= 0) return '刚刚';
+    final time = DateTime.fromMillisecondsSinceEpoch(milliseconds);
+    String two(int value) => value.toString().padLeft(2, '0');
+    return '${time.year}-${two(time.month)}-${two(time.day)} '
+        '${two(time.hour)}:${two(time.minute)}';
+  }
+}

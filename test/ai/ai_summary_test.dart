@@ -1,0 +1,110 @@
+import 'package:PiliPlus/services/ai/ai_provider.dart';
+import 'package:PiliPlus/services/ai/ai_summary_cache.dart';
+import 'package:PiliPlus/services/ai/request_chunker.dart';
+import 'package:PiliPlus/services/ai/transcript.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+AiSegment seg(int start, String text) =>
+    AiSegment(start: start, end: start + 1, text: text);
+
+void main() {
+  group('AiChunker', () {
+    test('短字幕合并为一块', () {
+      final chunks = const AiChunker(maxChars: 100).chunk([
+        seg(0, 'a' * 30),
+        seg(1, 'b' * 30),
+      ]);
+      expect(chunks, hasLength(1));
+      expect(chunks.first, hasLength(2));
+    });
+
+    test('超出预算时切分为多块', () {
+      final chunks = const AiChunker(maxChars: 100).chunk([
+        seg(0, 'a' * 40),
+        seg(1, 'b' * 40),
+        seg(2, 'c' * 40),
+      ]);
+      expect(chunks.length, greaterThan(1));
+      for (final chunk in chunks) {
+        final size = chunk.fold<int>(0, (sum, e) => sum + e.text.length);
+        expect(size, lessThanOrEqualTo(100));
+      }
+    });
+
+    test('单段超长时按预算硬切并保留时间戳', () {
+      final chunks = const AiChunker(maxChars: 50).chunk([
+        seg(42, 'x' * 120),
+      ]);
+      expect(chunks.length, 3);
+      for (final chunk in chunks) {
+        expect(chunk.single.start, 42);
+        expect(chunk.single.text.length, lessThanOrEqualTo(50));
+      }
+    });
+
+    test('空字幕返回空列表', () {
+      expect(const AiChunker().chunk(const []), isEmpty);
+    });
+  });
+
+  group('AiSummaryCache.buildKey', () {
+    test('输出内容顺序不影响缓存键', () {
+      final a = AiSummaryCache.buildKey(
+        bvid: 'BV1xx411c7mD',
+        cid: 123,
+        model: 'deepseek-chat',
+        style: 'detailed',
+        formats: {'summary', 'link'},
+      );
+      final b = AiSummaryCache.buildKey(
+        bvid: 'BV1xx411c7mD',
+        cid: 123,
+        model: 'deepseek-chat',
+        style: 'detailed',
+        formats: {'link', 'summary'},
+      );
+      expect(a, b);
+    });
+
+    test('模型或风格变化会产生不同缓存键', () {
+      String key({String model = 'deepseek-chat', String style = 'detailed'}) =>
+          AiSummaryCache.buildKey(
+            bvid: 'BV1xx411c7mD',
+            cid: 123,
+            model: model,
+            style: style,
+            formats: {'link'},
+          );
+      expect(key(), isNot(key(model: 'gpt-4o-mini')));
+      expect(key(), isNot(key(style: 'minimal')));
+    });
+  });
+
+  group('AiProvider', () {
+    test('接口地址末尾斜杠与空格会被归一化', () {
+      final provider = AiProvider(
+        baseUrl: ' https://api.deepseek.com/v1/ ',
+        apiKey: 'key',
+        model: ' deepseek-chat ',
+      );
+      expect(provider.baseUrl, 'https://api.deepseek.com/v1');
+      expect(provider.model, 'deepseek-chat');
+      expect(
+        provider.endpoint,
+        'https://api.deepseek.com/v1/chat/completions',
+      );
+      expect(provider.isConfigured, isTrue);
+    });
+
+    test('缺少 Key 时视为未配置', () {
+      expect(
+        AiProvider(
+          baseUrl: 'https://api.deepseek.com/v1',
+          apiKey: '',
+          model: 'deepseek-chat',
+        ).isConfigured,
+        isFalse,
+      );
+    });
+  });
+}

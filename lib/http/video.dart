@@ -943,6 +943,25 @@ abstract final class VideoHttp {
     return null;
   }
 
+  /// 获取字幕原始分段（保留时间戳），用于 AI 总结
+  static Future<List<({int start, int end, String text})>?> getSubtitleSegments(
+    String subtitleUrl,
+  ) async {
+    final res = await Request().get(subtitleUrl.http2https);
+    if (res.data?['body'] case List list) {
+      return [
+        for (final item in list)
+          if (item is Map)
+            (
+              start: (item['from'] as num?)?.round() ?? 0,
+              end: (item['to'] as num?)?.round() ?? 0,
+              text: (item['content'] as String?)?.trim() ?? '',
+            ),
+      ];
+    }
+    return null;
+  }
+
   // 视频排行
   static Future<LoadingState<List<HotVideoItemModel>>> getRankVideoList(
     int rid,

@@ -34,6 +34,19 @@ List<SettingsModel> get customSettings => [
     subtitle: '管理搜索、选推、热门、榜单、相关视频等 8 处视频品质标签开关',
     leading: const Icon(Icons.workspace_premium_outlined),
   ),
+  NormalModel(
+    onTap: (context, setState) => Get.toNamed('/aiSummarySetting'),
+    title: 'AI 视频总结',
+    subtitle: '用你自己的 AI 接口总结视频字幕，支持 DeepSeek 等 OpenAI 兼容服务',
+    leading: const Icon(Icons.auto_awesome_outlined),
+  ),
+  const SwitchModel(
+    title: '视频页显示 AI 总结',
+    subtitle: '在视频详情页增加「AI 总结」标签页（仅带字幕的投稿视频）',
+    leading: Icon(Icons.summarize_outlined),
+    setKey: SettingBoxKey.showVideoAiSummary,
+    defaultVal: true,
+  ),
   GroupSwitchModel(
     title: '一键开关评论',
     subtitle: '视频/番剧/动态/专栏评论',
