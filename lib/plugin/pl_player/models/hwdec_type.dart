@@ -45,6 +45,12 @@ enum HwDecType {
   static final String kHwdec = Platform.isAndroid
       ? kDebugMode
             ? autoSafe.hwdec
-            : [mediacodecCopy.hwdec, autoSafe.hwdec].join(',')
+            // 优先零拷贝 mediacodec，失败时回退到拷贝式 mediacodec-copy 与自动选择，
+            // 拷贝式硬解需要把解码帧回拷内存再上传，高码率/高分辨率下更易掉帧
+            : [
+                mediacodec.hwdec,
+                mediacodecCopy.hwdec,
+                autoSafe.hwdec,
+              ].join(',')
       : auto.hwdec;
 }
