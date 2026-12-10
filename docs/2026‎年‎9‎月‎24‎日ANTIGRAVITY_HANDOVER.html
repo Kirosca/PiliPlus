@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PiliPlus Custom - Antigravity 跨机迁移完整项目交接文档</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card-bg: #1e293b;
+      --card-border: #334155;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --primary: #38bdf8;
+      --primary-dim: rgba(56, 189, 248, 0.15);
+      --accent: #a855f7;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --code-bg: #0b1120;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg);
+      color: var(--text-main);
+      line-height: 1.6;
+      padding: 2rem 1rem;
+    }
+
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 3rem;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+    }
+
+    header {
+      border-bottom: 1px solid var(--card-border);
+      padding-bottom: 2rem;
+      margin-bottom: 2.5rem;
+    }
+
+    .badge-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.25rem 0.75rem;
+      border-radius: 9999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      letter-spacing: 0.025em;
+    }
+
+    .badge-primary { background: var(--primary-dim); color: var(--primary); border: 1px solid rgba(56, 189, 248, 0.3); }
+    .badge-success { background: rgba(34, 197, 94, 0.15); color: var(--success); border: 1px solid rgba(34, 197, 94, 0.3); }
+    .badge-warning { background: rgba(245, 158, 11, 0.15); color: var(--warning); border: 1px solid rgba(245, 158, 11, 0.3); }
+    .badge-danger { background: rgba(239, 68, 68, 0.15); color: var(--danger); border: 1px solid rgba(239, 68, 68, 0.3); }
+
+    h1 {
+      font-size: 2.2rem;
+      font-weight: 800;
+      color: #fff;
+      margin-bottom: 0.75rem;
+      background: linear-gradient(135deg, #38bdf8 0%, #a855f7 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .lead {
+      color: var(--text-muted);
+      font-size: 1.1rem;
+    }
+
+    h2 {
+      font-size: 1.5rem;
+      color: #38bdf8;
+      margin-top: 2.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.5rem;
+      border-bottom: 1px solid var(--card-border);
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    h3 {
+      font-size: 1.2rem;
+      color: #e2e8f0;
+      margin-top: 1.5rem;
+      margin-bottom: 0.75rem;
+    }
+
+    p, li {
+      color: #cbd5e1;
+      font-size: 0.98rem;
+      margin-bottom: 0.75rem;
+    }
+
+    ul, ol {
+      padding-left: 1.5rem;
+      margin-bottom: 1rem;
+    }
+
+    li {
+      margin-bottom: 0.4rem;
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      background: var(--code-bg);
+      padding: 0.2rem 0.4rem;
+      border-radius: 4px;
+      font-size: 0.88em;
+      color: #38bdf8;
+      border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    pre {
+      background: var(--code-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 1rem;
+      overflow-x: auto;
+      margin: 1rem 0;
+    }
+
+    pre code {
+      background: none;
+      padding: 0;
+      border: none;
+      color: #e2e8f0;
+      font-size: 0.9rem;
+    }
+
+    .alert {
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      margin: 1.25rem 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+
+    .alert-danger {
+      background: rgba(239, 68, 68, 0.1);
+      border-left: 4px solid var(--danger);
+      color: #fca5a5;
+    }
+
+    .alert-warning {
+      background: rgba(245, 158, 11, 0.1);
+      border-left: 4px solid var(--warning);
+      color: #fde68a;
+    }
+
+    .alert-info {
+      background: rgba(56, 189, 248, 0.1);
+      border-left: 4px solid var(--primary);
+      color: #bae6fd;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1.5rem 0;
+      font-size: 0.95rem;
+    }
+
+    th, td {
+      border: 1px solid var(--card-border);
+      padding: 0.75rem 1rem;
+      text-align: left;
+    }
+
+    th {
+      background: #0f172a;
+      color: #38bdf8;
+      font-weight: 600;
+    }
+
+    tr:nth-child(even) {
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    .toc {
+      background: #0f172a;
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 1.25rem 1.5rem;
+      margin: 1.5rem 0;
+    }
+
+    .toc a {
+      color: #94a3b8;
+      text-decoration: none;
+      transition: color 0.2s;
+    }
+
+    .toc a:hover {
+      color: #38bdf8;
+    }
+
+    .toc li {
+      margin-bottom: 0.35rem;
+    }
+
+    footer {
+      margin-top: 3rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid var(--card-border);
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.85rem;
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <div class="badge-bar">
+      <span class="badge badge-primary">PiliPlus Custom</span>
+      <span class="badge badge-success">Branch: dev-sync-2.1.4</span>
+      <span class="badge badge-warning">Commit: 4aefecf</span>
+      <span class="badge badge-danger">Strict Handover</span>
+    </div>
+    <h1>Antigravity 跨机迁移完整项目交接文档</h1>
+    <p class="lead">记录本次会话所有业务规则、代码改造、底层逻辑、深度问答沉淀与后续开发指南。</p>
+  </header>
+
+  <nav class="toc">
+    <h3 style="margin-top:0; color:#fff;">目录导航</h3>
+    <ol>
+      <li><a href="#env">项目基础信息与环境规范</a></li>
+      <li><a href="#rule">必须严格遵循的全局开发规则</a></li>
+      <li><a href="#features">本会话完成的代码改造与技术细节</a></li>
+      <li><a href="#architecture">核心架构与关键业务机制剖析</a></li>
+      <li><a href="#inquiries">深度技术咨询与产品决策沉淀</a></li>
+      <li><a href="#git">Git 分支状态与 CI/CD 构建历史</a></li>
+      <li><a href="#pitfalls">避坑指南与常见故障自愈手册</a></li>
+      <li><a href="#todo">新电脑接管后续待办事项</a></li>
+    </ol>
+  </nav>
+
+  <!-- 1. 环境规范 -->
+  <section id="env">
+    <h2>1. 项目基础信息与环境规范</h2>
+    <ul>
+      <li><strong>项目名称</strong>：<code>PiliPlus_Custom</code>（B 站定制化纯净/极客第三方客户端）</li>
+      <li><strong>本地工作目录</strong>：<code>C:\Users\DS\.gemini\antigravity\scratch\PiliPlus_Custom</code></li>
+      <li><strong>远端仓库</strong>：<code>https://github.com/Kirosca/PiliPlus.git</code></li>
+      <li><strong>核心开发分支</strong>：<code>dev-sync-2.1.4</code>（⚠️ <strong>铁律：所有代码均在此分支演进，未经指令绝不合并</strong>）</li>
+      <li><strong>本地网络环境</strong>：Clash 代理端口 <code>http://127.0.0.1:7897</code>。在执行 Git/REST 请求前必须移除冲突环境变量：
+        <pre><code>powershell -Command "Remove-Item Env:NO_PROXY -ErrorAction SilentlyContinue; git -c http.proxy=http://127.0.0.1:7897 &lt;命令&gt;"</code></pre>
+      </li>
+      <li><strong>关键资产保护</strong>：项目根目录下的 <code>release.keystore</code>（打包签名密钥）<strong>绝不可删除、修改或提交入库</strong>。</li>
+    </ul>
+  </section>
+
+  <!-- 2. 全局规则 -->
+  <section id="rule">
+    <h2>2. 必须严格遵循的全局开发规则</h2>
+    <div class="alert alert-danger">
+      <strong>🔴 问询模式规则（最高优先执行）</strong>
+      <p>当用户消息以 <strong>“问”</strong>（如 <code>问：</code>、<code>问下</code>、<code>问问</code> 等）开头，或带有 <strong>“（不改代码）”</strong> 时：</p>
+      <ol style="margin-bottom:0;">
+        <li><strong>严禁主动执行代码修改、文件创建/写入、命令执行或 Git 推送等任何写操作</strong>；</li>
+        <li>仅进行纯文字剖析、架构解答与方案建议；</li>
+        <li>必须等待用户明确发出动词指令（如“请帮我加上”、“执行”、“修改”、“开干”）后方可动工。</li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- 3. 代码改造 -->
+  <section id="features">
+    <h2>3. 本会话完成的代码改造与技术细节</h2>
+    <p>本会话成功交付了三项核心功能，并已完整 Push 至远端仓库：</p>
+
+    <h3>3.1 【选推】独立分层二次过滤课堂视频</h3>
+    <p>在不破坏原有通用方法的前提下，在 <code>CuratedFeedController</code> 建立第二层防线，精准过滤付费课程：</p>
+    <pre><code>final uri = (item.uri ?? '').toLowerCase();
+if (uri.contains('/cheese/') || uri.contains('bilibili://cheese')) {
+  return false; // 拦截课堂视频
+}</code></pre>
+
+    <h3>3.2 【选推】全方位拦截充电专属视频</h3>
+    <p>扩展 <code>isChargingVideo</code> 与 <code>onInit</code>，实现字段与多层文本检测的无死角拦截：</p>
+    <ul>
+      <li>识别 <code>item.isCharging == true</code>、<code>item.badge == '充电专属'</code></li>
+      <li>对 <code>title</code>、<code>tag</code>、<code>desc</code> 检查 <code>充电专属</code>、<code>充电专享</code>、<code>包月充电</code>、<code>包月充电观看</code></li>
+      <li>配合简繁归一，即便视频包含繁体字样（如 <code>【充電專屬】</code>）亦能精准剔除</li>
+    </ul>
+
+    <h3>3.3 全链路繁简体中文通搜与过滤归一化（重点）</h3>
+    <ul>
+      <li><strong>新增模块</strong>：<code>lib/utils/chinese_converter.dart</code>
+        <br>基于 MediaWiki / OpenCC 标准构建（<strong>4,704 个汉字 + 367 个常用词组</strong>）。采用 Dart <code>runes</code> 逐码点精准映射，规避 UTF-16 Surrogate Pairs 拆分错位。<strong>未压缩源码 40.17 KB，打包进 APK 压缩后仅约 25.79 KB（不到 0.03 MB）</strong>。
+      </li>
+      <li><strong>扩展方法</strong>：<code>lib/utils/extension/string_ext.dart</code> 增加 <code>toSimplified()</code>。</li>
+      <li><strong>最上游搜索</strong>：<code>SearchVideoController.cleanSearchKeyword</code> 发送前统一转为简体，获取最大化候选池；<code>_applyCustomFilter</code> 比对时全部转为简体做 <code>AND</code> 与 <code>-</code> 排除。</li>
+    </ul>
+  </section>
+
+  <!-- 4. 核心架构 -->
+  <section id="architecture">
+    <h2>4. 核心架构与关键业务机制剖析</h2>
+
+    <h3>4.1 选推流秒开恢复与缓存持久化机制</h3>
+    <ul>
+      <li><strong>存储模块</strong>：<code>CuratedFeedStorage</code>（基于 Hive <code>GStorage.setting</code>，键名 <code>SettingBoxKey.curatedFeedLastData</code>）。</li>
+      <li><strong>保存时机</strong>：下拉刷新、加载更多、长按单项删除时，截取最新的前 100 条写入。</li>
+      <li><strong>秒开机制</strong>：<code>CuratedFeedController.onInit</code> 读取本地缓存，过滤后直接赋予 <code>Success</code> 状态瞬间完成 UI 渲染，同时填充 <code>_globalSeenIds</code> 记录已读，后续上滑完全不重复。</li>
+    </ul>
+
+    <h3>4.2 客户端反风控体系对比</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>接口分类</th>
+          <th>协议类型</th>
+          <th>风控拦截形态</th>
+          <th>项目自愈能力</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>综合搜索接口</strong></td>
+          <td>Web 端 Wbi 签名</td>
+          <td>返回 <code>v_voucher</code> 风控凭证</td>
+          <td><strong>具备自愈</strong>：弹窗极验滑块（<code>GeetestWebviewDialog</code>），成功后注入 <code>gaia_vtoken</code> 自动重试</td>
+        </tr>
+        <tr>
+          <td><strong>UP 主空间投稿</strong></td>
+          <td>App 移动端私有协议</td>
+          <td>通常较宽松，高频直接抛 <code>412</code></td>
+          <td><strong>无滑块自愈</strong>：直接硬报错，依赖客户端限制请求频次</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="alert alert-info">
+      <strong>架构优势</strong>：【选推】建立在拥有完整风控弹窗穿透能力的搜索层之上，即便多关键词轮询触发滑块，用户也可以在 App 内直接解开。
+    </div>
+  </section>
+
+  <!-- 5. 深度咨询与决策 -->
+  <section id="inquiries">
+    <h2>5. 深度技术咨询与产品决策沉淀</h2>
+
+    <h3>5.1 UP 主全部视频获取接口</h3>
+    <p>B 站官方<strong>不存在单次返回全部视频的接口</strong>，强制分页限制。可行途径是通过 Web 端 <code>x/space/wbi/arc/search</code>（带总数 <code>count</code>），以 300~500ms 间隔串行循环抓取并落入本地数据库。</p>
+
+    <h3>5.2 命名探讨：【选推】vs【主题订阅】</h3>
+    <p>“选推”具有算法投喂感；“订阅”具有用户主权与极客感。为防与 B 站“关注 UP”混淆，最佳命名为 <strong>【主题订阅】</strong> 或 <strong>【定制流】</strong>。</p>
+
+    <h3>5.3 对标 Bluesky Custom Feeds（定制流）</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>特性</th>
+          <th>PiliPlus 定制流</th>
+          <th>Bluesky Custom Feeds</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>计算位置</strong></td>
+          <td>100% 手机端边缘计算（Dart 本地运行时）</td>
+          <td>远程云端服务器（需开发者买 VPS 部署）</td>
+        </tr>
+        <tr>
+          <td><strong>定制门槛</strong></td>
+          <td>极低：普通用户直接在手机 UI 敲语法词</td>
+          <td>极高：开发者写 Python/TS 并对接 AT Protocol</td>
+        </tr>
+        <tr>
+          <td><strong>未来借鉴</strong></td>
+          <td colspan="2">顶部横滑多 Tab 自由钉住（Pinning Feeds），自建“数码流”、“文史流”自由切换</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>5.4 商业化探索（Nitro 模式与卖皮肤）法律边界</h3>
+    <div class="alert alert-danger">
+      <strong>⚠️ 法律绝对红线</strong>：严禁对 B 站原生功能、免会员看视频、去官方广告收费，存在极高法律侵权与不正当竞争诉讼风险！
+    </div>
+    <div class="alert alert-success">
+      <strong>✅ 安全合规路径</strong>：
+      <ol style="margin-bottom:0;">
+        <li><strong>自愿赞助（爱发电）</strong>：赞助者优先获取 Nightly 内测版体验，专属交流群；</li>
+        <li><strong>独立云同步</strong>：提供自建的规则/屏蔽词 WebDAV 云同步节点，收取微量服务器带宽费；</li>
+        <li><strong>原创 UI 皮肤套件</strong>：设计 True AMOLED 纯黑、Catppuccin 极客色系、清脆音效（<strong>严禁使用 2233 娘等官方 IP</strong>），通过良心卡密或动态资源包解锁。</li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- 6. Git & CI/CD -->
+  <section id="git">
+    <h2>6. Git 分支状态与 CI/CD 构建历史</h2>
+    <ul>
+      <li><strong>当前分支</strong>：<code>dev-sync-2.1.4</code></li>
+      <li><strong>最新 Commit</strong>：
+        <br><code>4aefecf</code> - <em>feat(search,curated): normalize simplified and traditional Chinese characters for consistent search and filtering</em>
+        <br><code>5430127</code> - <em>feat(curated): exclude charging-exclusive videos from curated feed</em>
+      </li>
+      <li><strong>云端打包机制</strong>：通过 <code>workflow_dispatch</code> 手动触发，不打 Git Tag，不污染 Release。</li>
+      <li><strong>最近任务</strong>：<a href="https://github.com/Kirosca/PiliPlus/actions/runs/35961783744" target="_blank" style="color:#38bdf8;">GitHub Actions Run #35961783744</a>（产物名为 <code>PiliPlus-Test-APK</code>）。</li>
+    </ul>
+  </section>
+
+  <!-- 7. 避坑指南 -->
+  <section id="pitfalls">
+    <h2>7. 避坑指南与常见故障自愈手册</h2>
+    <ol>
+      <li><strong>代理环境变量冲突</strong>：若 Git 报 <code>Failed to connect to 127.0.0.1 port 7897</code>，必先清理 <code>NO_PROXY</code>。</li>
+      <li><strong>Hive CE 规范</strong>：删除键必须使用 <code>box.delete(key)</code>，不可调用不存在的 <code>box.remove(key)</code>。</li>
+      <li><strong>Dart 字符编码</strong>：遍历中文或多字节 Unicode 字符串时，务必使用 <code>string.runes</code>，切忌使用 <code>codeUnitAt(i)</code>。</li>
+      <li><strong>签名保护</strong>：根目录下未跟踪的 <code>release.keystore</code> 不可变动。</li>
+    </ol>
+  </section>
+
+  <!-- 8. 后续待办 -->
+  <section id="todo">
+    <h2>8. 新电脑接管后续待办事项</h2>
+    <p>当换至新电脑继续对话时，可直接向 Antigravity 发送指令：</p>
+    <pre><code>请阅读项目根目录下的 ANTIGRAVITY_HANDOVER.md，在 dev-sync-2.1.4 分支上继续开发。</code></pre>
+    <ul>
+      <li>[ ] 验证 Run #35961783744 打包出的 APK，真机测试简繁通搜与选推过滤。</li>
+      <li>[ ] 将【选推】UI 与设置文案规范化为【主题订阅】或【定制流】。</li>
+      <li>[ ] 规划多规则流横滑子 Tab（Custom Feeds）的架构设计。</li>
+      <li>[ ] 评估在设置中加入全局黑名单词库拦截面板的可行性。</li>
+    </ul>
+  </section>
+
+  <footer>
+    <p>PiliPlus Custom Handover Documentation · Generated by Antigravity AI Pair Programmer</p>
+  </footer>
+</div>
+
+</body>
+</html>
