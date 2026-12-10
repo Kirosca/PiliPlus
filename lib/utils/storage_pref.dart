@@ -277,8 +277,10 @@ abstract final class Pref {
     return val;
   }
 
+  // 默认使用 audio 同步：display-resample 要求渲染严格跟随刷新率，
+  // 在 Flutter Texture 渲染路径与高刷屏上易出现周期性顿挫
   static String get videoSync =>
-      _setting.get(SettingBoxKey.videoSync, defaultValue: 'display-resample');
+      _setting.get(SettingBoxKey.videoSync, defaultValue: 'audio');
 
   static String get autosync => _setting.get(
     SettingBoxKey.autosync,
@@ -859,10 +861,10 @@ abstract final class Pref {
       _setting.get(SettingBoxKey.enableLongShowControl, defaultValue: false);
 
   static double get bufferSize =>
-      _setting.get(SettingBoxKey.bufferSize, defaultValue: 4.0);
+      _setting.get(SettingBoxKey.bufferSize, defaultValue: 16.0);
 
   static double get bufferSec =>
-      _setting.get(SettingBoxKey.bufferSec, defaultValue: 16.0);
+      _setting.get(SettingBoxKey.bufferSec, defaultValue: 30.0);
 
   /// 直播流前向缓冲区大小（MB），0 表示跟随 [bufferSize] 的两倍
   static double get liveBufferSize =>
