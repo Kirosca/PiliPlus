@@ -60,7 +60,11 @@ class AuthorPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final moduleAuthor = item.modules.moduleAuthor!;
+    final moduleAuthor = item.modules.moduleAuthor;
+    // 部分动态类型（直播推荐、订阅更新、广告等）可能不下发 module_author，
+    // 直接跳过作者栏而不是让整条动态的构建抛异常
+    if (moduleAuthor == null) return const SizedBox.shrink();
+    final authorName = moduleAuthor.name;
     final pubTime = moduleAuthor.pubTs != null
         ? isSave
               ? DateFormatUtils.format(
@@ -105,20 +109,22 @@ class AuthorPanel extends StatelessWidget {
         child: Column(
           crossAxisAlignment: .start,
           children: [
-            Text(
-              moduleAuthor.name!,
-              maxLines: 1,
-              overflow: .ellipsis,
-              style: TextStyle(
-                color:
-                    moduleAuthor.vip != null &&
-                        moduleAuthor.vip!.status > 0 &&
-                        moduleAuthor.vip!.type == 2
-                    ? theme.colorScheme.vipColor
-                    : theme.colorScheme.onSurface,
-                fontSize: theme.textTheme.titleSmall!.fontSize,
+            // 昵称缺失时只保留头像与发布时间，避免渲染空行
+            if (authorName != null && authorName.isNotEmpty)
+              Text(
+                authorName,
+                maxLines: 1,
+                overflow: .ellipsis,
+                style: TextStyle(
+                  color:
+                      moduleAuthor.vip != null &&
+                          moduleAuthor.vip!.status > 0 &&
+                          moduleAuthor.vip!.type == 2
+                      ? theme.colorScheme.vipColor
+                      : theme.colorScheme.onSurface,
+                  fontSize: theme.textTheme.titleSmall!.fontSize,
+                ),
               ),
-            ),
             ?pubTs,
           ],
         ),
@@ -127,10 +133,12 @@ class AuthorPanel extends StatelessWidget {
     Widget header;
     if (moduleAuthor.type == 'AUTHOR_TYPE_NORMAL') {
       header = GestureDetector(
-        onTap: () => {
-          feedBack(),
-          Get.toNamed('/member?mid=${moduleAuthor.mid}'),
-        },
+        onTap: moduleAuthor.mid == null
+            ? null
+            : () => {
+                feedBack(),
+                Get.toNamed('/member?mid=${moduleAuthor.mid}'),
+              },
         child: TranslucentRow(
           spacing: 10,
           extraWidth: 50,

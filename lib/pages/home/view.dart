@@ -31,6 +31,9 @@ class _HomePageState extends CommonPageState<HomePage>
   @override
   bool get wantKeepAlive => true;
 
+  /// 记录按下 Tab 前所处的选中下标，用于区分「重复点击当前 Tab」与「切换到其他 Tab」
+  int _selectedIndexBeforeTap = -1;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -52,17 +55,29 @@ class _HomePageState extends CommonPageState<HomePage>
             child: TabBar(
               controller: _homeController.tabController,
               tabs: _homeController.tabEntries
-                  .map((e) => Tab(text: e.label))
+                  .asMap()
+                  .entries
+                  .map(
+                    (e) => Listener(
+                      onPointerDown: (_) => _selectedIndexBeforeTap =
+                          _homeController.tabController.index,
+                      child: Tab(text: e.value.label),
+                    ),
+                  )
                   .toList(),
               isScrollable: true,
               dividerColor: Colors.transparent,
               dividerHeight: 0,
               splashBorderRadius: Style.mdRadius,
               tabAlignment: TabAlignment.center,
-              onTap: (_) {
+              onTap: (index) {
                 feedBack();
-                if (!_homeController.tabController.indexIsChanging) {
-                  _homeController.animateToTop();
+                // 仅当点击的正是当前已选中的 Tab 时才回顶；
+                // 切换到其他 Tab 时保留各自滚动位置
+                final bool isTapCurrentTab = index == _selectedIndexBeforeTap;
+                _selectedIndexBeforeTap = -1;
+                if (isTapCurrentTab) {
+                  _homeController.tabEntries[index].ctr().animateToTop();
                 }
               },
             ),

@@ -111,21 +111,25 @@ class _BiliFeedPageState extends State<BiliFeedPage>
       child: refreshIndicator(
         key: controller.refreshKey,
         onRefresh: controller.onRefresh,
-        child: CustomScrollView(
-          controller: controller.scrollController,
-          // 即使内容不足一屏也允许下拉手势触发刷新
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
-            SliverPadding(
-              padding: const .only(top: Style.cardSpace, bottom: 100),
-              // 监听 controller.loadingState 与品质开关变化，自动切换骨架屏 / 网格列表 / 错误页
-              sliver: Obx(() {
-                BiliQualityPrefs.version.value;
-                return _buildBody(colorScheme, controller.loadingState.value);
-              }),
-            ),
-          ],
-        ),
+        child: Obx(() {
+          BiliQualityPrefs.version.value;
+          final loadingState = controller.loadingState.value;
+          return CustomScrollView(
+            controller: controller.scrollController,
+            // 即使内容不足一屏也允许下拉手势触发刷新
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverPadding(
+                padding: const .only(top: Style.cardSpace),
+                // 监听 controller.loadingState 与品质开关变化，自动切换骨架屏 / 网格列表 / 错误页
+                sliver: _buildBody(colorScheme, loadingState),
+              ),
+              SliverToBoxAdapter(
+                child: _buildFooter(colorScheme, loadingState),
+              ),
+            ],
+          );
+        }),
       ),
     );
   }
@@ -152,9 +156,11 @@ class _BiliFeedPageState extends State<BiliFeedPage>
             ? SliverGrid.builder(
                 gridDelegate: gridDelegate,
                 itemBuilder: (context, index) {
-                  // 滑动至最后一项时自动预加载下一批
+                  // 滑动至最后一项时自动预加载下一批（已到底则不再请求）
                   if (index == response.length - 1) {
-                    controller.onLoadMore();
+                    if (controller.hasMore.value) {
+                      controller.onLoadMore();
+                    }
                   }
                   // 在上次刷新的分界位置插入「上次看到这里 / 点击刷新」卡片
                   if (controller.lastRefreshAt != null) {
@@ -217,6 +223,61 @@ class _BiliFeedPageState extends State<BiliFeedPage>
         onReload: controller.onReload,
       ),
     };
+  }
+
+  /// 列表底部：加载中显示进度，有更多时保留安全滚动空间，已到底时提示「没有更多了」
+  Widget _buildFooter(
+    ColorScheme colorScheme,
+    LoadingState<List<BiliFeedVideoItemModel>?> loadingState,
+  ) {
+    final bool hasItems = switch (loadingState) {
+      Success(:final response) => response != null && response.isNotEmpty,
+      _ => false,
+    };
+    if (!hasItems) return const SizedBox(height: 100);
+    if (!controller.hasMore.value) {
+      return Padding(
+        padding: const .only(top: 4, bottom: 90),
+        child: Center(
+          child: Text(
+            '没有更多了',
+            style: TextStyle(
+              fontSize: 13,
+              color: colorScheme.outline,
+            ),
+          ),
+        ),
+      );
+    }
+    if (controller.loadingRx.value) {
+      return Padding(
+        padding: const .only(top: 12, bottom: 90),
+        child: Center(
+          child: Row(
+            mainAxisSize: .min,
+            spacing: 8,
+            children: [
+              SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: colorScheme.outline,
+                ),
+              ),
+              Text(
+                '加载中…',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: colorScheme.outline,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return const SizedBox(height: 100);
   }
 
   /// 首屏加载中的占位骨架屏（默认渲染 10 张视频卡片骨架）

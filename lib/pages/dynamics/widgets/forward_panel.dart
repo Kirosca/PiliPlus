@@ -107,7 +107,9 @@ Widget _forwardAuthor({
   required ModuleAuthorModel moduleAuthor,
   required bool isSave,
 }) {
-  final isNormalAuth = moduleAuthor.type == 'AUTHOR_TYPE_NORMAL';
+  final isNormalAuth =
+      moduleAuthor.type == 'AUTHOR_TYPE_NORMAL' && moduleAuthor.mid != null;
+  final name = moduleAuthor.name ?? '';
   return Row(
     children: [
       GestureDetector(
@@ -115,7 +117,7 @@ Widget _forwardAuthor({
             ? () => Get.toNamed('/member?mid=${moduleAuthor.mid}')
             : null,
         child: Text(
-          '${isNormalAuth ? '@' : ''}${moduleAuthor.name}',
+          '${isNormalAuth ? '@' : ''}$name',
           style: TextStyle(color: theme.colorScheme.primary),
         ),
       ),
