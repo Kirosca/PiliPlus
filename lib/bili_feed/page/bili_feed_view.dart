@@ -13,6 +13,7 @@ import 'package:PiliPlus/common/widgets/video_card/quality_badge.dart';
 import 'package:PiliPlus/common/widgets/video_card/video_card_v.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/pages/home/controller.dart';
+import 'package:PiliPlus/pages/main/controller.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -47,6 +48,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
   bool _shouldKeepAlive = true;
   Worker? _tabIndexWorker;
   Worker? _tabsRevWorker;
+  final ValueNotifier<bool> _showFloatingBar = ValueNotifier<bool>(true);
 
   @override
   void initState() {
@@ -81,6 +83,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
   void dispose() {
     _tabIndexWorker?.dispose();
     _tabsRevWorker?.dispose();
+    _showFloatingBar.dispose();
     // 离开保活窗口被释放时同步回收对应频道控制器，控制无限频道场景下的内存占用
     if (!_shouldKeepAlive &&
         Get.isRegistered<BiliFeedController>(tag: _controllerTag)) {
@@ -104,54 +107,113 @@ class _BiliFeedPageState extends State<BiliFeedPage>
       });
     }
     final colorScheme = ColorScheme.of(context);
-    return Container(
-      clipBehavior: .hardEdge,
-      margin: const .symmetric(horizontal: Style.safeSpace),
-      decoration: const BoxDecoration(borderRadius: Style.mdRadius),
-      // 下拉刷新容器，绑定 refreshKey 以支持 showRefresh() 顶部转圈动画
-      child: refreshIndicator(
-        key: controller.refreshKey,
-        onRefresh: controller.onRefresh,
-        child: CustomScrollView(
-          controller: controller.scrollController,
-          // 即使内容不足一屏也允许下拉手势触发刷新
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
-            SliverToBoxAdapter(
-              child: Obx(() {
-                BiliQualityPrefs.version.value;
-                return _buildToolbar(
-                  colorScheme,
-                  loadingState: controller.loadingState.value,
-                  qualityEnabled: Pref.qualityBadgeEnabled,
-                  onlyCurated: controller.onlyCuratedQuality.value,
-                );
-              }),
-            ),
-            SliverPadding(
-              padding: const .only(top: Style.cardSpace),
-              // 监听 controller.loadingState 与品质开关变化，自动切换骨架屏 / 网格列表 / 错误页
-              sliver: Obx(() {
-                BiliQualityPrefs.version.value;
-                return _buildBody(
-                  colorScheme,
-                  controller.loadingState.value,
-                  onlyCurated: controller.onlyCuratedQuality.value,
-                );
-              }),
-            ),
-            SliverToBoxAdapter(
-              child: Obx(
-                () => _buildFooter(
-                  colorScheme,
-                  controller.loadingState.value,
-                ),
+    return Stack(
+      children: [
+        Container(
+          clipBehavior: .hardEdge,
+          margin: const .symmetric(horizontal: Style.safeSpace),
+          decoration: const BoxDecoration(borderRadius: Style.mdRadius),
+          // 下拉刷新容器，绑定 refreshKey 以支持 showRefresh() 顶部转圈动画
+          child: refreshIndicator(
+            key: controller.refreshKey,
+            onRefresh: controller.onRefresh,
+            child: NotificationListener<ScrollUpdateNotification>(
+              onNotification: _onScrollUpdate,
+              child: CustomScrollView(
+                controller: controller.scrollController,
+                // 即使内容不足一屏也允许下拉手势触发刷新
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  SliverPadding(
+                    padding: const .only(top: Style.cardSpace),
+                    // 监听 controller.loadingState 与品质开关变化，自动切换骨架屏 / 网格列表 / 错误页
+                    sliver: Obx(() {
+                      BiliQualityPrefs.version.value;
+                      return _buildBody(
+                        colorScheme,
+                        controller.loadingState.value,
+                        onlyCurated: controller.onlyCuratedQuality.value,
+                      );
+                    }),
+                  ),
+                  SliverToBoxAdapter(
+                    child: Obx(
+                      () => _buildFooter(
+                        colorScheme,
+                        controller.loadingState.value,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
+          ),
         ),
-      ),
+        Positioned(
+          left: Style.safeSpace + 8,
+          bottom: _resolveFloatingBottomOffset(context),
+          child: ValueListenableBuilder<bool>(
+            valueListenable: _showFloatingBar,
+            builder: (context, visible, child) {
+              return IgnorePointer(
+                ignoring: !visible,
+                child: AnimatedSlide(
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOutCubic,
+                  offset: visible ? Offset.zero : const Offset(0, 1.25),
+                  child: AnimatedOpacity(
+                    duration: const Duration(milliseconds: 180),
+                    opacity: visible ? 1 : 0,
+                    child: child,
+                  ),
+                ),
+              );
+            },
+            child: Obx(() {
+              BiliQualityPrefs.version.value;
+              return _buildFloatingToolbar(
+                colorScheme,
+                qualityEnabled: Pref.qualityBadgeEnabled,
+                onlyCurated: controller.onlyCuratedQuality.value,
+              );
+            }),
+          ),
+        ),
+      ],
     );
+  }
+
+  bool _onScrollUpdate(ScrollUpdateNotification notification) {
+    if (notification.metrics.axis != Axis.vertical) return false;
+    final delta = notification.scrollDelta ?? 0;
+    if (notification.metrics.pixels <= 24) {
+      if (!_showFloatingBar.value) _showFloatingBar.value = true;
+    } else if (delta > 6) {
+      if (_showFloatingBar.value) _showFloatingBar.value = false;
+    } else if (delta < -6) {
+      if (!_showFloatingBar.value) _showFloatingBar.value = true;
+    }
+    return false;
+  }
+
+  /// 计算左下角悬浮胶囊的底部避让距离：精确匹配三种手机底栏高度，桌面/侧边栏模式贴近底边
+  double _resolveFloatingBottomOffset(BuildContext context) {
+    final safeBottom = MediaQuery.viewPaddingOf(context).bottom;
+    if (Get.isRegistered<MainController>()) {
+      final mainCtr = Get.find<MainController>();
+      if (mainCtr.useBottomNav && mainCtr.navigationBars.length > 1) {
+        final double navHeight;
+        if (mainCtr.floatingNavBar) {
+          navHeight = 72.0; // FloatingNavigationBar: 64 + 8
+        } else if (mainCtr.enableMYBar) {
+          navHeight = 80.0; // Material 3 NavigationBar 默认高度
+        } else {
+          navHeight = kBottomNavigationBarHeight; // BottomNavigationBar: 56
+        }
+        return safeBottom + navHeight + 12;
+      }
+    }
+    return safeBottom + 16;
   }
 
   /// 响应式多列网格布局配置（根据屏幕宽度与用户设置的卡片宽度自动计算列数）
@@ -176,92 +238,61 @@ class _BiliFeedPageState extends State<BiliFeedPage>
     );
   }
 
-  /// 随滚隐藏的顶部轻量工具条：左侧频道轻状态摘要 + 右侧统一权重图标（仅精选/重刷/设置）
-  Widget _buildToolbar(
+  /// 左下角紧凑悬浮胶囊：仅精选（随品质总开关显隐）+ 从第 1 页重刷 + 频道规则设置
+  Widget _buildFloatingToolbar(
     ColorScheme colorScheme, {
-    required LoadingState<List<BiliFeedVideoItemModel>?> loadingState,
     required bool qualityEnabled,
     required bool onlyCurated,
   }) {
     final effectiveOnlyCurated = qualityEnabled && onlyCurated;
-    final ruleCount = controller.activeRuleCount;
-    final List<BiliFeedVideoItemModel>? items = switch (loadingState) {
-      Success(:final response) => response,
-      _ => null,
-    };
-
-    final String summaryText;
-    if (ruleCount == 0 && (items == null || items.isEmpty)) {
-      summaryText = '未启用规则';
-    } else if (items != null && items.isNotEmpty) {
-      if (effectiveOnlyCurated) {
-        final curatedCount = items
-            .where(BiliFeedController.isCuratedItem)
-            .length;
-        summaryText = '精选 $curatedCount / ${items.length} 条 · $ruleCount 条规则';
-      } else {
-        summaryText = '$ruleCount 条规则 · 已加载 ${items.length} 条';
-      }
-    } else {
-      summaryText = '$ruleCount 条规则';
-    }
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _openChannelSettings,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
-                child: Text(
-                  summaryText,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: effectiveOnlyCurated
-                        ? colorScheme.primary
-                        : colorScheme.onSurfaceVariant,
-                  ),
+    return Material(
+      elevation: 3,
+      shadowColor: colorScheme.shadow.withValues(alpha: 0.18),
+      color: colorScheme.surfaceContainerHigh.withValues(alpha: 0.92),
+      shape: StadiumBorder(
+        side: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (qualityEnabled)
+              IconButton(
+                tooltip: effectiveOnlyCurated ? '仅精选（已开启）' : '仅精选（已关闭）',
+                visualDensity: VisualDensity.compact,
+                iconSize: 18,
+                color: effectiveOnlyCurated
+                    ? colorScheme.primary
+                    : colorScheme.onSurfaceVariant,
+                onPressed: controller.toggleOnlyCuratedQuality,
+                icon: Icon(
+                  effectiveOnlyCurated
+                      ? Icons.verified_rounded
+                      : Icons.verified_outlined,
                 ),
               ),
-            ),
-          ),
-          if (qualityEnabled)
             IconButton(
-              tooltip: effectiveOnlyCurated ? '仅精选（已开启）' : '仅精选（已关闭）',
+              tooltip: '从第 1 页重新加载',
               visualDensity: VisualDensity.compact,
               iconSize: 18,
-              color: effectiveOnlyCurated
-                  ? colorScheme.primary
-                  : colorScheme.onSurfaceVariant,
-              onPressed: controller.toggleOnlyCuratedQuality,
-              icon: Icon(
-                effectiveOnlyCurated
-                    ? Icons.verified_rounded
-                    : Icons.verified_outlined,
-              ),
+              color: colorScheme.onSurfaceVariant,
+              onPressed: controller.onReload,
+              icon: const Icon(Icons.refresh_rounded),
             ),
-          IconButton(
-            tooltip: '从第 1 页重新加载',
-            visualDensity: VisualDensity.compact,
-            iconSize: 18,
-            color: colorScheme.onSurfaceVariant,
-            onPressed: controller.onReload,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-          IconButton(
-            tooltip: '频道规则设置',
-            visualDensity: VisualDensity.compact,
-            iconSize: 18,
-            color: colorScheme.onSurfaceVariant,
-            onPressed: _openChannelSettings,
-            icon: const Icon(Icons.tune_rounded),
-          ),
-        ],
+            IconButton(
+              tooltip: '频道规则设置',
+              visualDensity: VisualDensity.compact,
+              iconSize: 18,
+              color: colorScheme.onSurfaceVariant,
+              onPressed: _openChannelSettings,
+              icon: const Icon(Icons.tune_rounded),
+            ),
+          ],
+        ),
       ),
     );
   }
