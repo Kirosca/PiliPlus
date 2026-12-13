@@ -238,7 +238,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
     );
   }
 
-  /// 左下角紧凑悬浮胶囊：仅精选（随品质总开关显隐）+ 从第 1 页重刷 + 频道规则设置
+  /// 左下角紧凑悬浮胶囊：频道规则设置 + 从第 1 页重刷 + 仅精选（随品质总开关显隐）
   Widget _buildFloatingToolbar(
     ColorScheme colorScheme, {
     required bool qualityEnabled,
@@ -260,6 +260,22 @@ class _BiliFeedPageState extends State<BiliFeedPage>
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
+            IconButton(
+              tooltip: '频道规则设置',
+              visualDensity: VisualDensity.compact,
+              iconSize: 18,
+              color: colorScheme.onSurfaceVariant,
+              onPressed: _openChannelSettings,
+              icon: const Icon(Icons.tune_rounded),
+            ),
+            IconButton(
+              tooltip: '从第 1 页重新加载',
+              visualDensity: VisualDensity.compact,
+              iconSize: 18,
+              color: colorScheme.onSurfaceVariant,
+              onPressed: controller.onReload,
+              icon: const Icon(Icons.refresh_rounded),
+            ),
             if (qualityEnabled)
               IconButton(
                 tooltip: effectiveOnlyCurated ? '仅精选（已开启）' : '仅精选（已关闭）',
@@ -275,22 +291,6 @@ class _BiliFeedPageState extends State<BiliFeedPage>
                       : Icons.verified_outlined,
                 ),
               ),
-            IconButton(
-              tooltip: '从第 1 页重新加载',
-              visualDensity: VisualDensity.compact,
-              iconSize: 18,
-              color: colorScheme.onSurfaceVariant,
-              onPressed: controller.onReload,
-              icon: const Icon(Icons.refresh_rounded),
-            ),
-            IconButton(
-              tooltip: '频道规则设置',
-              visualDensity: VisualDensity.compact,
-              iconSize: 18,
-              color: colorScheme.onSurfaceVariant,
-              onPressed: _openChannelSettings,
-              icon: const Icon(Icons.tune_rounded),
-            ),
           ],
         ),
       ),
