@@ -6,6 +6,7 @@ import 'package:PiliPlus/bili_feed/page/bili_feed_setting_view.dart';
 import 'package:PiliPlus/common/widgets/dialog/export_import.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/pages/home/controller.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
@@ -398,12 +399,26 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     );
   }
 
+  Future<void> _toggleChannelCuratedOnly(BiliFeedChannel channel) async {
+    final next = !channel.curatedOnlyEnabled;
+    channel.onlyCuratedQuality = next;
+    await BiliFeedStorage.saveChannels(channels);
+    final tag = 'curated_${channel.id}';
+    if (Get.isRegistered<BiliFeedController>(tag: tag)) {
+      Get.find<BiliFeedController>(tag: tag).onlyCuratedQuality.value = next;
+    }
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
   Widget _buildChannelCard({
     required ColorScheme colorScheme,
     required BiliFeedChannel channel,
     required List<BiliFeedRule> rules,
     required int index,
   }) {
+    final qualityEnabled = Pref.qualityBadgeEnabled;
     final enabledRules = rules.where((r) => r.enabled).toList();
     final previewSource = enabledRules.isNotEmpty ? enabledRules : rules;
     final previewRules = previewSource.take(3).toList();
@@ -464,7 +479,8 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                                 label: '语法已关',
                               ),
                             ],
-                            if (channel.curatedOnlyEnabled) ...[
+                            if (qualityEnabled &&
+                                channel.curatedOnlyEnabled) ...[
                               const SizedBox(width: 6),
                               _buildMetaBadge(
                                 colorScheme,
@@ -511,6 +527,8 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                       switch (action) {
                         case 'rules':
                           _openChannelRules(channel);
+                        case 'curated':
+                          _toggleChannelCuratedOnly(channel);
                         case 'rename':
                           _renameChannel(channel);
                         case 'delete':
@@ -528,6 +546,29 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                           ],
                         ),
                       ),
+                      if (qualityEnabled)
+                        PopupMenuItem(
+                          value: 'curated',
+                          child: Row(
+                            spacing: 8,
+                            children: [
+                              Icon(
+                                channel.curatedOnlyEnabled
+                                    ? Icons.verified_rounded
+                                    : Icons.verified_outlined,
+                                size: 18,
+                                color: channel.curatedOnlyEnabled
+                                    ? colorScheme.primary
+                                    : null,
+                              ),
+                              Text(
+                                channel.curatedOnlyEnabled
+                                    ? '关闭「仅精选」'
+                                    : '开启「仅精选」',
+                              ),
+                            ],
+                          ),
+                        ),
                       const PopupMenuItem(
                         value: 'rename',
                         child: Row(
