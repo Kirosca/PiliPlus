@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+  <title>PiliPlus 选推上拉留存、品质加权排序与顶部快捷工具条优化说明</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#f0f9ff',
+              100: '#e0f2fe',
+              500: '#0284c7',
+              600: '#0369a1',
+              700: '#075985',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* 优化移动端横向滚动条体验 */
+    .table-scroll {
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: thin;
+      scrollbar-color: #cbd5e1 transparent;
+    }
+    .table-scroll::-webkit-scrollbar {
+      height: 6px;
+    }
+    .table-scroll::-webkit-scrollbar-thumb {
+      background-color: #cbd5e1;
+      border-radius: 9999px;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    pre code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased font-sans selection:bg-sky-100 selection:text-sky-900 min-h-screen">
+
+  <!-- 顶部粘性导航栏（支持移动端横向滑动标签） -->
+  <header class="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-slate-200">
+    <div class="max-w-5xl mx-auto px-3.5 sm:px-6">
+      <div class="h-14 sm:h-16 flex items-center justify-between border-b border-slate-100/80">
+        <div class="flex items-center space-x-2.5">
+          <span class="font-extrabold text-lg sm:text-xl tracking-tight text-slate-900">PiliPlus 定制版</span>
+          <span class="text-[11px] sm:text-xs font-semibold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 border border-sky-200 whitespace-nowrap">选推优化说明</span>
+        </div>
+        <div class="text-[11px] sm:text-xs text-slate-500 font-mono bg-slate-100 px-2 py-0.5 rounded">dev-sync-2.2.1</div>
+      </div>
+      <!-- 移动端横向滑动目录 -->
+      <nav class="flex items-center space-x-4 sm:space-x-6 text-xs sm:text-sm font-medium text-slate-600 overflow-x-auto py-2.5 no-scrollbar whitespace-nowrap">
+        <a href="#summary" class="hover:text-sky-600 active:text-sky-700 transition">改动速览</a>
+        <a href="#pipeline" class="hover:text-sky-600 active:text-sky-700 transition">数据流架构</a>
+        <a href="#details" class="hover:text-sky-600 active:text-sky-700 transition">核心机制</a>
+        <a href="#compare" class="hover:text-sky-600 active:text-sky-700 transition">改动前后对比</a>
+        <a href="#files" class="hover:text-sky-600 active:text-sky-700 transition">文件与验证</a>
+      </nav>
+    </div>
+  </header>
+
+  <!-- 主体内容容器 -->
+  <main class="max-w-5xl mx-auto px-3.5 sm:px-6 py-6 sm:py-10 space-y-8 sm:space-y-12">
+
+    <!-- Hero 标题区块 -->
+    <section class="border-b border-slate-200 pb-6 sm:pb-8">
+      <div class="inline-flex flex-wrap items-center gap-1.5 sm:gap-2 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-medium bg-slate-100 text-slate-700 mb-3 sm:mb-4 border border-slate-200">
+        <span>分支：dev-sync-2.2.1</span>
+        <span>•</span>
+        <span>提交号：08cb3ccd6</span>
+        <span>•</span>
+        <span>日期：2026-12-13</span>
+      </div>
+      <h1 class="text-xl sm:text-3xl md:text-4xl font-extrabold text-slate-900 tracking-tight leading-snug sm:leading-tight">
+        选推上拉留存、品质加权排序与顶部快捷工具条优化说明
+      </h1>
+      <p class="mt-2.5 sm:mt-3 text-slate-600 text-sm sm:text-base md:text-lg leading-relaxed">
+        本次迭代聚焦解决选推信息流在长时间下滑时的<strong>旧项裁剪跳动与触底死循环</strong>、<strong>细分词条深扫风控风险</strong>，并将已移植的<strong>视频品质评分引擎</strong>接入选推排序与流内即时筛选，同时补齐频道顶部快捷操作入口。
+      </p>
+    </section>
+
+    <!-- 组件 1：2x2 改动速览卡片网格 -->
+    <section id="summary" class="bg-white rounded-2xl p-4 sm:p-6 md:p-8 shadow-sm border border-slate-200">
+      <div class="flex items-center gap-2 mb-4 sm:mb-5 pb-3 border-b border-slate-100">
+        <div class="w-2 sm:w-2.5 h-5 sm:h-6 bg-sky-600 rounded-full"></div>
+        <h2 class="text-lg sm:text-2xl font-bold text-slate-900 tracking-tight">【简洁版】四项核心改动速览</h2>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-6 text-sm sm:text-base">
+        <div class="bg-slate-50 rounded-xl p-4 sm:p-5 border border-slate-200/80 flex flex-col justify-between">
+          <div>
+            <div class="font-bold text-slate-900 flex items-center gap-2 mb-2">
+              <span class="w-5 h-5 sm:w-6 sm:h-6 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center text-xs font-mono font-bold">1</span>
+              上拉永不删旧项 + 深扫防风控
+            </div>
+            <p class="text-slate-600 text-xs sm:text-sm leading-relaxed mb-3">
+              移除上拉加载超过 200 条时的头部裁剪逻辑，彻底消除视口跳动与底部循环触发；同时将连续空页深扫上限由 8 轮收紧至 3 轮，降低 B 站 412 风控概率。
+            </p>
+            <div class="bg-white p-3 rounded-lg border border-slate-200 text-xs text-slate-600 space-y-1.5 mb-2">
+              <p><strong>上拉策略</strong>：仅尾部追加，对齐原生推荐页机制</p>
+              <p><strong>深扫上限</strong>：<code class="px-1 py-0.5 rounded bg-slate-100 font-mono">maxScanRounds = 3</code></p>
+            </div>
+          </div>
+          <p class="text-[11px] sm:text-xs text-slate-500 mt-2">冷启动本地缓存仍由 saveLastFeedItems 自动截断保留最近 100 条。</p>
+        </div>
+
+        <div class="bg-slate-50 rounded-xl p-4 sm:p-5 border border-slate-200/80 flex flex-col justify-between">
+          <div>
+            <div class="font-bold text-slate-900 flex items-center gap-2 mb-2">
+              <span class="w-5 h-5 sm:w-6 sm:h-6 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center text-xs font-mono font-bold">2</span>
+              批次品质加权排序（默认开启）
+            </div>
+            <p class="text-slate-600 text-xs sm:text-sm leading-relaxed mb-3">
+              替代原有的纯随机打散，按视频品质评分把精选视频排在前面、常规视频居中、预警低质视频沉底，同层级附带轻微抖动防止同词扎堆。
+            </p>
+            <div class="bg-white p-3 rounded-lg border border-slate-200 text-xs text-slate-600 space-y-1.5 mb-2">
+              <p><strong>排序入口</strong>：频道顶部「品质优先」胶囊开关</p>
+              <p><strong>持久化键</strong>：<code class="px-1 py-0.5 rounded bg-slate-100 font-mono">sortByQuality</code>（默认 <code class="px-1 py-0.5 rounded bg-slate-100 font-mono">true</code>）</p>
+            </div>
+          </div>
+          <p class="text-[11px] sm:text-xs text-slate-500 mt-2">按选推频道独立持久化保存，向下兼容旧版 JSON 配置。</p>
+        </div>
+
+        <div class="bg-slate-50 rounded-xl p-4 sm:p-5 border border-slate-200/80 flex flex-col justify-between">
+          <div>
+            <div class="font-bold text-slate-900 flex items-center gap-2 mb-2">
+              <span class="w-5 h-5 sm:w-6 sm:h-6 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center text-xs font-mono font-bold">3</span>
+              顶部随滚隐藏轻量工具条
+            </div>
+            <p class="text-slate-600 text-xs sm:text-sm leading-relaxed mb-3">
+              在选推信息流顶部加入随列表滚动自然隐藏的工具条，支持即时切换「品质优先」「仅精选」，并一键从第 1 页重拉或直达当前频道规则设置。
+            </p>
+            <div class="bg-white p-3 rounded-lg border border-slate-200 text-xs text-slate-600 space-y-1.5 mb-2">
+              <p><strong>「仅精选」过滤</strong>：实时剔除常规、样本不足与 <code class="px-1 py-0.5 rounded bg-slate-100 font-mono">q-warning</code></p>
+              <p><strong>快捷操作</strong>：↻ 从第 1 页重载 / 🎚️ 直达频道规则页</p>
+            </div>
+          </div>
+          <p class="text-[11px] sm:text-xs text-slate-500 mt-2">开启「仅精选」后若当前已加载列表为空，展示友好空态与快捷按钮。</p>
+        </div>
+
+        <div class="bg-slate-50 rounded-xl p-4 sm:p-5 border border-slate-200/80 flex flex-col justify-between">
+          <div>
+            <div class="font-bold text-slate-900 flex items-center gap-2 mb-2">
+              <span class="w-5 h-5 sm:w-6 sm:h-6 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center text-xs font-mono font-bold">4</span>
+              黑名单对齐与构建期报错修复
+            </div>
+            <p class="text-slate-600 text-xs sm:text-sm leading-relaxed mb-3">
+              频道关闭筛选语法时不再跳过黑名单 UP 主过滤；同时将触底预加载延后至帧绘制完成后执行，消除 build 期间修改响应状态引发的报错。
+            </p>
+            <div class="bg-white p-3 rounded-lg border border-slate-200 text-xs text-slate-600 space-y-1.5 mb-2">
+              <p><strong>关闭语法过滤</strong>：<code class="px-1 py-0.5 rounded bg-slate-100 font-mono">enableSyntax: false</code> 保留 <code class="px-1 py-0.5 rounded bg-slate-100 font-mono">blackMids</code></p>
+              <p><strong>触底回调</strong>：<code class="px-1 py-0.5 rounded bg-slate-100 font-mono">addPostFrameCallback</code> 防 Obx 异常</p>
+            </div>
+          </div>
+          <p class="text-[11px] sm:text-xs text-slate-500 mt-2">与搜索页关闭筛选语法时的黑名单一票否决行为完全统一。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 组件 2：Mermaid 流程图 -->
+    <section id="pipeline" class="bg-white rounded-2xl p-4 sm:p-6 md:p-8 shadow-sm border border-slate-200">
+      <div class="flex items-center gap-2 mb-4 sm:mb-5 pb-3 border-b border-slate-100">
+        <div class="w-2 sm:w-2.5 h-5 sm:h-6 bg-sky-600 rounded-full"></div>
+        <h2 class="text-lg sm:text-2xl font-bold text-slate-900 tracking-tight">第一部分：优化后的选推数据流水线</h2>
+      </div>
+
+      <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 sm:p-5 mb-4 flex justify-center overflow-x-auto table-scroll">
+        <div class="mermaid text-xs sm:text-sm min-w-[360px] max-w-3xl w-full">
+flowchart TD
+    A["多词条 Worker 配额拉取 (最多深扫 3 轮)"] --> B{"频道筛选语法开关"}
+    B -- "开启" --> C["BiliFilterEngine 四维过滤 + 黑名单"]
+    B -- "关闭" --> D["enableSyntax=false (仅黑名单 UP 一票否决)"]
+    C --> E["剔除课堂/充电专属 + 跨词条全局去重"]
+    D --> E
+    E --> F{"sortByQuality 品质优先"}
+    F -- "开启 (默认)" --> G["sortBatchByQuality (精选靠前 / 预警沉底 / ±2.0 微抖动)"]
+    F -- "关闭" --> H["batch.shuffle 随机打散"]
+    G --> I["onLoadMore 仅尾部追加 (不删顶部旧项)"]
+    H --> I
+    I --> J["渲染层: 顶部随滚工具条 + onlyCuratedQuality 即时过滤"]
+    J --> K["末尾触底 via addPostFrameCallback 安全触发下轮加载"]
+
+    classDef baseStyle fill:#f8fafc,stroke:#94a3b8,stroke-width:2px,color:#0f172a;
+    classDef upstreamStyle fill:#f0fdf4,stroke:#22c55e,stroke-width:1.5px,color:#14532d;
+    classDef customStyle fill:#f0f9ff,stroke:#0284c7,stroke-width:1.5px,color:#0c4a6e;
+    classDef targetStyle fill:#0284c7,stroke:#0369a1,stroke-width:2px,color:#ffffff;
+
+    class A,E baseStyle;
+    class C,D,G,H customStyle;
+    class I,K upstreamStyle;
+    class J targetStyle;
+        </div>
+      </div>
+
+      <p class="mt-3.5 text-slate-600 text-xs sm:text-sm leading-relaxed">
+        整条链路在保持请求平滑的前提下，完成了「过滤兜底 → 品质排序 → 无损追加 → 帧后触底加载」闭环，避免渲染期状态突变和视口回弹。
+      </p>
+    </section>
+
+    <!-- 组件 3：核心机制与层级说明 -->
+    <section id="details" class="bg-white rounded-2xl p-4 sm:p-6 md:p-8 shadow-sm border border-slate-200">
+      <div class="flex items-center gap-2 mb-4 sm:mb-5 pb-3 border-b border-slate-100">
+        <div class="w-2 sm:w-2.5 h-5 sm:h-6 bg-sky-600 rounded-full"></div>
+        <h2 class="text-lg sm:text-2xl font-bold text-slate-900 tracking-tight">第二部分：核心机制与品质分层规则</h2>
+      </div>
+
+      <div class="space-y-5 sm:space-y-6 text-xs sm:text-sm md:text-base leading-relaxed text-slate-600">
+        <!-- 品质分层三栏语义卡 -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3 text-xs sm:text-sm">
+          <div class="bg-slate-50 p-3 sm:p-3.5 rounded-xl border border-slate-200">
+            <span class="text-slate-900 font-semibold block mb-1">优先层（Tier 2）</span>
+            <code class="text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 font-mono text-xs">精选品级</code>
+            <p class="text-slate-500 mt-1.5 text-xs">殿堂、硬核、高口碑、宝藏等精选视频排在批次最前，开启「仅精选」时予以保留。</p>
+          </div>
+          <div class="bg-slate-50 p-3 sm:p-3.5 rounded-xl border border-slate-200">
+            <span class="text-slate-900 font-semibold block mb-1">中间层（Tier 1 / 0）</span>
+            <code class="text-sky-700 bg-sky-50 px-1.5 py-0.5 rounded border border-sky-200 font-mono text-xs">常规 / 样本不足</code>
+            <p class="text-slate-500 mt-1.5 text-xs">常规视频（Tier 1）排在统计数据不足视频（Tier 0）之前，同层按综合参考分降序加 ±2.0 微抖动。</p>
+          </div>
+          <div class="bg-slate-50 p-3 sm:p-3.5 rounded-xl border border-slate-200">
+            <span class="text-slate-900 font-semibold block mb-1">沉底层（Tier -1）</span>
+            <code class="text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200 font-mono text-xs">q-warning 预警低质</code>
+            <p class="text-slate-500 mt-1.5 text-xs">低交互/标题党预警视频自动沉至批次末尾；开启「仅精选」时与常规视频一并剔除。</p>
+          </div>
+        </div>
+
+        <!-- 关键修复点 Callout -->
+        <div class="bg-sky-50/60 rounded-xl p-3.5 sm:p-4 border border-sky-100">
+          <h4 class="text-xs sm:text-sm font-bold text-sky-950 mb-2.5 flex items-center gap-1.5">
+            <svg class="w-4 h-4 text-sky-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+            稳定性关键修复说明
+          </h4>
+          <div class="space-y-2 text-xs sm:text-sm text-slate-700">
+            <div class="flex items-start gap-2">
+              <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-sky-200 text-sky-800 text-[11px] font-bold shrink-0 mt-0.5">1</span>
+              <div><strong class="text-slate-900">消除列表删头导致的卡底</strong>：此前 <code class="px-1 py-0.5 rounded bg-white font-mono text-xs">onLoadMore</code> 在超 200 条时删头导致列表长度锁死在 200，视口停留在下标 199 反复触发加载；移除头部裁剪后，虚拟化网格按视口懒渲染，既不跳动也不卡顿。</div>
+            </div>
+            <div class="flex items-start gap-2">
+              <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-sky-200 text-sky-800 text-[11px] font-bold shrink-0 mt-0.5">2</span>
+              <div><strong class="text-slate-900">消除 Obx 构建期异常</strong>：此前在 <code class="px-1 py-0.5 rounded bg-white font-mono text-xs">SliverGrid.builder</code> 的 <code class="px-1 py-0.5 rounded bg-white font-mono text-xs">itemBuilder</code> 内同步调用 <code class="px-1 py-0.5 rounded bg-white font-mono text-xs">onLoadMore()</code> 修改 <code class="px-1 py-0.5 rounded bg-white font-mono text-xs">loadingRx</code>，触发了 <code class="px-1 py-0.5 rounded bg-white font-mono text-xs">setState() called during build</code>；现改为通过 <code class="px-1 py-0.5 rounded bg-white font-mono text-xs">addPostFrameCallback</code> 在帧结束后安全触发。</div>
+            </div>
+            <div class="flex items-start gap-2">
+              <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-sky-200 text-sky-800 text-[11px] font-bold shrink-0 mt-0.5">3</span>
+              <div><strong class="text-slate-900">「仅精选」下分隔卡片索引保护</strong>：开启「仅精选」后展示列表是原始列表的子集，自动隐藏 <code class="px-1 py-0.5 rounded bg-white font-mono text-xs">lastRefreshAt</code> 分隔卡片并在删除视频时反查原始索引，杜绝越界风险。</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 组件 4：改动前后对比表 -->
+    <section id="compare" class="bg-white rounded-2xl p-4 sm:p-6 md:p-8 shadow-sm border border-slate-200">
+      <div class="flex items-center gap-2 mb-3 sm:mb-4 pb-3 border-b border-slate-100">
+        <div class="w-2 sm:w-2.5 h-5 sm:h-6 bg-sky-600 rounded-full"></div>
+        <h2 class="text-lg sm:text-2xl font-bold text-slate-900 tracking-tight">第三部分：改动前后行为对比</h2>
+      </div>
+
+      <!-- 移动端横向滑动提示 -->
+      <div class="text-[11px] text-slate-400 mb-2 flex items-center gap-1 sm:hidden">
+        <span>👉</span><span>表格较宽，左右滑动可查看完整对比内容</span>
+      </div>
+
+      <div class="overflow-x-auto border border-slate-200 rounded-xl table-scroll">
+        <table class="min-w-[680px] w-full text-left border-collapse text-xs sm:text-sm">
+          <thead>
+            <tr class="border-b border-slate-200 bg-slate-50 text-slate-700">
+              <th class="py-3 px-3.5 sm:px-4 font-semibold whitespace-nowrap min-w-[130px] bg-slate-100/50">对比维度</th>
+              <th class="py-3 px-3.5 sm:px-4 font-semibold whitespace-nowrap min-w-[190px]">优化前（d3e8c6d7f）</th>
+              <th class="py-3 px-3.5 sm:px-4 font-semibold whitespace-nowrap min-w-[220px]">优化后（08cb3ccd6）</th>
+              <th class="py-3 px-3.5 sm:px-4 font-semibold whitespace-nowrap min-w-[150px]">效果</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 text-slate-600">
+            <tr>
+              <td class="py-3 px-3.5 sm:px-4 font-semibold text-slate-900 whitespace-nowrap bg-slate-50/40">上拉旧项处理</td>
+              <td class="py-3 px-3.5 sm:px-4">超过 200 条执行头部 <code class="px-1 py-0.5 rounded bg-slate-100 font-mono text-xs">removeRange</code></td>
+              <td class="py-3 px-3.5 sm:px-4 font-medium text-sky-700">仅尾部追加，永不删头部旧项</td>
+              <td class="py-3 px-3.5 sm:px-4 text-emerald-700">✅ 消除跳动与卡底</td>
+            </tr>
+            <tr>
+              <td class="py-3 px-3.5 sm:px-4 font-semibold text-slate-900 whitespace-nowrap bg-slate-50/40">触底深扫上限</td>
+              <td class="py-3 px-3.5 sm:px-4"><code class="px-1 py-0.5 rounded bg-slate-100 font-mono text-xs">maxScanRounds = 8</code></td>
+              <td class="py-3 px-3.5 sm:px-4 font-medium text-sky-700"><code class="px-1 py-0.5 rounded bg-sky-50 font-mono text-xs">maxScanRounds = 3</code></td>
+              <td class="py-3 px-3.5 sm:px-4 text-emerald-700">✅ 降低 412 风险</td>
+            </tr>
+            <tr>
+              <td class="py-3 px-3.5 sm:px-4 font-semibold text-slate-900 whitespace-nowrap bg-slate-50/40">批次排序方式</td>
+              <td class="py-3 px-3.5 sm:px-4">纯 <code class="px-1 py-0.5 rounded bg-slate-100 font-mono text-xs">batch.shuffle()</code> 随机打散</td>
+              <td class="py-3 px-3.5 sm:px-4 font-medium text-sky-700">默认品质加权排序（精选靠前、预警沉底）</td>
+              <td class="py-3 px-3.5 sm:px-4 text-emerald-700">✅ 优质内容优先曝光</td>
+            </tr>
+            <tr>
+              <td class="py-3 px-3.5 sm:px-4 font-semibold text-slate-900 whitespace-nowrap bg-slate-50/40">频道内快捷操作</td>
+              <td class="py-3 px-3.5 sm:px-4">无快捷栏，需绕道设置页</td>
+              <td class="py-3 px-3.5 sm:px-4 font-medium text-sky-700">顶部随滚工具条（品质优先 / 仅精选 / 重载 / 规则）</td>
+              <td class="py-3 px-3.5 sm:px-4 text-emerald-700">✅ 调优闭环更短</td>
+            </tr>
+            <tr>
+              <td class="py-3 px-3.5 sm:px-4 font-semibold text-slate-900 whitespace-nowrap bg-slate-50/40">关闭语法黑名单</td>
+              <td class="py-3 px-3.5 sm:px-4 text-amber-600">⚠️ 直接返回原始列表，绕过黑名单</td>
+              <td class="py-3 px-3.5 sm:px-4 font-medium text-sky-700">走 <code class="px-1 py-0.5 rounded bg-sky-50 font-mono text-xs">enableSyntax: false</code> 保留黑名单 UP 过滤</td>
+              <td class="py-3 px-3.5 sm:px-4 text-emerald-700">✅ 与搜索页完全一致</td>
+            </tr>
+            <tr>
+              <td class="py-3 px-3.5 sm:px-4 font-semibold text-slate-900 whitespace-nowrap bg-slate-50/40">触底加载时机</td>
+              <td class="py-3 px-3.5 sm:px-4 text-rose-600">❌ itemBuilder 内同步触发引发 Obx 报错</td>
+              <td class="py-3 px-3.5 sm:px-4 font-medium text-sky-700"><code class="px-1 py-0.5 rounded bg-sky-50 font-mono text-xs">addPostFrameCallback</code> 帧后安全触发</td>
+              <td class="py-3 px-3.5 sm:px-4 text-emerald-700">✅ 零构建期异常</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 组件 5：涉及文件与测试验证 -->
+    <section id="files" class="bg-white rounded-2xl p-4 sm:p-6 md:p-8 shadow-sm border border-slate-200">
+      <div class="flex items-center gap-2 mb-4 sm:mb-5 pb-3 border-b border-slate-100">
+        <div class="w-2 sm:w-2.5 h-5 sm:h-6 bg-sky-600 rounded-full"></div>
+        <h2 class="text-lg sm:text-2xl font-bold text-slate-900 tracking-tight">第四部分：变更文件与验证记录</h2>
+      </div>
+
+      <div class="space-y-6">
+        <div>
+          <h3 class="text-sm sm:text-base md:text-lg font-bold text-slate-900 mb-2.5 flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-sky-500"></span>
+            1. 变更文件清单（4 个文件，+473 / -81 行）
+          </h3>
+          <ul class="text-xs sm:text-sm text-slate-600 space-y-2 list-disc list-inside bg-slate-50 p-3.5 sm:p-4 rounded-xl border border-slate-100 leading-relaxed">
+            <li><code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">lib/bili_feed/model/bili_feed_channel.dart</code>：新增 <code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">sortByQuality</code> 与 <code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">onlyCuratedQuality</code> 频道持久化字段及旧数据默认兼容。</li>
+            <li><code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">lib/bili_feed/page/bili_feed_controller.dart</code>：移除上拉头部裁剪、收紧深扫轮数至 3 轮、接入品质加权排序与精选判定、关闭语法时保留黑名单 UP 过滤。</li>
+            <li><code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">lib/bili_feed/page/bili_feed_view.dart</code>：新增顶部随滚隐藏快捷工具条、仅精选空态交互，并将触底加载延后至帧结束后执行。</li>
+            <li><code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">test/bili_feed/bili_feed_quality_sort_test.dart</code>：新增频道新字段默认值/序列化与品质排序、精选判定单元测试。</li>
+          </ul>
+        </div>
+
+        <div>
+          <h3 class="text-sm sm:text-base md:text-lg font-bold text-slate-900 mb-2.5 flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-sky-500"></span>
+            2. 自动化验证结果
+          </h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm">
+            <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+              <div class="font-bold text-slate-900 mb-1">静态分析（dart analyze）</div>
+              <p class="text-emerald-700 font-medium">✅ 通过（0 error / 0 warning / 0 info）</p>
+            </div>
+            <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+              <div class="font-bold text-slate-900 mb-1">单元测试（test/bili_feed/）</div>
+              <p class="text-emerald-700 font-medium">✅ 41 / 41 全部通过</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 页脚 -->
+  <footer class="border-t border-slate-200 bg-white py-6 sm:py-8 text-center text-xs text-slate-500">
+    <div class="max-w-5xl mx-auto px-4">
+      <p>PiliPlus 定制版说明文档</p>
+      <p class="mt-1">分支：dev-sync-2.2.1 • 提交：08cb3ccd6 • 2026</p>
+    </div>
+  </footer>
+
+  <script>
+    mermaid.initialize({ startOnLoad: true, theme: 'default' });
+  </script>
+</body>
+</html>
