@@ -2,6 +2,7 @@ import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_video_item.dart';
 import 'package:PiliPlus/bili_feed/model/bili_quality_video_data.dart';
 import 'package:PiliPlus/bili_feed/page/bili_feed_controller.dart';
+import 'package:PiliPlus/bili_feed/page/bili_feed_setting_view.dart';
 import 'package:PiliPlus/bili_feed/page/bili_quality_setting_view.dart';
 import 'package:PiliPlus/common/skeleton/video_card_v.dart';
 import 'package:PiliPlus/common/sliver_single_child_delegate.dart';
@@ -113,16 +114,29 @@ class _BiliFeedPageState extends State<BiliFeedPage>
         onRefresh: controller.onRefresh,
         child: Obx(() {
           BiliQualityPrefs.version.value;
+          final sortByQuality = controller.sortByQuality.value;
+          final onlyCurated = controller.onlyCuratedQuality.value;
           final loadingState = controller.loadingState.value;
           return CustomScrollView(
             controller: controller.scrollController,
             // 即使内容不足一屏也允许下拉手势触发刷新
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
+              SliverToBoxAdapter(
+                child: _buildToolbar(
+                  colorScheme,
+                  sortByQuality: sortByQuality,
+                  onlyCurated: onlyCurated,
+                ),
+              ),
               SliverPadding(
                 padding: const .only(top: Style.cardSpace),
                 // 监听 controller.loadingState 与品质开关变化，自动切换骨架屏 / 网格列表 / 错误页
-                sliver: _buildBody(colorScheme, loadingState),
+                sliver: _buildBody(
+                  colorScheme,
+                  loadingState,
+                  onlyCurated: onlyCurated,
+                ),
               ),
               SliverToBoxAdapter(
                 child: _buildFooter(colorScheme, loadingState),
@@ -143,81 +157,230 @@ class _BiliFeedPageState extends State<BiliFeedPage>
     mainAxisExtent: MediaQuery.textScalerOf(context).scale(90),
   );
 
+  void _openChannelSettings() {
+    final channelName =
+        BiliFeedStorage.getChannel(widget.channelId)?.name ?? '选推';
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => BiliFeedSettingPage(
+          channelId: widget.channelId,
+          channelName: channelName,
+        ),
+      ),
+    );
+  }
+
+  /// 随滚隐藏的顶部轻量工具条：品质排序 / 仅精选切换 + 重置第 1 页 + 直达当前频道规则设置
+  Widget _buildToolbar(
+    ColorScheme colorScheme, {
+    required bool sortByQuality,
+    required bool onlyCurated,
+  }) {
+    Widget buildPill({
+      required String label,
+      required IconData icon,
+      required bool selected,
+      required VoidCallback onTap,
+    }) {
+      final bg = selected
+          ? colorScheme.secondaryContainer
+          : colorScheme.surfaceContainerHighest.withValues(alpha: 0.55);
+      final fg = selected
+          ? colorScheme.onSecondaryContainer
+          : colorScheme.onSurfaceVariant;
+      return Material(
+        color: bg,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 4,
+              children: [
+                Icon(icon, size: 14, color: fg),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+                    color: fg,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, bottom: 2),
+      child: Row(
+        children: [
+          buildPill(
+            label: '品质优先',
+            icon: Icons.auto_awesome_outlined,
+            selected: sortByQuality,
+            onTap: controller.toggleSortByQuality,
+          ),
+          const SizedBox(width: 8),
+          buildPill(
+            label: '仅精选',
+            icon: Icons.verified_outlined,
+            selected: onlyCurated,
+            onTap: controller.toggleOnlyCuratedQuality,
+          ),
+          const Spacer(),
+          IconButton(
+            tooltip: '从第 1 页重新加载',
+            visualDensity: VisualDensity.compact,
+            iconSize: 18,
+            color: colorScheme.onSurfaceVariant,
+            onPressed: controller.onReload,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+          IconButton(
+            tooltip: '频道规则设置',
+            visualDensity: VisualDensity.compact,
+            iconSize: 18,
+            color: colorScheme.onSurfaceVariant,
+            onPressed: _openChannelSettings,
+            icon: const Icon(Icons.tune_rounded),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// 根据控制器 [loadingState] 构建骨架屏、视频网格或空/错误状态页
   Widget _buildBody(
     ColorScheme colorScheme,
-    LoadingState<List<BiliFeedVideoItemModel>?> loadingState,
-  ) {
+    LoadingState<List<BiliFeedVideoItemModel>?> loadingState, {
+    required bool onlyCurated,
+  }) {
     final showQualityBadge = Pref.qualityBadgeEnabled;
     return switch (loadingState) {
       Loading() => _buildSkeleton,
-      Success(:final response) =>
-        response != null && response.isNotEmpty
-            ? SliverGrid.builder(
-                gridDelegate: gridDelegate,
-                itemBuilder: (context, index) {
-                  // 滑动至最后一项时自动预加载下一批（已到底则不再请求）
-                  if (index == response.length - 1) {
-                    if (controller.hasMore.value) {
-                      controller.onLoadMore();
-                    }
-                  }
-                  // 在上次刷新的分界位置插入「上次看到这里 / 点击刷新」卡片
-                  if (controller.lastRefreshAt != null) {
-                    if (controller.lastRefreshAt == index) {
-                      return GestureDetector(
-                        onTap: () => controller
-                          ..animateToTop()
-                          ..showRefresh(),
-                        child: Card(
-                          child: Container(
-                            alignment: Alignment.center,
-                            padding: const .symmetric(horizontal: 10),
-                            child: Text(
-                              '上次看到这里\n点击刷新',
-                              textAlign: .center,
-                              style: TextStyle(
-                                color: colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
+      Success(:final response) => () {
+        if (response == null || response.isEmpty) {
+          return HttpError(onReload: controller.onReload);
+        }
+        final List<BiliFeedVideoItemModel> displayList = onlyCurated
+            ? response.where(BiliFeedController.isCuratedItem).toList()
+            : response;
+        if (displayList.isEmpty) {
+          return SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 64, horizontal: 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 12,
+                children: [
+                  Text(
+                    '当前已加载内容中暂无精选视频',
+                    style: TextStyle(color: colorScheme.onSurfaceVariant),
+                  ),
+                  Wrap(
+                    spacing: 12,
+                    children: [
+                      if (controller.hasMore.value)
+                        FilledButton.tonal(
+                          onPressed: controller.onLoadMore,
+                          child: const Text('继续加载更多'),
                         ),
-                      );
-                    }
-                    // 分界卡片之后的元素索引需减 1 才能对应 response 中的真实下标
-                    final actualIndex = index > controller.lastRefreshAt!
-                        ? index - 1
-                        : index;
-                    final item = response[actualIndex];
-                    return VideoCardV(
-                      videoItem: item,
-                      qualityBadge: showQualityBadge
-                          ? QualityBadge.fromData(
-                              QualityVideoData.fromFeedItem(item),
-                            )
-                          : null,
-                      onRemove: () => controller.removeItem(actualIndex),
-                    );
-                  } else {
-                    final item = response[index];
-                    return VideoCardV(
-                      videoItem: item,
-                      qualityBadge: showQualityBadge
-                          ? QualityBadge.fromData(
-                              QualityVideoData.fromFeedItem(item),
-                            )
-                          : null,
-                      onRemove: () => controller.removeItem(index),
-                    );
+                      OutlinedButton(
+                        onPressed: controller.toggleOnlyCuratedQuality,
+                        child: const Text('关闭「仅精选」'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+        final int? dividerIndex = (!onlyCurated &&
+                controller.lastRefreshAt != null &&
+                controller.lastRefreshAt! > 0 &&
+                controller.lastRefreshAt! <= displayList.length)
+            ? controller.lastRefreshAt
+            : null;
+        return SliverGrid.builder(
+          gridDelegate: gridDelegate,
+          itemBuilder: (context, index) {
+            // 滑动至最后一项时自动预加载下一批（延后至帧结束后触发，避免 build 期间修改 loadingRx 触发 Obx setState）
+            if (index == displayList.length - 1 &&
+                controller.hasMore.value &&
+                !controller.isLoading) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted &&
+                    controller.hasMore.value &&
+                    !controller.isLoading) {
+                  controller.onLoadMore();
+                }
+              });
+            }
+            // 在上次刷新的分界位置插入「上次看到这里 / 点击刷新」卡片
+            if (dividerIndex != null) {
+              if (dividerIndex == index) {
+                return GestureDetector(
+                  onTap: () => controller
+                    ..animateToTop()
+                    ..showRefresh(),
+                  child: Card(
+                    child: Container(
+                      alignment: Alignment.center,
+                      padding: const .symmetric(horizontal: 10),
+                      child: Text(
+                        '上次看到这里\n点击刷新',
+                        textAlign: .center,
+                        style: TextStyle(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }
+              // 分界卡片之后的元素索引需减 1 才能对应 displayList 中的真实下标
+              final actualIndex = index > dividerIndex ? index - 1 : index;
+              final item = displayList[actualIndex];
+              return VideoCardV(
+                videoItem: item,
+                qualityBadge: showQualityBadge
+                    ? QualityBadge.fromData(
+                        QualityVideoData.fromFeedItem(item),
+                      )
+                    : null,
+                onRemove: () => controller.removeItem(actualIndex),
+              );
+            } else {
+              final item = displayList[index];
+              final rawIndex = onlyCurated ? response.indexOf(item) : index;
+              return VideoCardV(
+                videoItem: item,
+                qualityBadge: showQualityBadge
+                    ? QualityBadge.fromData(
+                        QualityVideoData.fromFeedItem(item),
+                      )
+                    : null,
+                onRemove: () {
+                  if (rawIndex >= 0) {
+                    controller.removeItem(rawIndex);
                   }
                 },
-                // 若存在「上次看到这里」分隔卡片，总网格项数需 +1
-                itemCount: controller.lastRefreshAt != null
-                    ? response.length + 1
-                    : response.length,
-              )
-            // 列表为空时展示空态/重试页，点击触发全量重载
-            : HttpError(onReload: controller.onReload),
+              );
+            }
+          },
+          // 若存在「上次看到这里」分隔卡片，总网格项数需 +1
+          itemCount: dividerIndex != null
+              ? displayList.length + 1
+              : displayList.length,
+        );
+      }(),
       Error(:final errMsg) => HttpError(
         errMsg: errMsg,
         onReload: controller.onReload,

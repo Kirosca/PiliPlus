@@ -23,12 +23,24 @@ class BiliFeedChannel {
 
   bool get filterSyntaxEnabled => useFilterSyntax ?? true;
 
+  /// 是否按视频品质分加权优先排序（默认开启，关闭则恢复批次随机打散）
+  bool? sortByQuality;
+
+  bool get qualitySortEnabled => sortByQuality ?? true;
+
+  /// 是否仅展示精选品级视频（默认关闭，开启后在流内即时过滤）
+  bool? onlyCuratedQuality;
+
+  bool get curatedOnlyEnabled => onlyCuratedQuality ?? false;
+
   BiliFeedChannel({
     required this.id,
     required this.name,
     this.enabled = true,
     this.order = 0,
     this.useFilterSyntax,
+    this.sortByQuality,
+    this.onlyCuratedQuality,
   });
 
   Map<String, dynamic> toJson() => {
@@ -37,6 +49,8 @@ class BiliFeedChannel {
     'enabled': enabled,
     'order': order,
     'useFilterSyntax': filterSyntaxEnabled,
+    'sortByQuality': qualitySortEnabled,
+    'onlyCuratedQuality': curatedOnlyEnabled,
   };
 
   factory BiliFeedChannel.fromJson(Map<String, dynamic> json) =>
@@ -48,6 +62,8 @@ class BiliFeedChannel {
         enabled: json['enabled'] as bool? ?? true,
         order: json['order'] as int? ?? 0,
         useFilterSyntax: json['useFilterSyntax'] as bool?,
+        sortByQuality: json['sortByQuality'] as bool?,
+        onlyCuratedQuality: json['onlyCuratedQuality'] as bool?,
       );
 
   /// 规范化频道名称：去除首尾空白、空值回退为「选推」并截断至 [maxNameLength]

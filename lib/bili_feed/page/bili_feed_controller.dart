@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:PiliPlus/bili_feed/core/bili_feed_request_scheduler.dart';
 import 'package:PiliPlus/bili_feed/core/bili_feed_batch_allocator.dart';
 import 'package:PiliPlus/bili_feed/core/bili_filter_engine.dart';
+import 'package:PiliPlus/bili_feed/core/bili_quality_scoring.dart';
 import 'package:PiliPlus/bili_feed/core/chinese_converter.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_video_item.dart';
@@ -127,10 +128,15 @@ class _KeywordWorker {
           break;
         }
 
-        // 启用语法时复用搜索模块四维过滤；关闭时只保留接口原始结果，避免语法过滤生效
+        // 启用语法时复用搜索模块四维过滤；关闭时跳过语法过滤，仍保留黑名单 UP 一票否决
         final filtered = useFilterSyntax
             ? searchController.getDataList(response)
-            : response.list;
+            : BiliFilterEngine.filterSearchVideos(
+                rawList,
+                keyword: rule.keyword,
+                enableSyntax: false,
+                titleMatchOnly: false,
+              );
         // 无论本页过滤后是否为空，页码都向前推进，确保下次不会卡死在同一页
         searchController.page++;
         rule.currentPage = searchController.page;
@@ -249,6 +255,12 @@ class BiliFeedController extends GetxController
   /// 是否正在加载/深扫更多内容（供底部 footer 展示加载中状态）
   final RxBool loadingRx = false.obs;
 
+  /// 是否按视频品质分加权优先排序（持久化至当前频道配置）
+  final RxBool sortByQuality = true.obs;
+
+  /// 是否仅展示精选品级视频（持久化至当前频道配置，切换即时生效）
+  final RxBool onlyCuratedQuality = false.obs;
+
   /// 连续空批次数（仅作诊断用；达到深扫上限后会将 [hasMore] 置 false）
   int _emptyBatchCount = 0;
 
@@ -286,6 +298,9 @@ class BiliFeedController extends GetxController
   @override
   void onInit() {
     super.onInit();
+    final ch = BiliFeedStorage.getChannel(channelId);
+    sortByQuality.value = ch?.qualitySortEnabled ?? true;
+    onlyCuratedQuality.value = ch?.curatedOnlyEnabled ?? false;
     _reloadWorkers();
 
     // 优先读取本地缓存实现冷启动秒开；同时过滤掉历史缓存中可能残留的课堂/充电视频
@@ -567,9 +582,99 @@ class BiliFeedController extends GetxController
     // 更新「是否还有更多」：所有词条都真正翻到底时置 false
     _refreshHasMore();
 
-    // 7. 随机打散交织，避免同一关键词的视频连续扎堆出现
-    batch.shuffle(math.Random());
+    // 7. 批次内排序：默认按品质分加权优先（精选靠前、预警沉底、轻微打散），关闭时纯随机打散
+    if (sortByQuality.value) {
+      sortBatchByQuality(batch);
+    } else {
+      batch.shuffle(math.Random());
+    }
     return batch;
+  }
+
+  /// 切换当前频道「品质优先排序」并持久化
+  Future<void> toggleSortByQuality() async {
+    final next = !sortByQuality.value;
+    sortByQuality.value = next;
+    await _persistChannelPrefs(sortByQuality: next);
+    if (next && items.isNotEmpty) {
+      sortBatchByQuality(items);
+      lastRefreshAt = null;
+      loadingState.value = Success(List<BiliFeedVideoItemModel>.from(items));
+    }
+  }
+
+  /// 切换当前频道「仅精选」即时过滤并持久化
+  Future<void> toggleOnlyCuratedQuality() async {
+    final next = !onlyCuratedQuality.value;
+    onlyCuratedQuality.value = next;
+    await _persistChannelPrefs(onlyCuratedQuality: next);
+    loadingState.refresh();
+  }
+
+  Future<void> _persistChannelPrefs({
+    bool? sortByQuality,
+    bool? onlyCuratedQuality,
+  }) async {
+    final channels = BiliFeedStorage.getChannels();
+    final idx = channels.indexWhere((c) => c.id == channelId);
+    if (idx < 0) return;
+    if (sortByQuality != null) {
+      channels[idx].sortByQuality = sortByQuality;
+    }
+    if (onlyCuratedQuality != null) {
+      channels[idx].onlyCuratedQuality = onlyCuratedQuality;
+    }
+    await BiliFeedStorage.saveChannels(channels);
+  }
+
+  /// 按视频品质评分对单批视频进行加权排序：
+  /// 精选品级靠前、常规居中、数据不足次之、预警低质（`q-warning`）沉底；
+  /// 同层级按综合分降序并加入 ±2.0 微抖动，避免同一关键词扎堆。
+  static void sortBatchByQuality(
+    List<BiliFeedVideoItemModel> batch, {
+    math.Random? random,
+  }) {
+    if (batch.length <= 1) return;
+    final rng = random ?? math.Random();
+    final scored = batch.map((item) {
+      final evaluated = evaluateVideoQuality(
+        QualityVideoData.fromFeedItem(item),
+      );
+      final int tier;
+      final double score;
+      if (evaluated == null) {
+        tier = 0;
+        score = 0;
+      } else if (evaluated.quadrant.className == 'q-warning') {
+        tier = -1;
+        score = evaluated.scoreDetail.score.toDouble();
+      } else if (isCuratedQualityClass(evaluated.quadrant.className)) {
+        tier = 2;
+        score = evaluated.scoreDetail.score.toDouble();
+      } else {
+        tier = 1;
+        score = evaluated.scoreDetail.score.toDouble();
+      }
+      final jitter = (rng.nextDouble() - 0.5) * 4.0;
+      return (item: item, tier: tier, key: score + jitter);
+    }).toList()
+      ..sort((a, b) {
+        final tierCmp = b.tier.compareTo(a.tier);
+        if (tierCmp != 0) return tierCmp;
+        return b.key.compareTo(a.key);
+      });
+
+    for (int i = 0; i < scored.length; i++) {
+      batch[i] = scored[i].item;
+    }
+  }
+
+  /// 判断单条选推视频是否满足「精选」品级（排除常规、样本不足与预警低质）
+  static bool isCuratedItem(BiliFeedVideoItemModel item) {
+    final evaluated = evaluateVideoQuality(QualityVideoData.fromFeedItem(item));
+    if (evaluated == null) return false;
+    final cls = evaluated.quadrant.className;
+    return cls != 'q-warning' && isCuratedQualityClass(cls);
   }
 
   String _getItemFeedKey(BiliFeedVideoItemModel item) {
@@ -678,8 +783,8 @@ class BiliFeedController extends GetxController
     _isLoading = true;
     loadingRx.value = true;
     final int epoch = _requestEpoch;
-    // 单次触底最多连续深扫轮数，每轮最多约 4~6 页，避免极端筛选条件下请求失控
-    const int maxScanRounds = 8;
+    // 单次触底最多连续深扫 3 轮，降低严苛词条下的等待时长与 412 风控风险
+    const int maxScanRounds = 3;
 
     try {
       if (_workers.isEmpty) {
@@ -697,15 +802,9 @@ class BiliFeedController extends GetxController
           _emptyBatchCount = 0;
           // 先去掉选推页中与新批次重复的旧视频
           _removeDuplicatesFromItems(newBatch);
+          // 上拉加载只向尾部追加、不做头部裁剪，避免视口跳动与底部循环触发；
+          // 冷启动缓存由 saveLastFeedItems 自动截断保留前 100 条
           items.addAll(newBatch);
-          // 列表超出 200 条时从头部裁剪，并同步修正分隔卡片索引 lastRefreshAt
-          if (items.length > 200) {
-            final removeCount = items.length - 200;
-            items.removeRange(0, removeCount);
-            if (lastRefreshAt != null) {
-              lastRefreshAt = math.max(0, lastRefreshAt! - removeCount);
-            }
-          }
           BiliFeedStorage.saveLastFeedItems(items, channelId: channelId);
           loadingState.value = Success(
             List<BiliFeedVideoItemModel>.from(items),
