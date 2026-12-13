@@ -278,6 +278,7 @@ abstract final class SettingBoxKey {
       qualityBadgeFullMode = 'qualityBadgeFullMode',
       qualityBadgeShowScore = 'qualityBadgeShowScore',
       qualityBadgeEnabled = 'qualityBadgeEnabled',
+      curatedFeedSkipReloadConfirm = 'curatedFeedSkipReloadConfirm',
       appFont = 'appFont',
       foldDepth = 'foldDepth';
 }

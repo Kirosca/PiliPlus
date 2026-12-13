@@ -1187,4 +1187,10 @@ abstract final class Pref {
   /// 品质评分与标签总开关：关闭后所有页面都不再渲染品质徽章
   static bool get qualityBadgeEnabled =>
       _setting.get(SettingBoxKey.qualityBadgeEnabled, defaultValue: true);
+
+  /// 选推页长按「清空并重新加载」是否跳过二次确认弹窗
+  static bool get curatedFeedSkipReloadConfirm => _setting.get(
+    SettingBoxKey.curatedFeedSkipReloadConfirm,
+    defaultValue: false,
+  );
 }

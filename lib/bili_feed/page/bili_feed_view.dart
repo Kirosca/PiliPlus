@@ -16,7 +16,11 @@ import 'package:PiliPlus/pages/home/controller.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/grid.dart';
+import 'package:PiliPlus/utils/storage.dart';
+import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -238,6 +242,81 @@ class _BiliFeedPageState extends State<BiliFeedPage>
     );
   }
 
+  /// 长按刷新触发：二次确认后清空当前列表并从第 1 页全量重拉（支持勾选「不再提醒」）
+  Future<void> _confirmAndReload() async {
+    if (Pref.curatedFeedSkipReloadConfirm) {
+      controller.onReload();
+      return;
+    }
+    bool dontRemind = false;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: const Text('清空并重新加载'),
+              content: const Text('将清空当前已加载的视频列表与去重记录，并从第 1 页重新拉取，是否继续？'),
+              actionsPadding: const EdgeInsets.fromLTRB(12, 0, 16, 12),
+              actions: [
+                Row(
+                  children: [
+                    InkWell(
+                      borderRadius: BorderRadius.circular(6),
+                      onTap: () {
+                        setDialogState(() {
+                          dontRemind = !dontRemind;
+                        });
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Checkbox(
+                              value: dontRemind,
+                              visualDensity: VisualDensity.compact,
+                              materialTapTargetSize:
+                                  MaterialTapTargetSize.shrinkWrap,
+                              onChanged: (val) {
+                                setDialogState(() {
+                                  dontRemind = val ?? false;
+                                });
+                              },
+                            ),
+                            const Text('不再提醒', style: TextStyle(fontSize: 13)),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const Spacer(),
+                    TextButton(
+                      onPressed: () => Navigator.of(dialogCtx).pop(false),
+                      child: const Text('取消'),
+                    ),
+                    const SizedBox(width: 4),
+                    FilledButton(
+                      onPressed: () => Navigator.of(dialogCtx).pop(true),
+                      child: const Text('确定'),
+                    ),
+                  ],
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+    if (confirmed != true) return;
+    if (dontRemind) {
+      await GStorage.setting.put(
+        SettingBoxKey.curatedFeedSkipReloadConfirm,
+        true,
+      );
+    }
+    controller.onReload();
+  }
+
   /// 左下角紧凑悬浮胶囊：频道规则设置 + 从第 1 页重刷 + 仅精选（随品质总开关显隐）
   Widget _buildFloatingToolbar(
     ColorScheme colorScheme, {
@@ -268,13 +347,35 @@ class _BiliFeedPageState extends State<BiliFeedPage>
               onPressed: _openChannelSettings,
               icon: const Icon(Icons.tune_rounded),
             ),
-            IconButton(
-              tooltip: '从第 1 页重新加载',
-              visualDensity: VisualDensity.compact,
-              iconSize: 18,
-              color: colorScheme.onSurfaceVariant,
-              onPressed: controller.onReload,
-              icon: const Icon(Icons.refresh_rounded),
+            Tooltip(
+              message: '回到第 1 页捞新（长按 1 秒清空重拉）',
+              triggerMode: TooltipTriggerMode.manual,
+              child: RawGestureDetector(
+                behavior: HitTestBehavior.translucent,
+                gestures: <Type, GestureRecognizerFactory>{
+                  LongPressGestureRecognizer:
+                      GestureRecognizerFactoryWithHandlers<
+                        LongPressGestureRecognizer
+                      >(
+                        () => LongPressGestureRecognizer(
+                          duration: const Duration(seconds: 1),
+                        ),
+                        (LongPressGestureRecognizer instance) {
+                          instance.onLongPress = () {
+                            HapticFeedback.mediumImpact();
+                            _confirmAndReload();
+                          };
+                        },
+                      ),
+                },
+                child: IconButton(
+                  visualDensity: VisualDensity.compact,
+                  iconSize: 18,
+                  color: colorScheme.onSurfaceVariant,
+                  onPressed: controller.onRefreshFromFirstPage,
+                  icon: const Icon(Icons.refresh_rounded),
+                ),
+              ),
             ),
             if (qualityEnabled)
               IconButton(

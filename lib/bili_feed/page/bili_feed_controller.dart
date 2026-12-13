@@ -632,7 +632,7 @@ class BiliFeedController extends GetxController
 
   /// 下拉刷新 / 点击「上次看到这里」触发：拉取新批次并头插到列表顶部
   @override
-  Future<void> onRefresh() async {
+  Future<void> onRefresh({String emptyToast = '没有更多了'}) async {
     if (_isLoading) {
       SmartDialog.showToast('正在加载中，请稍候');
       return;
@@ -682,7 +682,7 @@ class BiliFeedController extends GetxController
               .whereType<String>()
               .firstOrNull;
           SmartDialog.showToast(
-            errMsg != null ? '刷新失败：$errMsg' : '没有更多了',
+            errMsg != null ? '刷新失败：$errMsg' : emptyToast,
           );
         }
       }
@@ -774,6 +774,30 @@ class BiliFeedController extends GetxController
       }
       loadingRx.value = false;
     }
+  }
+
+  /// 无损回到第 1 页捞新视频：保留当前列表与全局去重集，不闪骨架屏，将新视频头插到顶部
+  Future<void> onRefreshFromFirstPage() async {
+    if (_isLoading) {
+      SmartDialog.showToast('正在加载中，请稍候');
+      return;
+    }
+    if (_workers.isEmpty) {
+      _reloadWorkers();
+    }
+    _lastEmptyErrorMsg = null;
+    _emptyBatchCount = 0;
+    for (final w in _workers) {
+      w.searchController.page = 1;
+      w.searchController.isEnd = false;
+      w.searchController.clearSeenVideoIds();
+      w.rule.currentPage = 1;
+      w.buffer.clear();
+      w.lastErrorMsg = null;
+    }
+    _refreshHasMore();
+    animateToTop();
+    await onRefresh(emptyToast: '第 1 页暂无新视频');
   }
 
   /// 全量重置并重新加载（清空列表、全局去重集与各规则页码）
