@@ -88,7 +88,7 @@ class HomeController extends GetxController
               type: HomeTabType.curated,
               label: channel.name,
               channelId: chId,
-              ctr: () => Get.putOrFind(
+              ctr: () => Get.putOrFind<BiliFeedController>(
                 () => BiliFeedController(channelId: chId),
                 tag: 'curated_$chId',
               ),

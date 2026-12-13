@@ -1,15 +1,19 @@
 import 'dart:io';
 
 import 'package:PiliPlus/bili_feed/bili_feed_hook.dart';
+import 'package:PiliPlus/models/common/home_tab_type.dart';
 import 'package:PiliPlus/models/common/search/search_type.dart';
 import 'package:PiliPlus/models/search/result.dart';
+import 'package:PiliPlus/pages/common/common_controller.dart';
 import 'package:PiliPlus/pages/search_panel/video/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/audio_output_type.dart';
+import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -256,6 +260,29 @@ void main() {
       expect(Pref.videoSync, 'display-resample');
       expect(Pref.bufferSize, 16.0);
       expect(Pref.bufferSec, 30.0);
+    });
+
+    test('HomeTabType.curated.ctr resolves the same BiliFeedController instance registered by BiliFeedPage', () async {
+      const tag = 'curated_${BiliFeedStorage.defaultChannelId}';
+      await BiliFeedStorage.saveRules(
+        const <BiliFeedRule>[],
+        channelId: BiliFeedStorage.defaultChannelId,
+      );
+      await Get.delete<BiliFeedController>(tag: tag, force: true);
+      await Get.delete<ScrollOrRefreshMixin>(tag: tag, force: true);
+      addTearDown(() async {
+        await Get.delete<BiliFeedController>(tag: tag, force: true);
+        await Get.delete<ScrollOrRefreshMixin>(tag: tag, force: true);
+      });
+
+      final pageCtr = Get.putOrFind<BiliFeedController>(
+        () => BiliFeedController(channelId: BiliFeedStorage.defaultChannelId),
+        tag: tag,
+      );
+      final tabCtr = HomeTabType.curated.ctr();
+
+      expect(identical(tabCtr, pageCtr), isTrue);
+      expect(Get.isRegistered<ScrollOrRefreshMixin>(tag: tag), isFalse);
     });
   });
 
