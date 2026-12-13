@@ -41,6 +41,17 @@ if (-not $hasVsCpp) {
     exit 1
 }
 
+# Workaround: CMake 3.31.6-msvc6 crashes (0xC0000409) when re-configuring an
+# existing CMakeCache.txt under a non-ASCII repo path (e.g. Chinese username).
+# Removing only CMakeCache.txt keeps downloaded libmpv/ANGLE/packages & obj files.
+if ($script:RepoRoot -match '[^\x00-\x7F]') {
+    $cmakeCache = Join-Path $script:RepoRoot 'build\windows\x64\CMakeCache.txt'
+    if (Test-Path $cmakeCache) {
+        Remove-Item -Force $cmakeCache
+        Write-Host '[Env] Cleared stale build\windows\x64\CMakeCache.txt (non-ASCII path workaround)' -ForegroundColor DarkGray
+    }
+}
+
 if ($Build) {
     $buildArgs = @('build', 'windows')
     if ($Profile) {

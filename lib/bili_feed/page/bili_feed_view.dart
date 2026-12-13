@@ -112,36 +112,43 @@ class _BiliFeedPageState extends State<BiliFeedPage>
       child: refreshIndicator(
         key: controller.refreshKey,
         onRefresh: controller.onRefresh,
-        child: Obx(() {
-          BiliQualityPrefs.version.value;
-          final onlyCurated = controller.onlyCuratedQuality.value;
-          final loadingState = controller.loadingState.value;
-          return CustomScrollView(
-            controller: controller.scrollController,
-            // 即使内容不足一屏也允许下拉手势触发刷新
-            physics: const AlwaysScrollableScrollPhysics(),
-            slivers: [
-              SliverToBoxAdapter(
-                child: _buildToolbar(
+        child: CustomScrollView(
+          controller: controller.scrollController,
+          // 即使内容不足一屏也允许下拉手势触发刷新
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            SliverToBoxAdapter(
+              child: Obx(() {
+                BiliQualityPrefs.version.value;
+                return _buildToolbar(
                   colorScheme,
-                  onlyCurated: onlyCurated,
+                  qualityEnabled: Pref.qualityBadgeEnabled,
+                  onlyCurated: controller.onlyCuratedQuality.value,
+                );
+              }),
+            ),
+            SliverPadding(
+              padding: const .only(top: Style.cardSpace),
+              // 监听 controller.loadingState 与品质开关变化，自动切换骨架屏 / 网格列表 / 错误页
+              sliver: Obx(() {
+                BiliQualityPrefs.version.value;
+                return _buildBody(
+                  colorScheme,
+                  controller.loadingState.value,
+                  onlyCurated: controller.onlyCuratedQuality.value,
+                );
+              }),
+            ),
+            SliverToBoxAdapter(
+              child: Obx(
+                () => _buildFooter(
+                  colorScheme,
+                  controller.loadingState.value,
                 ),
               ),
-              SliverPadding(
-                padding: const .only(top: Style.cardSpace),
-                // 监听 controller.loadingState 与品质开关变化，自动切换骨架屏 / 网格列表 / 错误页
-                sliver: _buildBody(
-                  colorScheme,
-                  loadingState,
-                  onlyCurated: onlyCurated,
-                ),
-              ),
-              SliverToBoxAdapter(
-                child: _buildFooter(colorScheme, loadingState),
-              ),
-            ],
-          );
-        }),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -168,9 +175,10 @@ class _BiliFeedPageState extends State<BiliFeedPage>
     );
   }
 
-  /// 随滚隐藏的顶部轻量工具条：仅精选切换 + 重置第 1 页 + 直达当前频道规则设置
+  /// 随滚隐藏的顶部轻量工具条：仅精选切换（受视频品质总开关联动）+ 重置第 1 页 + 直达当前频道规则设置
   Widget _buildToolbar(
     ColorScheme colorScheme, {
+    required bool qualityEnabled,
     required bool onlyCurated,
   }) {
     final bg = onlyCurated
@@ -184,37 +192,38 @@ class _BiliFeedPageState extends State<BiliFeedPage>
       padding: const EdgeInsets.only(top: 6, bottom: 2),
       child: Row(
         children: [
-          Material(
-            color: bg,
-            borderRadius: BorderRadius.circular(14),
-            child: InkWell(
+          if (qualityEnabled)
+            Material(
+              color: bg,
               borderRadius: BorderRadius.circular(14),
-              onTap: controller.toggleOnlyCuratedQuality,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 4,
-                  children: [
-                    Icon(Icons.verified_outlined, size: 14, color: fg),
-                    Text(
-                      '仅精选',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: onlyCurated
-                            ? FontWeight.w600
-                            : FontWeight.normal,
-                        color: fg,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: controller.toggleOnlyCuratedQuality,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 4,
+                    children: [
+                      Icon(Icons.verified_outlined, size: 14, color: fg),
+                      Text(
+                        '仅精选',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: onlyCurated
+                              ? FontWeight.w600
+                              : FontWeight.normal,
+                          color: fg,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
           const Spacer(),
           IconButton(
             tooltip: '从第 1 页重新加载',
@@ -244,17 +253,19 @@ class _BiliFeedPageState extends State<BiliFeedPage>
     required bool onlyCurated,
   }) {
     final showQualityBadge = Pref.qualityBadgeEnabled;
+    final effectiveOnlyCurated = showQualityBadge && onlyCurated;
     return switch (loadingState) {
       Loading() => _buildSkeleton,
       Success(:final response) => () {
         if (response == null || response.isEmpty) {
           return HttpError(onReload: controller.onReload);
         }
-        final List<BiliFeedVideoItemModel> displayList = onlyCurated
+        final List<BiliFeedVideoItemModel> displayList = effectiveOnlyCurated
             ? response.where(BiliFeedController.isCuratedItem).toList()
             : response;
         if (displayList.isEmpty) {
           return SliverToBoxAdapter(
+            key: const ValueKey('feed_empty_curated'),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 64, horizontal: 24),
               child: Column(
@@ -284,13 +295,14 @@ class _BiliFeedPageState extends State<BiliFeedPage>
             ),
           );
         }
-        final int? dividerIndex = (!onlyCurated &&
+        final int? dividerIndex = (!effectiveOnlyCurated &&
                 controller.lastRefreshAt != null &&
                 controller.lastRefreshAt! > 0 &&
                 controller.lastRefreshAt! <= displayList.length)
             ? controller.lastRefreshAt
             : null;
         return SliverGrid.builder(
+          key: const ValueKey('feed_grid'),
           gridDelegate: gridDelegate,
           itemBuilder: (context, index) {
             // 滑动至最后一项时自动预加载下一批（延后至帧结束后触发，避免 build 期间修改 loadingRx 触发 Obx setState）
@@ -309,6 +321,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
             if (dividerIndex != null) {
               if (dividerIndex == index) {
                 return GestureDetector(
+                  key: const ValueKey('feed_refresh_divider'),
                   onTap: () => controller
                     ..animateToTop()
                     ..showRefresh(),
@@ -331,6 +344,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
               final actualIndex = index > dividerIndex ? index - 1 : index;
               final item = displayList[actualIndex];
               return VideoCardV(
+                key: ValueKey(_itemWidgetKey(item, actualIndex)),
                 videoItem: item,
                 qualityBadge: showQualityBadge
                     ? QualityBadge.fromData(
@@ -341,8 +355,11 @@ class _BiliFeedPageState extends State<BiliFeedPage>
               );
             } else {
               final item = displayList[index];
-              final rawIndex = onlyCurated ? response.indexOf(item) : index;
+              final rawIndex = effectiveOnlyCurated
+                  ? response.indexOf(item)
+                  : index;
               return VideoCardV(
+                key: ValueKey(_itemWidgetKey(item, index)),
                 videoItem: item,
                 qualityBadge: showQualityBadge
                     ? QualityBadge.fromData(
@@ -368,6 +385,14 @@ class _BiliFeedPageState extends State<BiliFeedPage>
         onReload: controller.onReload,
       ),
     };
+  }
+
+  String _itemWidgetKey(BiliFeedVideoItemModel item, int fallbackIndex) {
+    final bvid = item.bvid;
+    if (bvid != null && bvid.isNotEmpty) return 'feed_$bvid';
+    final aid = item.aid;
+    if (aid != null && aid != 0) return 'feed_av_$aid';
+    return 'feed_idx_$fallbackIndex';
   }
 
   /// 列表底部：加载中显示进度，有更多时保留安全滚动空间，已到底时提示「没有更多了」
