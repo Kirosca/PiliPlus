@@ -114,7 +114,6 @@ class _BiliFeedPageState extends State<BiliFeedPage>
         onRefresh: controller.onRefresh,
         child: Obx(() {
           BiliQualityPrefs.version.value;
-          final sortByQuality = controller.sortByQuality.value;
           final onlyCurated = controller.onlyCuratedQuality.value;
           final loadingState = controller.loadingState.value;
           return CustomScrollView(
@@ -125,7 +124,6 @@ class _BiliFeedPageState extends State<BiliFeedPage>
               SliverToBoxAdapter(
                 child: _buildToolbar(
                   colorScheme,
-                  sortByQuality: sortByQuality,
                   onlyCurated: onlyCurated,
                 ),
               ),
@@ -170,68 +168,52 @@ class _BiliFeedPageState extends State<BiliFeedPage>
     );
   }
 
-  /// 随滚隐藏的顶部轻量工具条：品质排序 / 仅精选切换 + 重置第 1 页 + 直达当前频道规则设置
+  /// 随滚隐藏的顶部轻量工具条：仅精选切换 + 重置第 1 页 + 直达当前频道规则设置
   Widget _buildToolbar(
     ColorScheme colorScheme, {
-    required bool sortByQuality,
     required bool onlyCurated,
   }) {
-    Widget buildPill({
-      required String label,
-      required IconData icon,
-      required bool selected,
-      required VoidCallback onTap,
-    }) {
-      final bg = selected
-          ? colorScheme.secondaryContainer
-          : colorScheme.surfaceContainerHighest.withValues(alpha: 0.55);
-      final fg = selected
-          ? colorScheme.onSecondaryContainer
-          : colorScheme.onSurfaceVariant;
-      return Material(
-        color: bg,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 4,
-              children: [
-                Icon(icon, size: 14, color: fg),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
-                    color: fg,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
+    final bg = onlyCurated
+        ? colorScheme.secondaryContainer
+        : colorScheme.surfaceContainerHighest.withValues(alpha: 0.55);
+    final fg = onlyCurated
+        ? colorScheme.onSecondaryContainer
+        : colorScheme.onSurfaceVariant;
 
     return Padding(
       padding: const EdgeInsets.only(top: 6, bottom: 2),
       child: Row(
         children: [
-          buildPill(
-            label: '品质优先',
-            icon: Icons.auto_awesome_outlined,
-            selected: sortByQuality,
-            onTap: controller.toggleSortByQuality,
-          ),
-          const SizedBox(width: 8),
-          buildPill(
-            label: '仅精选',
-            icon: Icons.verified_outlined,
-            selected: onlyCurated,
-            onTap: controller.toggleOnlyCuratedQuality,
+          Material(
+            color: bg,
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: controller.toggleOnlyCuratedQuality,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 4,
+                  children: [
+                    Icon(Icons.verified_outlined, size: 14, color: fg),
+                    Text(
+                      '仅精选',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: onlyCurated
+                            ? FontWeight.w600
+                            : FontWeight.normal,
+                        color: fg,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
           const Spacer(),
           IconButton(

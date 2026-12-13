@@ -255,9 +255,6 @@ class BiliFeedController extends GetxController
   /// 是否正在加载/深扫更多内容（供底部 footer 展示加载中状态）
   final RxBool loadingRx = false.obs;
 
-  /// 是否按视频品质分加权优先排序（持久化至当前频道配置）
-  final RxBool sortByQuality = true.obs;
-
   /// 是否仅展示精选品级视频（持久化至当前频道配置，切换即时生效）
   final RxBool onlyCuratedQuality = false.obs;
 
@@ -299,7 +296,6 @@ class BiliFeedController extends GetxController
   void onInit() {
     super.onInit();
     final ch = BiliFeedStorage.getChannel(channelId);
-    sortByQuality.value = ch?.qualitySortEnabled ?? true;
     onlyCuratedQuality.value = ch?.curatedOnlyEnabled ?? false;
     _reloadWorkers();
 
@@ -582,91 +578,22 @@ class BiliFeedController extends GetxController
     // 更新「是否还有更多」：所有词条都真正翻到底时置 false
     _refreshHasMore();
 
-    // 7. 批次内排序：默认按品质分加权优先（精选靠前、预警沉底、轻微打散），关闭时纯随机打散
-    if (sortByQuality.value) {
-      sortBatchByQuality(batch);
-    } else {
-      batch.shuffle(math.Random());
-    }
+    // 7. 随机打散交织，避免同一关键词的视频连续扎堆出现
+    batch.shuffle(math.Random());
     return batch;
-  }
-
-  /// 切换当前频道「品质优先排序」并持久化
-  Future<void> toggleSortByQuality() async {
-    final next = !sortByQuality.value;
-    sortByQuality.value = next;
-    await _persistChannelPrefs(sortByQuality: next);
-    if (next && items.isNotEmpty) {
-      sortBatchByQuality(items);
-      lastRefreshAt = null;
-      loadingState.value = Success(List<BiliFeedVideoItemModel>.from(items));
-    }
   }
 
   /// 切换当前频道「仅精选」即时过滤并持久化
   Future<void> toggleOnlyCuratedQuality() async {
     final next = !onlyCuratedQuality.value;
     onlyCuratedQuality.value = next;
-    await _persistChannelPrefs(onlyCuratedQuality: next);
-    loadingState.refresh();
-  }
-
-  Future<void> _persistChannelPrefs({
-    bool? sortByQuality,
-    bool? onlyCuratedQuality,
-  }) async {
     final channels = BiliFeedStorage.getChannels();
     final idx = channels.indexWhere((c) => c.id == channelId);
-    if (idx < 0) return;
-    if (sortByQuality != null) {
-      channels[idx].sortByQuality = sortByQuality;
+    if (idx >= 0) {
+      channels[idx].onlyCuratedQuality = next;
+      await BiliFeedStorage.saveChannels(channels);
     }
-    if (onlyCuratedQuality != null) {
-      channels[idx].onlyCuratedQuality = onlyCuratedQuality;
-    }
-    await BiliFeedStorage.saveChannels(channels);
-  }
-
-  /// 按视频品质评分对单批视频进行加权排序：
-  /// 精选品级靠前、常规居中、数据不足次之、预警低质（`q-warning`）沉底；
-  /// 同层级按综合分降序并加入 ±2.0 微抖动，避免同一关键词扎堆。
-  static void sortBatchByQuality(
-    List<BiliFeedVideoItemModel> batch, {
-    math.Random? random,
-  }) {
-    if (batch.length <= 1) return;
-    final rng = random ?? math.Random();
-    final scored = batch.map((item) {
-      final evaluated = evaluateVideoQuality(
-        QualityVideoData.fromFeedItem(item),
-      );
-      final int tier;
-      final double score;
-      if (evaluated == null) {
-        tier = 0;
-        score = 0;
-      } else if (evaluated.quadrant.className == 'q-warning') {
-        tier = -1;
-        score = evaluated.scoreDetail.score.toDouble();
-      } else if (isCuratedQualityClass(evaluated.quadrant.className)) {
-        tier = 2;
-        score = evaluated.scoreDetail.score.toDouble();
-      } else {
-        tier = 1;
-        score = evaluated.scoreDetail.score.toDouble();
-      }
-      final jitter = (rng.nextDouble() - 0.5) * 4.0;
-      return (item: item, tier: tier, key: score + jitter);
-    }).toList()
-      ..sort((a, b) {
-        final tierCmp = b.tier.compareTo(a.tier);
-        if (tierCmp != 0) return tierCmp;
-        return b.key.compareTo(a.key);
-      });
-
-    for (int i = 0; i < scored.length; i++) {
-      batch[i] = scored[i].item;
-    }
+    loadingState.refresh();
   }
 
   /// 判断单条选推视频是否满足「精选」品级（排除常规、样本不足与预警低质）

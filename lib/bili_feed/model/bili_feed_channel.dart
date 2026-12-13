@@ -23,11 +23,6 @@ class BiliFeedChannel {
 
   bool get filterSyntaxEnabled => useFilterSyntax ?? true;
 
-  /// 是否按视频品质分加权优先排序（默认开启，关闭则恢复批次随机打散）
-  bool? sortByQuality;
-
-  bool get qualitySortEnabled => sortByQuality ?? true;
-
   /// 是否仅展示精选品级视频（默认关闭，开启后在流内即时过滤）
   bool? onlyCuratedQuality;
 
@@ -39,7 +34,6 @@ class BiliFeedChannel {
     this.enabled = true,
     this.order = 0,
     this.useFilterSyntax,
-    this.sortByQuality,
     this.onlyCuratedQuality,
   });
 
@@ -49,7 +43,6 @@ class BiliFeedChannel {
     'enabled': enabled,
     'order': order,
     'useFilterSyntax': filterSyntaxEnabled,
-    'sortByQuality': qualitySortEnabled,
     'onlyCuratedQuality': curatedOnlyEnabled,
   };
 
@@ -62,7 +55,6 @@ class BiliFeedChannel {
         enabled: json['enabled'] as bool? ?? true,
         order: json['order'] as int? ?? 0,
         useFilterSyntax: json['useFilterSyntax'] as bool?,
-        sortByQuality: json['sortByQuality'] as bool?,
         onlyCuratedQuality: json['onlyCuratedQuality'] as bool?,
       );
 
