@@ -265,9 +265,17 @@ abstract final class BiliFilterEngine {
   static String stripSyntax(String keyword) {
     final raw = keyword.trim();
     if (raw.isEmpty) return '';
-    final stripped = raw
+    final normalized = raw
+        .replaceAll(RegExp(r"[\u2018\u2019\u201A\u201B\uFF07`]"), "'")
+        .replaceAll(RegExp(r'[\u201C\u201D\uFF02]'), '"')
+        .replaceAll('\uFF5C', '|')
+        .replaceAll('\uFF03', '#')
+        .replaceAll('\uFF20', '@')
+        .replaceAll('\uFF0D', '-');
+    final stripped = normalized
         .replaceAll(RegExp(r'[@#|"]'), ' ')
-        .replaceAll(RegExp(r'(^|\s)-+'), ' ')
+        .replaceAll(RegExp(r'(?:(?<=^)|(?<=\s))-+'), ' ')
+        .replaceAll(RegExp(r"(?:(?<=^)|(?<=\s))'+|'+(?:(?=\s)|(?=$))"), ' ')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
     return ChineseConverter.toSimplified(stripped);
@@ -277,10 +285,11 @@ abstract final class BiliFilterEngine {
   static List<SearchVideoItemModel> filterSearchVideos(
     List<SearchVideoItemModel> list, {
     required String keyword,
+    bool enableSyntax = true,
     bool titleMatchOnly = true,
     Set<String>? seenVideoIds,
   }) {
-    final query = parseSearchQuery(keyword);
+    final query = enableSyntax ? parseSearchQuery(keyword) : null;
 
     final filteredList = list.where((item) {
       // 0. 黑名单 UP 主一票否决（检查全局黑名单与本地偏好黑名单）
@@ -292,7 +301,7 @@ abstract final class BiliFilterEngine {
       }
 
       // 规则存在时执行安检过滤（将视频标题、UP 主名、Tag 列表统一转简体小写后比对）
-      if (query.hasRules) {
+      if (query != null && query.hasRules) {
         final videoTitle = cleanText(item.title);
         final videoAuthor = cleanText(item.owner.name ?? '');
         final rawTags = cleanText(item.tag ?? '');

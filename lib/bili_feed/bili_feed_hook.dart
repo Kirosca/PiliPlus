@@ -21,16 +21,22 @@ abstract final class BiliFeedHook {
   static String cleanKeyword(String keyword) =>
       BiliFilterEngine.cleanKeyword(keyword);
 
+  /// 关闭筛选语法时的轻量清洗：剥离 @/#/- 语法符号并转简体
+  static String stripSyntax(String keyword) =>
+      BiliFilterEngine.stripSyntax(keyword);
+
   /// 搜索列表结果四维过滤：AND 匹配、- 排除、#Tag、@UP 主、实体去重
   static List<SearchVideoItemModel> applyFilter(
     List<SearchVideoItemModel> list, {
     required String keyword,
+    bool enableSyntax = true,
     bool titleMatchOnly = true,
     Set<String>? seenVideoIds,
   }) =>
       BiliFilterEngine.filterSearchVideos(
         list,
         keyword: keyword,
+        enableSyntax: enableSyntax,
         titleMatchOnly: titleMatchOnly,
         seenVideoIds: seenVideoIds,
       );

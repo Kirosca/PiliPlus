@@ -241,6 +241,7 @@ class SearchVideoController
                   BiliFeedHook.applyFilter(
                         rawList,
                         keyword: keyword,
+                        enableSyntax: titleMatchOnly.value,
                         titleMatchOnly: titleMatchOnly.value,
                         seenVideoIds: _seenVideoIds,
                       )
@@ -300,7 +301,9 @@ class SearchVideoController
   }
 
   // 提取用于发送给 B 站 API 的搜索词（通过 BiliFeedHook 统一处理）
-  String get cleanSearchKeyword => BiliFeedHook.cleanKeyword(keyword);
+  String get cleanSearchKeyword => titleMatchOnly.value
+      ? BiliFeedHook.cleanKeyword(keyword)
+      : BiliFeedHook.stripSyntax(keyword);
 
   @override
   Future<LoadingState<SearchVideoData>> customGetData() =>
@@ -327,6 +330,7 @@ class SearchVideoController
     return BiliFeedHook.applyFilter(
       list,
       keyword: keyword,
+      enableSyntax: titleMatchOnly.value,
       titleMatchOnly: titleMatchOnly.value,
       seenVideoIds: _seenVideoIds,
     );

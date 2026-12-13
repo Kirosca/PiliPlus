@@ -277,10 +277,8 @@ abstract final class Pref {
     return val;
   }
 
-  // 默认使用 audio 同步：display-resample 要求渲染严格跟随刷新率，
-  // 在 Flutter Texture 渲染路径与高刷屏上易出现周期性顿挫
   static String get videoSync =>
-      _setting.get(SettingBoxKey.videoSync, defaultValue: 'audio');
+      _setting.get(SettingBoxKey.videoSync, defaultValue: 'display-resample');
 
   static String get autosync => _setting.get(
     SettingBoxKey.autosync,

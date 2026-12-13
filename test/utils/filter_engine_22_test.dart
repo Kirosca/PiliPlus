@@ -1,6 +1,17 @@
-import 'package:PiliPlus/bili_feed/core/bili_filter_engine.dart';
+import 'dart:io';
+
+import 'package:PiliPlus/bili_feed/bili_feed_hook.dart';
+import 'package:PiliPlus/models/common/search/search_type.dart';
 import 'package:PiliPlus/models/search/result.dart';
+import 'package:PiliPlus/pages/search_panel/video/controller.dart';
+import 'package:PiliPlus/plugin/pl_player/models/audio_output_type.dart';
+import 'package:PiliPlus/utils/global_data.dart';
+import 'package:PiliPlus/utils/storage.dart';
+import 'package:PiliPlus/utils/storage_key.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_ce/hive.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   group('BiliFilterEngine 2.2 Syntax Unit Tests', () {
@@ -116,6 +127,219 @@ void main() {
 
       expect(filtered.length, 2);
       expect(filtered.map((e) => e.bvid).toList(), ['BV1', 'BV2']);
+    });
+
+    test('enableSyntax=false skips @UP / #Tag / -exclusion / title rules while keeping dedup', () {
+      final v1 = SearchVideoItemModel.fromJson({
+        'title': '普通视频标题',
+        'tag': '日常,科技',
+        'bvid': 'BV101',
+        'author': '影视飓风',
+      });
+      final v2 = SearchVideoItemModel.fromJson({
+        'title': '不含关键字的视频',
+        'tag': '手游,广告',
+        'bvid': 'BV102',
+        'author': '极客湾',
+      });
+      final v2Dup = SearchVideoItemModel.fromJson({
+        'title': '不含关键字的视频（重复）',
+        'tag': '手游,广告',
+        'bvid': 'BV102',
+        'author': '极客湾',
+      });
+
+      final seenOff = <String>{};
+      final offResult = BiliFilterEngine.filterSearchVideos(
+        [v1, v2, v2Dup],
+        keyword: '@影 视 组 #数码 -广告',
+        enableSyntax: false,
+        titleMatchOnly: false,
+        seenVideoIds: seenOff,
+      );
+      expect(offResult.map((e) => e.bvid).toList(), ['BV101', 'BV102']);
+      expect(seenOff, {'BV101', 'BV102'});
+
+      // 对照：enableSyntax=true 时 @影 会过滤掉作者不含「影」的 BV102
+      final onResult = BiliFilterEngine.filterSearchVideos(
+        [v1, v2],
+        keyword: '@影',
+        enableSyntax: true,
+        titleMatchOnly: true,
+      );
+      expect(onResult.map((e) => e.bvid).toList(), ['BV101']);
+    });
+
+    test('stripSyntax removes syntax symbols and converts to simplified Chinese', () {
+      expect(BiliFilterEngine.stripSyntax('@影 视 组'), '影 视 组');
+      expect(BiliFilterEngine.stripSyntax('#手遊 -廣告 "測試" | 評測'), '手游 广告 测试 评测');
+      expect(BiliFilterEngine.stripSyntax('＠影 视 组'), '影 视 组');
+      expect(BiliFilterEngine.stripSyntax('＃手遊 －廣告 “測試” ｜ 評測'), '手游 广告 测试 评测');
+      expect(BiliFilterEngine.stripSyntax("vue-router -广告 'a' 'b' don't"), "vue-router 广告 a b don't");
+      expect(BiliFilterEngine.stripSyntax('   '), '');
+      expect(BiliFeedHook.stripSyntax('@影 视 组'), '影 视 组');
+    });
+  });
+
+  group('Hive-backed search syntax, blacklist, and playback defaults', () {
+    late Directory tempDir;
+
+    setUpAll(() async {
+      tempDir = await Directory.systemTemp.createTemp('piliplus-filter-test-');
+      Hive.init(tempDir.path);
+      GStorage.regAdapter();
+      GStorage.setting = await Hive.openBox('setting');
+      GStorage.localCache = await Hive.openBox('localCache');
+    });
+
+    setUp(() async {
+      await GStorage.setting.clear();
+      await GStorage.localCache.clear();
+      GlobalData().blackMids = <int>{};
+    });
+
+    tearDownAll(() async {
+      await Hive.close();
+      await tempDir.delete(recursive: true);
+    });
+
+    test('enableSyntax=false keeps blacklisted UP veto and SearchVideoController routing', () async {
+      await GStorage.localCache.put(LocalCacheKey.blackMids, <int>{999});
+      GlobalData().blackMids = <int>{888};
+
+      final allowed = SearchVideoItemModel.fromJson({
+        'title': '不含关键字的视频',
+        'tag': '手游,广告',
+        'bvid': 'BV201',
+        'author': '极客湾',
+        'mid': 123,
+      });
+      final globalBlocked = SearchVideoItemModel.fromJson({
+        'title': '影视组',
+        'tag': '科技',
+        'bvid': 'BV202',
+        'author': '影视飓风',
+        'mid': 888,
+      });
+      final prefBlocked = SearchVideoItemModel.fromJson({
+        'title': '影视组',
+        'tag': '科技',
+        'bvid': 'BV203',
+        'author': '影视飓风',
+        'mid': 999,
+      });
+
+      final controller = SearchVideoController(
+        keyword: '@影 视 组 -广告',
+        searchType: SearchType.video,
+        tag: 'test_search_syntax_off',
+      );
+      controller.titleMatchOnly.value = false;
+
+      expect(controller.cleanSearchKeyword, '影 视 组 广告');
+      final resOff = controller.getDataList(
+        SearchVideoData(list: [allowed, globalBlocked, prefBlocked]),
+      );
+      expect(resOff?.map((e) => e.bvid).toList(), ['BV201']);
+
+      controller.titleMatchOnly.value = true;
+      expect(controller.cleanSearchKeyword, '影 视 组');
+      final resOn = controller.getDataList(
+        SearchVideoData(list: [allowed]),
+      );
+      expect(resOn, isEmpty);
+    });
+
+    test('playback defaults restore opensles and display-resample while keeping 16MB/30s buffer', () {
+      expect(AudioOutput.defaultValue, 'opensles,aaudio,audiotrack');
+      expect(Pref.audioOutput, 'opensles,aaudio,audiotrack');
+      expect(Pref.videoSync, 'display-resample');
+      expect(Pref.bufferSize, 16.0);
+      expect(Pref.bufferSec, 30.0);
+    });
+  });
+
+  group('Home TabBar outer Listener tap-to-top hit test', () {
+    testWidgets('tapping center and padding edge of current tab triggers animateToTop; switching/dragging does not', (tester) async {
+      final topCalls = <int>[];
+      int selectedBeforeTap = -1;
+      late TabController tabController;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) {
+                return DefaultTabController(
+                  length: 4,
+                  child: Builder(
+                    builder: (context) {
+                      tabController = DefaultTabController.of(context);
+                      return SizedBox(
+                        height: 42,
+                        width: 400,
+                        child: Listener(
+                          behavior: HitTestBehavior.translucent,
+                          onPointerDown: (_) =>
+                              selectedBeforeTap = tabController.index,
+                          child: TabBar(
+                            controller: tabController,
+                            tabs: const [
+                              Tab(text: '选推'),
+                              Tab(text: '推荐'),
+                              Tab(text: '热门'),
+                              Tab(text: '分区'),
+                            ],
+                            isScrollable: true,
+                            tabAlignment: TabAlignment.center,
+                            onTap: (index) {
+                              final bool isTapCurrentTab =
+                                  index == selectedBeforeTap;
+                              selectedBeforeTap = -1;
+                              if (isTapCurrentTab) {
+                                topCalls.add(index);
+                              }
+                            },
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+
+      // 1. 点击当前 Tab「选推」文字中心 -> 触发回顶
+      final curatedText = find.text('选推');
+      await tester.tap(curatedText);
+      await tester.pumpAndSettle();
+      expect(topCalls, [0]);
+
+      // 2. 点击当前 Tab「选推」右侧 labelPadding 边缘 -> 仍应触发回顶
+      final curatedRect = tester.getRect(curatedText);
+      await tester.tapAt(Offset(curatedRect.right + 10, curatedRect.center.dy));
+      await tester.pumpAndSettle();
+      expect(topCalls, [0, 0]);
+
+      // 3. 点击其他 Tab「推荐」-> 切换 Tab，不触发回顶
+      await tester.tap(find.text('推荐'));
+      await tester.pumpAndSettle();
+      expect(tabController.index, 1);
+      expect(topCalls, [0, 0]);
+
+      // 4. 点击当前 Tab「推荐」左侧 labelPadding 边缘 -> 触发「推荐」回顶
+      final rcmdRect = tester.getRect(find.text('推荐'));
+      await tester.tapAt(Offset(rcmdRect.left - 10, rcmdRect.center.dy));
+      await tester.pumpAndSettle();
+      expect(topCalls, [0, 0, 1]);
+
+      // 5. 水平拖拽 TabBar -> 不触发回顶
+      await tester.drag(find.byType(TabBar), const Offset(-80, 0));
+      await tester.pumpAndSettle();
+      expect(topCalls, [0, 0, 1]);
     });
   });
 }

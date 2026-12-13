@@ -52,34 +52,31 @@ class _HomePageState extends CommonPageState<HomePage>
           child: SizedBox(
             height: 42,
             width: double.infinity,
-            child: TabBar(
-              controller: _homeController.tabController,
-              tabs: _homeController.tabEntries
-                  .asMap()
-                  .entries
-                  .map(
-                    (e) => Listener(
-                      onPointerDown: (_) => _selectedIndexBeforeTap =
-                          _homeController.tabController.index,
-                      child: Tab(text: e.value.label),
-                    ),
-                  )
-                  .toList(),
-              isScrollable: true,
-              dividerColor: Colors.transparent,
-              dividerHeight: 0,
-              splashBorderRadius: Style.mdRadius,
-              tabAlignment: TabAlignment.center,
-              onTap: (index) {
-                feedBack();
-                // 仅当点击的正是当前已选中的 Tab 时才回顶；
-                // 切换到其他 Tab 时保留各自滚动位置
-                final bool isTapCurrentTab = index == _selectedIndexBeforeTap;
-                _selectedIndexBeforeTap = -1;
-                if (isTapCurrentTab) {
-                  _homeController.tabEntries[index].ctr().animateToTop();
-                }
-              },
+            child: Listener(
+              behavior: HitTestBehavior.translucent,
+              onPointerDown: (_) => _selectedIndexBeforeTap =
+                  _homeController.tabController.index,
+              child: TabBar(
+                controller: _homeController.tabController,
+                tabs: _homeController.tabEntries
+                    .map((e) => Tab(text: e.label))
+                    .toList(),
+                isScrollable: true,
+                dividerColor: Colors.transparent,
+                dividerHeight: 0,
+                splashBorderRadius: Style.mdRadius,
+                tabAlignment: TabAlignment.center,
+                onTap: (index) {
+                  feedBack();
+                  // 仅当点击的正是当前已选中的 Tab 时才回顶；
+                  // 切换到其他 Tab 时保留各自滚动位置
+                  final bool isTapCurrentTab = index == _selectedIndexBeforeTap;
+                  _selectedIndexBeforeTap = -1;
+                  if (isTapCurrentTab) {
+                    _homeController.tabEntries[index].ctr().animateToTop();
+                  }
+                },
+              ),
             ),
           ),
         );
