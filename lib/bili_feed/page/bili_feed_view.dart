@@ -122,6 +122,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
                 BiliQualityPrefs.version.value;
                 return _buildToolbar(
                   colorScheme,
+                  loadingState: controller.loadingState.value,
                   qualityEnabled: Pref.qualityBadgeEnabled,
                   onlyCurated: controller.onlyCuratedQuality.value,
                 );
@@ -175,56 +176,75 @@ class _BiliFeedPageState extends State<BiliFeedPage>
     );
   }
 
-  /// 随滚隐藏的顶部轻量工具条：仅精选切换（受视频品质总开关联动）+ 重置第 1 页 + 直达当前频道规则设置
+  /// 随滚隐藏的顶部轻量工具条：左侧频道轻状态摘要 + 右侧统一权重图标（仅精选/重刷/设置）
   Widget _buildToolbar(
     ColorScheme colorScheme, {
+    required LoadingState<List<BiliFeedVideoItemModel>?> loadingState,
     required bool qualityEnabled,
     required bool onlyCurated,
   }) {
-    final bg = onlyCurated
-        ? colorScheme.secondaryContainer
-        : colorScheme.surfaceContainerHighest.withValues(alpha: 0.55);
-    final fg = onlyCurated
-        ? colorScheme.onSecondaryContainer
-        : colorScheme.onSurfaceVariant;
+    final effectiveOnlyCurated = qualityEnabled && onlyCurated;
+    final ruleCount = controller.activeRuleCount;
+    final List<BiliFeedVideoItemModel>? items = switch (loadingState) {
+      Success(:final response) => response,
+      _ => null,
+    };
+
+    final String summaryText;
+    if (ruleCount == 0 && (items == null || items.isEmpty)) {
+      summaryText = '未启用规则';
+    } else if (items != null && items.isNotEmpty) {
+      if (effectiveOnlyCurated) {
+        final curatedCount = items
+            .where(BiliFeedController.isCuratedItem)
+            .length;
+        summaryText = '精选 $curatedCount / ${items.length} 条 · $ruleCount 条规则';
+      } else {
+        summaryText = '$ruleCount 条规则 · 已加载 ${items.length} 条';
+      }
+    } else {
+      summaryText = '$ruleCount 条规则';
+    }
 
     return Padding(
-      padding: const EdgeInsets.only(top: 6, bottom: 2),
+      padding: const EdgeInsets.only(top: 4),
       child: Row(
         children: [
-          if (qualityEnabled)
-            Material(
-              color: bg,
-              borderRadius: BorderRadius.circular(14),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(14),
-                onTap: controller.toggleOnlyCuratedQuality,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 4,
-                    children: [
-                      Icon(Icons.verified_outlined, size: 14, color: fg),
-                      Text(
-                        '仅精选',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: onlyCurated
-                              ? FontWeight.w600
-                              : FontWeight.normal,
-                          color: fg,
-                        ),
-                      ),
-                    ],
+          Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _openChannelSettings,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+                child: Text(
+                  summaryText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: effectiveOnlyCurated
+                        ? colorScheme.primary
+                        : colorScheme.onSurfaceVariant,
                   ),
                 ),
               ),
             ),
-          const Spacer(),
+          ),
+          if (qualityEnabled)
+            IconButton(
+              tooltip: effectiveOnlyCurated ? '仅精选（已开启）' : '仅精选（已关闭）',
+              visualDensity: VisualDensity.compact,
+              iconSize: 18,
+              color: effectiveOnlyCurated
+                  ? colorScheme.primary
+                  : colorScheme.onSurfaceVariant,
+              onPressed: controller.toggleOnlyCuratedQuality,
+              icon: Icon(
+                effectiveOnlyCurated
+                    ? Icons.verified_rounded
+                    : Icons.verified_outlined,
+              ),
+            ),
           IconButton(
             tooltip: '从第 1 页重新加载',
             visualDensity: VisualDensity.compact,

@@ -213,6 +213,9 @@ class BiliFeedController extends GetxController
   /// 当前启用规则对应的 Worker 列表
   final List<_KeywordWorker> _workers = [];
 
+  /// 当前已启用的选推规则数量（供顶部轻状态摘要展示）
+  int get activeRuleCount => _workers.length;
+
   /// 当前界面展示的视频数据列表（最多保留 200 条）
   final List<BiliFeedVideoItemModel> items = [];
 
