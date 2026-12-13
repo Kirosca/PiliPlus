@@ -21,7 +21,7 @@ class BiliFeedChannelsPage extends StatefulWidget {
 
 class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
   List<BiliFeedChannel> channels = [];
-  final Map<String, int> _ruleCounts = {};
+  final Map<String, List<BiliFeedRule>> _channelRules = {};
   final Set<String> _deletedChannelIds = {};
   bool _hasChanged = false;
 
@@ -66,14 +66,14 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     }
   }
 
-  void _refreshRuleCounts() {
-    _ruleCounts
+  void _refreshChannelRules() {
+    _channelRules
       ..clear()
       ..addEntries(
         channels.map(
           (ch) => MapEntry(
             ch.id,
-            BiliFeedStorage.getRules(channelId: ch.id).length,
+            BiliFeedStorage.getRules(channelId: ch.id),
           ),
         ),
       );
@@ -81,7 +81,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
 
   void _loadChannels() {
     channels = BiliFeedStorage.getChannels();
-    _refreshRuleCounts();
+    _refreshChannelRules();
     setState(() {});
   }
 
@@ -106,9 +106,9 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
         )
         .then((_) {
           if (mounted) {
-            _ruleCounts[channel.id] = BiliFeedStorage.getRules(
-              channelId: channel.id,
-            ).length;
+            // 同步可能被规则页修改的频道属性（如筛选语法开关）与规则列表
+            channels = BiliFeedStorage.getChannels();
+            _refreshChannelRules();
             setState(() {});
           }
         });
@@ -191,7 +191,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                       channelId: id,
                     );
                     channels.add(channel);
-                    _ruleCounts[id] = initialRules.length;
+                    _channelRules[id] = initialRules;
                     await _saveChannels();
                     if (!mounted) return;
                     Navigator.of(dialogCtx).pop();
@@ -282,7 +282,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
               onPressed: () async {
                 Navigator.of(dialogCtx).pop();
                 channels.removeAt(index);
-                _ruleCounts.remove(target.id);
+                _channelRules.remove(target.id);
                 _deletedChannelIds.add(target.id);
                 await BiliFeedStorage.deleteChannelData(target.id);
                 await _saveChannels();
@@ -315,7 +315,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
           }
         }
         channels = imported;
-        _refreshRuleCounts();
+        _refreshChannelRules();
         _hasChanged = true;
         _syncHomeTabs();
         if (mounted) {
@@ -381,55 +381,12 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
             },
             itemBuilder: (context, index) {
               final channel = channels[index];
-              final ruleCount = _ruleCounts[channel.id] ?? 0;
-              return Card(
-                key: ValueKey(channel.id),
-                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                child: ListTile(
-                  leading: ReorderableDragStartListener(
-                    index: index,
-                    child: const Icon(Icons.drag_indicator_rounded),
-                  ),
-                  title: Text(
-                    channel.name,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: channel.enabled ? null : colorScheme.outline,
-                    ),
-                  ),
-                  subtitle: Text(
-                    '$ruleCount 条规则${channel.filterSyntaxEnabled ? '' : ' · 语法已关'} · 点击配置',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  onTap: () => _openChannelRules(channel),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.edit_outlined, size: 20),
-                        tooltip: '重命名',
-                        onPressed: () => _renameChannel(channel),
-                      ),
-                      Switch(
-                        value: channel.enabled,
-                        onChanged: (val) {
-                          channel.enabled = val;
-                          _saveChannels();
-                          setState(() {});
-                        },
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.delete_outline, size: 20),
-                        color: colorScheme.error,
-                        tooltip: '删除频道',
-                        onPressed: () => _deleteChannel(index),
-                      ),
-                    ],
-                  ),
-                ),
+              final rules = _channelRules[channel.id] ?? const <BiliFeedRule>[];
+              return _buildChannelCard(
+                colorScheme: colorScheme,
+                channel: channel,
+                rules: rules,
+                index: index,
               );
             },
           ),
@@ -437,6 +394,249 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
             child: SizedBox(height: 80 + viewPadding.bottom),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildChannelCard({
+    required ColorScheme colorScheme,
+    required BiliFeedChannel channel,
+    required List<BiliFeedRule> rules,
+    required int index,
+  }) {
+    final enabledRules = rules.where((r) => r.enabled).toList();
+    final previewSource = enabledRules.isNotEmpty ? enabledRules : rules;
+    final previewRules = previewSource.take(3).toList();
+    final overflowCount = rules.length - previewRules.length;
+
+    return Card(
+      key: ValueKey(channel.id),
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _openChannelRules(channel),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 10, 4, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  ReorderableDragStartListener(
+                    index: index,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 4,
+                      ),
+                      child: Icon(
+                        Icons.drag_indicator_rounded,
+                        size: 20,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                channel.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                  color: channel.enabled
+                                      ? null
+                                      : colorScheme.outline,
+                                ),
+                              ),
+                            ),
+                            if (!channel.filterSyntaxEnabled) ...[
+                              const SizedBox(width: 6),
+                              _buildMetaBadge(
+                                colorScheme,
+                                label: '语法已关',
+                              ),
+                            ],
+                            if (channel.curatedOnlyEnabled) ...[
+                              const SizedBox(width: 6),
+                              _buildMetaBadge(
+                                colorScheme,
+                                label: '仅精选',
+                                highlight: true,
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          rules.isEmpty
+                              ? '暂无规则 · 点击配置'
+                              : enabledRules.length == rules.length
+                              ? '${rules.length} 条规则'
+                              : '${enabledRules.length}/${rules.length} 条规则启用',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Transform.scale(
+                    scale: 0.85,
+                    child: Switch(
+                      value: channel.enabled,
+                      onChanged: (val) {
+                        channel.enabled = val;
+                        _saveChannels();
+                        setState(() {});
+                      },
+                    ),
+                  ),
+                  PopupMenuButton<String>(
+                    tooltip: '更多操作',
+                    icon: Icon(
+                      Icons.more_vert_rounded,
+                      size: 20,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                    onSelected: (action) {
+                      switch (action) {
+                        case 'rules':
+                          _openChannelRules(channel);
+                        case 'rename':
+                          _renameChannel(channel);
+                        case 'delete':
+                          _deleteChannel(index);
+                      }
+                    },
+                    itemBuilder: (context) => [
+                      const PopupMenuItem(
+                        value: 'rules',
+                        child: Row(
+                          spacing: 8,
+                          children: [
+                            Icon(Icons.tune_rounded, size: 18),
+                            Text('配置规则'),
+                          ],
+                        ),
+                      ),
+                      const PopupMenuItem(
+                        value: 'rename',
+                        child: Row(
+                          spacing: 8,
+                          children: [
+                            Icon(Icons.edit_outlined, size: 18),
+                            Text('重命名'),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: 'delete',
+                        child: Row(
+                          spacing: 8,
+                          children: [
+                            Icon(
+                              Icons.delete_outline,
+                              size: 18,
+                              color: colorScheme.error,
+                            ),
+                            Text(
+                              '删除频道',
+                              style: TextStyle(color: colorScheme.error),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              if (previewRules.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Padding(
+                  padding: const EdgeInsets.only(left: 34, right: 12),
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final rule in previewRules)
+                        _buildRuleChip(
+                          colorScheme,
+                          label: rule.keyword,
+                          dimmed: !channel.enabled || !rule.enabled,
+                        ),
+                      if (overflowCount > 0)
+                        _buildRuleChip(
+                          colorScheme,
+                          label: '+$overflowCount',
+                          dimmed: true,
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMetaBadge(
+    ColorScheme colorScheme, {
+    required String label,
+    bool highlight = false,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(
+        color: highlight
+            ? colorScheme.secondaryContainer
+            : colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 10.5,
+          color: highlight
+              ? colorScheme.onSecondaryContainer
+              : colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRuleChip(
+    ColorScheme colorScheme, {
+    required String label,
+    bool dimmed = false,
+  }) {
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 160),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHighest.withValues(
+          alpha: dimmed ? 0.35 : 0.65,
+        ),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: 11.5,
+          color: dimmed ? colorScheme.outline : colorScheme.onSurfaceVariant,
+        ),
       ),
     );
   }

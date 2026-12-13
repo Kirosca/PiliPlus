@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
-  <title>PiliPlus 选推上拉留存、精选过滤与顶部快捷工具条优化说明</title>
+  <title>PiliPlus 选推上拉留存、悬浮胶囊工具条与频道管理精简说明</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
   <script>
@@ -84,10 +84,10 @@
         <span>日期：2026-12-13</span>
       </div>
       <h1 class="text-xl sm:text-3xl md:text-4xl font-extrabold text-slate-900 tracking-tight leading-snug sm:leading-tight">
-        选推上拉留存、精选过滤与顶部快捷工具条优化说明
+        选推上拉留存、左下角悬浮胶囊与频道管理优化说明
       </h1>
       <p class="mt-2.5 sm:mt-3 text-slate-600 text-sm sm:text-base md:text-lg leading-relaxed">
-        本次迭代聚焦解决选推信息流在长时间下滑时的<strong>旧项裁剪跳动与触底死循环</strong>、<strong>细分词条深扫风控风险</strong>与<strong>构建期状态异常</strong>，新增频道顶部随滚隐藏快捷工具条（「仅精选」即时过滤 / 从第 1 页重载 / 直达频道规则设置），并保持批次原生随机交织（不额外引入本地排序负担）。
+        本次迭代聚焦解决选推信息流在长时间下滑时的<strong>旧项裁剪跳动与触底死循环</strong>、<strong>细分词条深扫风控风险</strong>与<strong>构建期/桌面语义树异常</strong>，新增<strong>左下角随滚隐藏悬浮胶囊</strong>（频道规则设置 / 从第 1 页重载 / 联动品质总开关的「仅精选」过滤），并精简选推频道管理页卡片为 <code class="px-1 py-0.5 rounded bg-slate-100 font-mono text-xs">Switch + ⋮</code> 菜单与规则 Chip 预览。
       </p>
     </section>
 
@@ -137,17 +137,17 @@
           <div>
             <div class="font-bold text-slate-900 flex items-center gap-2 mb-2">
               <span class="w-5 h-5 sm:w-6 sm:h-6 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center text-xs font-mono font-bold">3</span>
-              顶部随滚隐藏轻量工具条
+              左下角随滚隐藏悬浮胶囊 + 频道卡片精简
             </div>
             <p class="text-slate-600 text-xs sm:text-sm leading-relaxed mb-3">
-              在选推信息流顶部加入随列表滚动自然隐藏的工具条，收拢高频操作，减少在设置页之间来回跳转的成本。
+              选推首屏保持 0 工具条顶格出视频，将高频入口收进左下角紧凑悬浮胶囊（下滑自动隐藏、上滑浮现），按底栏类型自动避让；同时精简频道管理页卡片右侧为 <code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">Switch + ⋮</code> 并展示前 3 条规则 Chip 预览。
             </p>
             <div class="bg-white p-3 rounded-lg border border-slate-200 text-xs text-slate-600 space-y-1.5 mb-2">
-              <p><strong>左侧</strong>：「仅精选」胶囊开关</p>
-              <p><strong>右侧</strong>：↻ 从第 1 页重新加载 / 🎚️ 直达当前频道规则页</p>
+              <p><strong>胶囊顺序</strong>：🎚️ 频道规则 → ↻ 第 1 页重载 → ✓ 仅精选（随品质总开关显隐）</p>
+              <p><strong>底栏避让</strong>：精确区分悬浮底栏（72）/ M3 NavigationBar（80）/ 传统底栏（56）</p>
             </div>
           </div>
-          <p class="text-[11px] sm:text-xs text-slate-500 mt-2">保持批次原生随机交织（shuffle），不引入额外排序按钮打断刷流节奏。</p>
+          <p class="text-[11px] sm:text-xs text-slate-500 mt-2">保持批次原生随机交织（shuffle），避免顶部常驻开关干扰刷流。</p>
         </div>
 
         <div class="bg-slate-50 rounded-xl p-4 sm:p-5 border border-slate-200/80 flex flex-col justify-between">
@@ -186,7 +186,7 @@ flowchart TD
     D --> E
     E --> F["batch.shuffle 随机交织 (防同词扎堆)"]
     F --> G["onLoadMore 仅尾部追加 (不删顶部旧项)"]
-    G --> H["渲染层: 顶部随滚工具条 + onlyCuratedQuality 即时过滤"]
+    G --> H["渲染层: 顶格视频流 + 左下角随滚隐藏悬浮胶囊 + 品质总开关联动"]
     H --> I["末尾触底 via addPostFrameCallback 安全触发下轮加载"]
 
     classDef baseStyle fill:#f8fafc,stroke:#94a3b8,stroke-width:2px,color:#0f172a;
@@ -229,7 +229,7 @@ flowchart TD
           </div>
           <div class="flex items-start gap-2">
             <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-sky-200 text-sky-800 text-[11px] font-bold shrink-0 mt-0.5">3</span>
-            <div><strong class="text-slate-900">「仅精选」下分隔卡片索引保护</strong>：开启「仅精选」后展示列表是原始列表的子集，自动隐藏 <code class="px-1 py-0.5 rounded bg-white font-mono text-xs">lastRefreshAt</code> 分隔卡片并在删除视频时反查原始索引，杜绝越界风险；精选判定同时排除 <code class="px-1 py-0.5 rounded bg-white font-mono text-xs">q-warning</code> 预警低质视频。</div>
+            <div><strong class="text-slate-900">「仅精选」联动、索引保护与桌面语义树修复</strong>：关闭「视频品质及打分」总开关时自动隐藏胶囊中的「仅精选」并跳过评分计算；开启「仅精选」后自动隐藏 <code class="px-1 py-0.5 rounded bg-white font-mono text-xs">lastRefreshAt</code> 分隔卡片并在删除时反查原始索引；将 <code class="px-1 py-0.5 rounded bg-white font-mono text-xs">Obx</code> 拆细到 Sliver 级并补充稳定 <code class="px-1 py-0.5 rounded bg-white font-mono text-xs">ValueKey</code>，消除 Windows <code class="px-1 py-0.5 rounded bg-white font-mono text-xs">ui::AXTree</code> 语义树报错。</div>
           </div>
         </div>
       </div>
@@ -273,8 +273,14 @@ flowchart TD
             <tr>
               <td class="py-3 px-3.5 sm:px-4 font-semibold text-slate-900 whitespace-nowrap bg-slate-50/40">频道内快捷操作</td>
               <td class="py-3 px-3.5 sm:px-4">无快捷栏，需绕道设置页</td>
-              <td class="py-3 px-3.5 sm:px-4 font-medium text-sky-700">顶部随滚工具条（仅精选 / 重载 / 频道规则）</td>
-              <td class="py-3 px-3.5 sm:px-4 text-emerald-700">✅ 调优闭环更短</td>
+              <td class="py-3 px-3.5 sm:px-4 font-medium text-sky-700">左下角随滚隐藏悬浮胶囊（设置 / 重载 / 仅精选）</td>
+              <td class="py-3 px-3.5 sm:px-4 text-emerald-700">✅ 首屏干净且一键可达</td>
+            </tr>
+            <tr>
+              <td class="py-3 px-3.5 sm:px-4 font-semibold text-slate-900 whitespace-nowrap bg-slate-50/40">频道管理页卡片</td>
+              <td class="py-3 px-3.5 sm:px-4">右侧并排编辑 / 开关 / 红色删除，易误触</td>
+              <td class="py-3 px-3.5 sm:px-4 font-medium text-sky-700">右侧精简为 <code class="px-1 py-0.5 rounded bg-sky-50 font-mono text-xs">Switch + ⋮</code> + 规则 Chip 预览</td>
+              <td class="py-3 px-3.5 sm:px-4 text-emerald-700">✅ 减负防误触、信息更直观</td>
             </tr>
             <tr>
               <td class="py-3 px-3.5 sm:px-4 font-semibold text-slate-900 whitespace-nowrap bg-slate-50/40">关闭语法黑名单</td>
@@ -309,7 +315,8 @@ flowchart TD
           <ul class="text-xs sm:text-sm text-slate-600 space-y-2 list-disc list-inside bg-slate-50 p-3.5 sm:p-4 rounded-xl border border-slate-100 leading-relaxed">
             <li><code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">lib/bili_feed/model/bili_feed_channel.dart</code>：新增 <code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">onlyCuratedQuality</code> 频道持久化字段及旧数据默认兼容。</li>
             <li><code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">lib/bili_feed/page/bili_feed_controller.dart</code>：移除上拉头部裁剪、收紧深扫轮数至 3 轮、接入精选判定、关闭语法时保留黑名单 UP 过滤。</li>
-            <li><code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">lib/bili_feed/page/bili_feed_view.dart</code>：新增顶部随滚隐藏快捷工具条（仅精选 / 重载 / 规则设置）、仅精选空态交互，并将触底加载延后至帧结束后执行。</li>
+            <li><code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">lib/bili_feed/page/bili_feed_view.dart</code>：移除顶部工具条改用左下角随滚隐藏悬浮胶囊（设置 / 重载 / 联动品质总开关的仅精选），精确避让三种手机底栏与侧边栏，拆分 <code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">Obx</code> 并补充稳定 <code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">ValueKey</code> 消除桌面语义树报错，触底加载延后至帧后执行。</li>
+            <li><code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">lib/bili_feed/page/bili_feed_channels_view.dart</code>：精简频道管理卡片右侧为 <code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">Switch + ⋮</code> 菜单，新增启用规则计数、状态角标（语法已关 / 仅精选）与前 3 条规则 Chip 预览。</li>
             <li><code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">test/bili_feed/bili_feed_quality_sort_test.dart</code>：覆盖频道 <code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">onlyCuratedQuality</code> 字段默认值/序列化与 <code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">isCuratedItem</code> 精选判定单测。</li>
           </ul>
         </div>
