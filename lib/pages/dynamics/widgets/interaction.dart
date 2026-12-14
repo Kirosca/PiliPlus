@@ -1,5 +1,8 @@
 import 'package:PiliPlus/common/widgets/gesture/tap_gesture_recognizer.dart';
 import 'package:PiliPlus/models/dynamics/result.dart';
+import 'package:PiliPlus/utils/storage.dart';
+import 'package:PiliPlus/utils/storage_key.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:get/get_core/src/get_main.dart';
@@ -7,6 +10,27 @@ import 'package:get/get_navigation/src/extension_navigation.dart';
 import 'package:material_ui/material_ui.dart';
 
 Widget dynInteraction({
+  required ThemeData theme,
+  required List<ModuleInteractionItem> items,
+}) {
+  if (!items.any((e) => e.type == 1)) {
+    return _buildInteraction(theme: theme, items: items);
+  }
+  return StreamBuilder(
+    stream: GStorage.setting.watch(key: SettingBoxKey.showDynamicReply),
+    builder: (context, snapshot) {
+      final visibleItems = Pref.showDynamicReply
+          ? items
+          : items.where((e) => e.type != 1).toList();
+      if (visibleItems.isEmpty) {
+        return const SizedBox.shrink();
+      }
+      return _buildInteraction(theme: theme, items: visibleItems);
+    },
+  );
+}
+
+Widget _buildInteraction({
   required ThemeData theme,
   required List<ModuleInteractionItem> items,
 }) {
