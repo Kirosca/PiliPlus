@@ -317,7 +317,7 @@ flowchart TD
             <li><code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">lib/bili_feed/page/bili_feed_controller.dart</code>：移除上拉头部裁剪、收紧深扫轮数至 3 轮、接入精选判定、关闭语法时保留黑名单 UP 过滤。</li>
             <li><code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">lib/bili_feed/page/bili_feed_view.dart</code>：移除顶部工具条改用左下角随滚隐藏悬浮胶囊（设置 / 重载 / 联动品质总开关的仅精选），精确避让三种手机底栏与侧边栏，拆分 <code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">Obx</code> 并补充稳定 <code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">ValueKey</code> 消除桌面语义树报错，触底加载延后至帧后执行。</li>
             <li><code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">lib/bili_feed/page/bili_feed_channels_view.dart</code>：精简频道管理卡片右侧为 <code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">Switch + ⋮</code> 菜单，新增启用规则计数、状态角标（语法已关 / 仅精选）与前 3 条规则 Chip 预览。</li>
-            <li><code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">test/bili_feed/bili_feed_quality_sort_test.dart</code>：覆盖频道 <code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">onlyCuratedQuality</code> 字段默认值/序列化与 <code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">isCuratedItem</code> 精选判定单测。</li>
+            <li><code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">test/bili_feed/bili_feed_curated_only_test.dart</code>：覆盖频道 <code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">onlyCuratedQuality</code> 字段默认值/序列化与 <code class="px-1 py-0.5 rounded bg-slate-200 text-xs font-mono">isCuratedItem</code> 精选判定单测。</li>
           </ul>
         </div>
 
