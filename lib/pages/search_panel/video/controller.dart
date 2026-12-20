@@ -1,5 +1,5 @@
-import 'dart:math';
-
+import 'package:PiliPlus/common/widgets/modal_bottom_sheet_layout.dart';
+import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/search.dart';
 import 'package:PiliPlus/models/common/search/video_search_type.dart';
@@ -348,71 +348,61 @@ class SearchVideoController
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
-      showDragHandle: true,
-      constraints: BoxConstraints(
-        maxWidth: min(640, MediaQuery.shortestSideOf(context)),
-      ),
-      builder: (context) => DraggableScrollableSheet(
-        expand: false,
-        snap: true,
-        minChildSize: 0,
-        maxChildSize: 0.95,
-        initialChildSize: 0.78,
-        snapSizes: const [0.78],
-        builder: (context, scrollController) => StatefulBuilder(
-          builder: (context, setState) {
-            final theme = Theme.of(context);
-            Widget dateWidget([bool isFirst = true]) {
-              final enable =
-                  pubTimeType == null &&
-                  (isFirst ? customPubBeginDate : customPubEndDate);
-              return SearchText(
-                text: DateFormatUtils.longFormat.format(
-                  isFirst ? pubBeginDate : pubEndDate,
-                ),
-                textAlign: TextAlign.center,
-                onTap: (text) {
-                  showDatePicker(
-                    context: context,
-                    initialDate: isFirst ? pubBeginDate : pubEndDate,
-                    firstDate: isFirst ? DateTime(2009, 6, 26) : pubBeginDate,
-                    lastDate: isFirst ? pubEndDate : DateTime.now(),
-                  ).then((selectedDate) {
-                    if (selectedDate != null) {
-                      if (isFirst) {
-                        customPubBeginDate = true;
-                        pubBeginDate = selectedDate;
-                      } else {
-                        customPubEndDate = true;
-                        pubEndDate = selectedDate;
-                      }
-                      pubTimeType = null;
-                      SmartDialog.dismiss();
-                      pubBegin =
-                          DateTime(
-                            pubBeginDate.year,
-                            pubBeginDate.month,
-                            pubBeginDate.day,
-                            0,
-                            0,
-                            0,
-                          ).millisecondsSinceEpoch ~/
-                          1000;
-                      pubEnd =
-                          DateTime(
-                            pubEndDate.year,
-                            pubEndDate.month,
-                            pubEndDate.day,
-                            23,
-                            59,
-                            59,
-                          ).millisecondsSinceEpoch ~/
-                          1000;
-                      setState(() {});
-                      onSortSearch(getBack: false);
+      constraints: const BoxConstraints(),
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) {
+          final theme = Theme.of(context);
+          Widget dateWidget([bool isFirst = true]) {
+            final enable =
+                pubTimeType == null &&
+                (isFirst ? customPubBeginDate : customPubEndDate);
+            return SearchText(
+              text: DateFormatUtils.longFormat.format(
+                isFirst ? pubBeginDate : pubEndDate,
+              ),
+              textAlign: TextAlign.center,
+              onTap: (text) {
+                showDatePicker(
+                  context: context,
+                  initialDate: isFirst ? pubBeginDate : pubEndDate,
+                  firstDate: isFirst ? DateTime(2009, 6, 26) : pubBeginDate,
+                  lastDate: isFirst ? pubEndDate : DateTime.now(),
+                ).then((selectedDate) {
+                  if (selectedDate != null) {
+                    if (isFirst) {
+                      customPubBeginDate = true;
+                      pubBeginDate = selectedDate;
+                    } else {
+                      customPubEndDate = true;
+                      pubEndDate = selectedDate;
                     }
-                  });
-                },
+                    pubTimeType = null;
+                    SmartDialog.dismiss();
+                    pubBegin =
+                        DateTime(
+                          pubBeginDate.year,
+                          pubBeginDate.month,
+                          pubBeginDate.day,
+                          0,
+                          0,
+                          0,
+                        ).millisecondsSinceEpoch ~/
+                        1000;
+                    pubEnd =
+                        DateTime(
+                          pubEndDate.year,
+                          pubEndDate.month,
+                          pubEndDate.day,
+                          23,
+                          59,
+                          59,
+                        ).millisecondsSinceEpoch ~/
+                        1000;
+                    setState(() {});
+                    onSortSearch(getBack: false);
+                  }
+                });
+              },
                 bgColor: enable
                     ? theme.colorScheme.secondaryContainer
                     : theme.colorScheme.outline.withValues(alpha: 0.1),
@@ -422,14 +412,12 @@ class SearchVideoController
               );
             }
 
-            return SingleChildScrollView(
-              controller: scrollController,
-              padding: EdgeInsets.only(
-                top: 4,
-                left: 16,
-                right: 16,
-                bottom: 32 + MediaQuery.viewPaddingOf(context).bottom,
-              ),
+          final child = SingleChildScrollView(
+            child: ViewSafeArea.bottom(
+              minTop: 20,
+              minLeft: 16,
+              minRight: 16,
+              minBottom: 100,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -508,8 +496,9 @@ class SearchVideoController
                   ),
                   Obx(() {
                     BiliQualityPrefs.version.value;
-                    if (!Pref.qualityBadgeEnabled)
+                    if (!Pref.qualityBadgeEnabled) {
                       return const SizedBox.shrink();
+                    }
                     return Padding(
                       padding: const EdgeInsets.only(left: 16),
                       child: Column(
@@ -695,9 +684,10 @@ class SearchVideoController
                   ),
                 ],
               ),
-            );
-          },
-        ),
+            ),
+          );
+          return ModalBottomSheetLayout.width(child: child);
+        },
       ),
     );
   }

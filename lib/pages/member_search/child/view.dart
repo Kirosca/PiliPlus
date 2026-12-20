@@ -3,6 +3,7 @@ import 'package:PiliPlus/bili_feed/page/bili_quality_setting_view.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/common/widgets/video_card/quality_badge.dart';
+import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
 import 'package:PiliPlus/grpc/bilibili/app/interfaces/v1.pb.dart'
     as interfaces_pb;
 import 'package:PiliPlus/http/loading_state.dart';
@@ -45,11 +46,8 @@ class _MemberSearchChildPageState extends State<MemberSearchChildPage>
         controller: _controller.scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
-          SliverPadding(
-            padding: EdgeInsets.only(
-              top: widget.searchType == MemberSearchType.archive ? 7 : 0,
-              bottom: MediaQuery.viewPaddingOf(context).bottom + 100,
-            ),
+          ViewSliverSafeArea.bottom(
+            minTop: widget.searchType == .archive ? 7 : 0,
             sliver: switch (widget.searchType) {
               MemberSearchType.archive => Obx(() {
                 BiliQualityPrefs.version.value;
