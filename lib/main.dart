@@ -294,7 +294,7 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (light, dark) = getAllTheme();
-    return GetMaterialApp(
+    final Widget app = GetMaterialApp(
       title: Constants.appName,
       theme: light,
       darkTheme: dark,
@@ -322,6 +322,10 @@ class MyApp extends StatelessWidget {
           ? const CustomScrollBehavior()
           : null,
     );
+    if (Platform.isWindows) {
+      return ExcludeSemantics(child: app);
+    }
+    return app;
   }
 
   static Widget _builder(BuildContext context, Widget? child) {
