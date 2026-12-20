@@ -387,3 +387,37 @@ foreach ($patch in $patches_cupertino) {
         throw "$LASTEXITCODE"
     }
 }
+
+$PiliplusSharePatch = "lib/scripts/piliplus_share/fade_image_layout.patch"
+$PiliplusShareDirs = Get-ChildItem "$PubCacheDir/git" -Directory -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -like "piliplus_share-*" }
+
+if (-not $PiliplusShareDirs) {
+    throw "piliplus_share package not found in pub cache ($PubCacheDir/git)"
+}
+
+Get-ChildItem -Path "$env:GITHUB_WORKSPACE/lib/scripts/piliplus_share" -Filter *.patch | ForEach-Object {
+    (Get-Content $_.FullName -Raw) -replace "`r`n", "`n" |
+        Set-Content -NoNewline $_.FullName
+}
+
+foreach ($shareDir in $PiliplusShareDirs) {
+    Write-Host "piliplus_share dir: $($shareDir.FullName)"
+    cd $shareDir.FullName
+    git apply --reverse --check --ignore-whitespace "$env:GITHUB_WORKSPACE/$PiliplusSharePatch" 2>$null
+    if ($LASTEXITCODE -eq 0) {
+        Write-Host "$PiliplusSharePatch already applied, skipping"
+        continue
+    }
+    git apply "$env:GITHUB_WORKSPACE/$PiliplusSharePatch" 2>$null
+    if ($LASTEXITCODE -eq 0) {
+        Write-Host "$PiliplusSharePatch applied"
+    } else {
+        git apply --ignore-whitespace "$env:GITHUB_WORKSPACE/$PiliplusSharePatch"
+        if ($LASTEXITCODE -eq 0) {
+            Write-Host "$PiliplusSharePatch applied (whitespace ignored)"
+        } else {
+            throw "$LASTEXITCODE"
+        }
+    }
+}

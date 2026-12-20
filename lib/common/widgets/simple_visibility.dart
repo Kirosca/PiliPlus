@@ -52,6 +52,7 @@ class _RenderVisibility extends RenderProxyBox {
     if (value == _visible) return;
     _visible = value;
     markNeedsPaint();
+    markNeedsSemanticsUpdate();
   }
 
   @override

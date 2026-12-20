@@ -1,0 +1,34 @@
+diff --git a/lib/image_layout/fade_image_layout.dart b/lib/image_layout/fade_image_layout.dart
+index 461e4a0..a5358e8 100644
+--- a/lib/image_layout/fade_image_layout.dart
++++ b/lib/image_layout/fade_image_layout.dart
+@@ -18,7 +18,7 @@
+ import 'dart:ui' as ui;
+ 
+ import 'package:flutter/rendering.dart'
+-    show RenderObjectVisitor, OpacityLayer, LayerHandle, BoxHitTestResult;
++    show OpacityLayer, LayerHandle, BoxHitTestResult;
+ import 'package:flutter/widgets.dart';
+ import 'package:piliplus_share/image_layout/image_layout.dart';
+ 
+@@ -169,20 +169,6 @@ class RenderFadeImageLayout extends RenderImageLayout {
+     }
+   }
+ 
+-  @override
+-  void visitChildren(RenderObjectVisitor visitor) {
+-    final image = this.image;
+-    if (image != null && _imageAlpha != 0) {
+-      visitor(image);
+-    }
+-    final placeholder = this.placeholder;
+-    if (placeholder != null &&
+-        (image == null ||
+-            (_placeholderAlpha != null && _placeholderAlpha != 0))) {
+-      visitor(placeholder);
+-    }
+-  }
+-
+   @override
+   void dispose() {
+     _cleanup();
