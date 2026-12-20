@@ -268,11 +268,13 @@ void main() {
         const <BiliFeedRule>[],
         channelId: BiliFeedStorage.defaultChannelId,
       );
-      await Get.delete<BiliFeedController>(tag: tag, force: true);
-      await Get.delete<ScrollOrRefreshMixin>(tag: tag, force: true);
-      addTearDown(() async {
-        await Get.delete<BiliFeedController>(tag: tag, force: true);
-        await Get.delete<ScrollOrRefreshMixin>(tag: tag, force: true);
+      Get
+        ..delete<BiliFeedController>(tag: tag, force: true)
+        ..delete<ScrollOrRefreshMixin>(tag: tag, force: true);
+      addTearDown(() {
+        Get
+          ..delete<BiliFeedController>(tag: tag, force: true)
+          ..delete<ScrollOrRefreshMixin>(tag: tag, force: true);
       });
 
       final pageCtr = Get.putOrFind<BiliFeedController>(

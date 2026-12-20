@@ -329,7 +329,7 @@ class _RenderLiveRoomLayout extends RenderBox
   }
 
   @override
-  void visitChildren(RenderObjectVisitor visitor) {
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) {
     if (isFullScreen) {
       visitor(player);
       visitor(appBar);

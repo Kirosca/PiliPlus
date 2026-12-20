@@ -249,7 +249,7 @@ class _RenderVideoLayout extends RenderBox
   }
 
   @override
-  void visitChildren(RenderObjectVisitor visitor) {
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) {
     if (_isFullScreen) {
       visitor(player);
       final appBar = this.appBar;
