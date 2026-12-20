@@ -4,7 +4,8 @@ param(
     [string]$Connect = '',
     [switch]$TcpIp,
     [switch]$InstallRelease,
-    [switch]$Profile
+    [switch]$Profile,
+    [string]$TargetPlatform = 'android-arm64'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -141,12 +142,15 @@ if ($InstallRelease) {
 
 Write-Host ''
 $flutterArgs = @('run', '-d', $target)
+if ($TargetPlatform -ne '') {
+    $flutterArgs += @('--target-platform', $TargetPlatform)
+}
 if ($Profile) {
     $flutterArgs += '--profile'
-    Write-Host "Starting Flutter Profile run on $target ..." -ForegroundColor Cyan
+    Write-Host "Starting Flutter Profile run on $target (platform: $(if ($TargetPlatform) { $TargetPlatform } else { 'all' })) ..." -ForegroundColor Cyan
     Write-Host "Tips: profile mode has no hot reload; press 'q' to quit." -ForegroundColor Green
 } else {
-    Write-Host "Starting Flutter Debug Hot-Reload on $target ..." -ForegroundColor Cyan
+    Write-Host "Starting Flutter Debug Hot-Reload on $target (platform: $(if ($TargetPlatform) { $TargetPlatform } else { 'all' })) ..." -ForegroundColor Cyan
     Write-Host "Tips: press 'r' for 0.5s Hot Reload, 'R' for Hot Restart, 'q' to quit." -ForegroundColor Green
 }
 Write-Host ''
