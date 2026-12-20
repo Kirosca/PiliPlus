@@ -4,7 +4,7 @@
 
 $env:FLUTTER_ROOT = 'F:\dev\flutter'
 $env:PUB_CACHE = 'F:\dev\pub'
-$env:JAVA_HOME = 'F:\dev\jdk17'
+$env:JAVA_HOME = 'F:\dev\jdk21'
 $env:ANDROID_HOME = 'F:\dev\android-sdk'
 $env:ANDROID_SDK_ROOT = 'F:\dev\android-sdk'
 $env:ANDROID_AVD_HOME = 'F:\dev\avd'

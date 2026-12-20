@@ -171,11 +171,39 @@ if ($curFlutter -and $env:JAVA_HOME -and (Test-Path $javaExe)) {
     }
 }
 
-# 5. 检查 Android SDK 路径
+# 5. 检查 Android SDK 路径与 compileSdk 平台包
+$reqCompileSdk = ''
+if (Test-Path $gradlePath) {
+    $gradleText = Get-Content $gradlePath -Raw
+    if ($gradleText -match 'compileSdk\s*=\s*(\d+)') {
+        $reqCompileSdk = $Matches[1]
+    }
+}
 if ($env:ANDROID_HOME -and (Test-Path $env:ANDROID_HOME)) {
     Write-Host "[正常] ANDROID_HOME（$($env:ANDROID_HOME)）" -ForegroundColor Green
+    if ($reqCompileSdk) {
+        $platExact = Join-Path $env:ANDROID_HOME "platforms\android-$reqCompileSdk"
+        $platDotZero = Join-Path $env:ANDROID_HOME "platforms\android-$reqCompileSdk.0"
+        if ((Test-Path (Join-Path $platExact 'android.jar')) -or (Test-Path (Join-Path $platDotZero 'android.jar'))) {
+            Write-Host "[正常] Android Platform API $reqCompileSdk 已安装" -ForegroundColor Green
+        } else {
+            $platMsg = "缺少 Android Platform API $reqCompileSdk（$platExact），编译 Android 需要安装 platforms;android-$reqCompileSdk"
+            if ($Platform.ToLower() -eq 'android') {
+                Write-Host "[异常] $platMsg" -ForegroundColor Red
+                $issues += $platMsg
+            } else {
+                Write-Host "[提示] $platMsg" -ForegroundColor Yellow
+            }
+        }
+    }
 } else {
-    Write-Host "[提示] ANDROID_HOME 未配置或路径不存在：'$($env:ANDROID_HOME)'（仅编译 Android 需要）" -ForegroundColor Yellow
+    $sdkMsg = "ANDROID_HOME 未配置或路径不存在：'$($env:ANDROID_HOME)'（仅编译 Android 需要）"
+    if ($Platform.ToLower() -eq 'android') {
+        Write-Host "[异常] $sdkMsg" -ForegroundColor Red
+        $issues += $sdkMsg
+    } else {
+        Write-Host "[提示] $sdkMsg" -ForegroundColor Yellow
+    }
 }
 
 # 6. 检查 / 应用框架与依赖补丁
@@ -183,27 +211,108 @@ $patchScript = Join-Path $script:RepoRoot 'lib\scripts\patch.ps1'
 $sharePatch = Join-Path $script:RepoRoot 'lib\scripts\piliplus_share\fade_image_layout.patch'
 $pubCacheDir = if ($env:PUB_CACHE) { $env:PUB_CACHE } else { "$env:LOCALAPPDATA\Pub\Cache" }
 
-$sharePatched = $null
-if (Test-Path $sharePatch) {
-    $shareDirs = @(Get-ChildItem (Join-Path $pubCacheDir 'git') -Directory -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -like 'piliplus_share-*' })
-    if ($shareDirs.Count -gt 0) {
-        $sharePatched = $true
-        foreach ($d in $shareDirs) {
-            & git -C $d.FullName apply --reverse --check --ignore-whitespace $sharePatch 2>$null | Out-Null
-            if ($LASTEXITCODE -ne 0) { $sharePatched = $false }
-        }
+function Test-PatchApplied([string]$TargetDir, [string]$PatchFile) {
+    if (-not (Test-Path $TargetDir) -or -not (Test-Path $PatchFile)) { return $false }
+    $prevEap = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'
+        & git -C $TargetDir apply --reverse --check --ignore-whitespace $PatchFile *> $null
+        return ($LASTEXITCODE -eq 0)
+    } finally {
+        $ErrorActionPreference = $prevEap
     }
 }
 
+$patchMenuHint = switch ($Platform.ToLower()) {
+    'android' { '.\scripts\dev-入口.ps1 选 [5]' }
+    'windows' { '.\scripts\dev-入口.ps1 选 [6]' }
+    default   { ".\lib\scripts\patch.ps1 $Platform" }
+}
+
 if ($CheckOnly -or $SkipPatch) {
+    $missingPatches = @()
+
+    # 6a. 检查 Flutter SDK 补丁（通用 + 平台专属）
+    if ($env:FLUTTER_ROOT -and (Test-Path $env:FLUTTER_ROOT)) {
+        $flutterCommonProbe = Join-Path $script:RepoRoot 'lib\scripts\scrollable.patch'
+        $flutterCommonOk = Test-PatchApplied $env:FLUTTER_ROOT $flutterCommonProbe
+        $flutterPlatformOk = $true
+        $flutterPlatformPatches = switch ($Platform.ToLower()) {
+            'android' { @('lib\scripts\bottom_sheet_android.patch', 'lib\scripts\scroll_view.patch', 'lib\scripts\navigator.patch') }
+            'ios'     { @('lib\scripts\bottom_sheet_ios_flutter.patch', 'lib\scripts\scroll_view.patch', 'lib\scripts\navigator.patch') }
+            default   { @() }
+        }
+        foreach ($rel in $flutterPlatformPatches) {
+            if (-not (Test-PatchApplied $env:FLUTTER_ROOT (Join-Path $script:RepoRoot $rel))) {
+                $flutterPlatformOk = $false
+            }
+        }
+        if ($flutterCommonOk -and $flutterPlatformOk) {
+            Write-Host "[正常] Flutter SDK 补丁已应用（$Platform）" -ForegroundColor Green
+        } elseif (-not $flutterCommonOk) {
+            Write-Host "[提示] Flutter SDK 通用补丁未应用" -ForegroundColor Yellow
+            $missingPatches += 'Flutter SDK 通用补丁'
+        } else {
+            Write-Host "[提示] Flutter SDK 缺少 $Platform 专属补丁（当前可能处于其他平台补丁态）" -ForegroundColor Yellow
+            $missingPatches += "Flutter SDK $Platform 专属补丁"
+        }
+    }
+
+    # 6b. 检查 material_ui 补丁（扫描所有 hosted 源目录）
+    $hostedRoot = Join-Path $pubCacheDir 'hosted'
+    $matDirs = @()
+    if (Test-Path $hostedRoot) {
+        $matDirs = @(Get-ChildItem $hostedRoot -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+            Get-ChildItem $_.FullName -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'material_ui-*' }
+        })
+    }
+    if ($matDirs.Count -gt 0) {
+        $matCommonProbe = Join-Path $script:RepoRoot 'lib\scripts\material\hero_controller.patch'
+        $matPlatformProbe = switch ($Platform.ToLower()) {
+            'android' { Join-Path $script:RepoRoot 'lib\scripts\material\bottom_sheet_android.patch' }
+            'ios'     { Join-Path $script:RepoRoot 'lib\scripts\material\bottom_sheet_ios_flutter_material.patch' }
+            default   { '' }
+        }
+        $matOk = $true
+        foreach ($d in $matDirs) {
+            if (-not (Test-PatchApplied $d.FullName $matCommonProbe)) { $matOk = $false }
+            if ($matPlatformProbe -and -not (Test-PatchApplied $d.FullName $matPlatformProbe)) { $matOk = $false }
+        }
+        if ($matOk) {
+            Write-Host "[正常] material_ui 补丁已应用（$Platform）" -ForegroundColor Green
+        } else {
+            Write-Host "[提示] material_ui 补丁未应用或不匹配 $Platform 平台" -ForegroundColor Yellow
+            $missingPatches += "material_ui 补丁（$Platform）"
+        }
+    } else {
+        Write-Host '[信息] 暂未找到 material_ui 缓存（运行 flutter pub get 或补丁初始化后生成）' -ForegroundColor Gray
+    }
+
+    # 6c. 检查 piliplus_share 补丁
+    $sharePatched = $null
+    if (Test-Path $sharePatch) {
+        $shareDirs = @(Get-ChildItem (Join-Path $pubCacheDir 'git') -Directory -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -like 'piliplus_share-*' })
+        if ($shareDirs.Count -gt 0) {
+            $sharePatched = $true
+            foreach ($d in $shareDirs) {
+                if (-not (Test-PatchApplied $d.FullName $sharePatch)) { $sharePatched = $false }
+            }
+        }
+    }
     if ($sharePatched -eq $true) {
         Write-Host '[正常] piliplus_share 补丁已应用' -ForegroundColor Green
     } elseif ($sharePatched -eq $false) {
-        Write-Host "[提示] piliplus_share 补丁未应用。请运行：.\scripts\dev-入口.ps1 选 [5] 或 .\lib\scripts\patch.ps1 $Platform" -ForegroundColor Yellow
-        $issues += "补丁尚未应用，请运行：.\scripts\check-and-patch.ps1 -Platform $Platform"
+        Write-Host '[提示] piliplus_share 补丁未应用' -ForegroundColor Yellow
+        $missingPatches += 'piliplus_share 补丁'
     } else {
         Write-Host '[信息] 暂未找到 piliplus_share 缓存（运行 flutter pub get 或补丁初始化后生成）' -ForegroundColor Gray
+    }
+
+    if ($missingPatches.Count -gt 0) {
+        $missingText = $missingPatches -join '、'
+        Write-Host "[提示] 缺失补丁：$missingText。请运行：$patchMenuHint 或 .\lib\scripts\patch.ps1 $Platform" -ForegroundColor Yellow
+        $issues += "缺失补丁（$missingText），请运行：.\scripts\check-and-patch.ps1 -Platform $Platform"
     }
 } else {
     if (Test-Path $patchScript) {

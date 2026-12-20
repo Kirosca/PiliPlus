@@ -267,76 +267,77 @@ $HostedSearchDirs = @(
     "$PubCacheDir/hosted/pub.dev"
 ) | Select-Object -Unique
 
-function Get-HostedPackageDir {
+function Get-HostedPackageDirs {
     param([string]$Filter)
+    $found = @()
+    $seen = @{}
     foreach ($dir in $HostedSearchDirs) {
         if (Test-Path $dir) {
-            $match = Get-ChildItem $dir -Directory -ErrorAction SilentlyContinue |
-                Where-Object { $_.Name -like $Filter } |
-                Select-Object -Last 1
-            if ($match) {
-                return $match
+            foreach ($match in @(Get-ChildItem $dir -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like $Filter })) {
+                if (-not $seen.ContainsKey($match.FullName)) {
+                    $seen[$match.FullName] = $true
+                    $found += $match
+                }
             }
         }
     }
     $hostedRoot = "$PubCacheDir/hosted"
     if (Test-Path $hostedRoot) {
-        return Get-ChildItem $hostedRoot -Directory -ErrorAction SilentlyContinue |
-            ForEach-Object {
-                Get-ChildItem $_.FullName -Directory -ErrorAction SilentlyContinue |
-                    Where-Object { $_.Name -like $Filter }
-            } |
-            Select-Object -Last 1
+        foreach ($hostDir in @(Get-ChildItem $hostedRoot -Directory -ErrorAction SilentlyContinue)) {
+            foreach ($match in @(Get-ChildItem $hostDir.FullName -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like $Filter })) {
+                if (-not $seen.ContainsKey($match.FullName)) {
+                    $seen[$match.FullName] = $true
+                    $found += $match
+                }
+            }
+        }
     }
-    return $null
+    return $found
 }
 
 try {
-    $MaterialUiDir = Get-HostedPackageDir "material_ui-*"
-
-    if ($MaterialUiDir) {
-        Remove-Item -Path $MaterialUiDir.FullName -Recurse -Force
+    foreach ($dir in @(Get-HostedPackageDirs "material_ui-*")) {
+        Remove-Item -Path $dir.FullName -Recurse -Force
     }
 } catch {
 }
 
 try {
-    $CupertinoUiDir = Get-HostedPackageDir "cupertino_ui-*"
-
-    if ($CupertinoUiDir) {
-        Remove-Item -Path $CupertinoUiDir.FullName -Recurse -Force
+    foreach ($dir in @(Get-HostedPackageDirs "cupertino_ui-*")) {
+        Remove-Item -Path $dir.FullName -Recurse -Force
     }
 } catch {
 }
 
 flutter pub get
 
-$MaterialUiDir = Get-HostedPackageDir "material_ui-*"
+$MaterialUiDirs = @(Get-HostedPackageDirs "material_ui-*")
 
-if (-not $MaterialUiDir) {
+if ($MaterialUiDirs.Count -eq 0) {
     throw "material_ui package not found in pub cache ($PubCacheDir/hosted/$PubHostedHost)"
 }
-
-Write-Host "material_ui dir: $($MaterialUiDir.FullName)"
 
 Get-ChildItem -Path "$env:GITHUB_WORKSPACE/lib/scripts/material" -Filter *.patch | ForEach-Object {
     (Get-Content $_.FullName -Raw) -replace "`r`n", "`n" | 
         Set-Content -NoNewline $_.FullName
 }
 
-cd $MaterialUiDir.FullName
+foreach ($MaterialUiDir in $MaterialUiDirs) {
+    Write-Host "material_ui dir: $($MaterialUiDir.FullName)"
+    Set-Location $MaterialUiDir.FullName
 
-foreach ($patch in $patches_material) {
-    git apply --reverse --check "$env:GITHUB_WORKSPACE/$patch" 2>$null
-    if ($LASTEXITCODE -eq 0) {
-        Write-Host "$patch already applied, skipping"
-        continue
-    }
-    git apply "$env:GITHUB_WORKSPACE/$patch"
-    if ($LASTEXITCODE -eq 0) {
-        Write-Host "$patch applied"
-    } else {
-        throw "$LASTEXITCODE"
+    foreach ($patch in $patches_material) {
+        git apply --reverse --check "$env:GITHUB_WORKSPACE/$patch" 2>$null
+        if ($LASTEXITCODE -eq 0) {
+            Write-Host "$patch already applied, skipping"
+            continue
+        }
+        git apply "$env:GITHUB_WORKSPACE/$patch"
+        if ($LASTEXITCODE -eq 0) {
+            Write-Host "$patch applied"
+        } else {
+            throw "$LASTEXITCODE"
+        }
     }
 }
 
@@ -359,32 +360,33 @@ switch ($platform.ToLower()) {
     default {}
 }
 
-$CupertinoUiDir = Get-HostedPackageDir "cupertino_ui-*"
+$CupertinoUiDirs = @(Get-HostedPackageDirs "cupertino_ui-*")
 
-if (-not $CupertinoUiDir) {
+if ($CupertinoUiDirs.Count -eq 0) {
     throw "cupertino_ui package not found in pub cache ($PubCacheDir/hosted/$PubHostedHost)"
 }
-
-Write-Host "cupertino_ui dir: $($CupertinoUiDir.FullName)"
 
 Get-ChildItem -Path "$env:GITHUB_WORKSPACE/lib/scripts/cupertino" -Filter *.patch | ForEach-Object {
     (Get-Content $_.FullName -Raw) -replace "`r`n", "`n" | 
         Set-Content -NoNewline $_.FullName
 }
 
-cd $CupertinoUiDir.FullName
+foreach ($CupertinoUiDir in $CupertinoUiDirs) {
+    Write-Host "cupertino_ui dir: $($CupertinoUiDir.FullName)"
+    Set-Location $CupertinoUiDir.FullName
 
-foreach ($patch in $patches_cupertino) {
-    git apply --reverse --check "$env:GITHUB_WORKSPACE/$patch" 2>$null
-    if ($LASTEXITCODE -eq 0) {
-        Write-Host "$patch already applied, skipping"
-        continue
-    }
-    git apply "$env:GITHUB_WORKSPACE/$patch"
-    if ($LASTEXITCODE -eq 0) {
-        Write-Host "$patch applied"
-    } else {
-        throw "$LASTEXITCODE"
+    foreach ($patch in $patches_cupertino) {
+        git apply --reverse --check "$env:GITHUB_WORKSPACE/$patch" 2>$null
+        if ($LASTEXITCODE -eq 0) {
+            Write-Host "$patch already applied, skipping"
+            continue
+        }
+        git apply "$env:GITHUB_WORKSPACE/$patch"
+        if ($LASTEXITCODE -eq 0) {
+            Write-Host "$patch applied"
+        } else {
+            throw "$LASTEXITCODE"
+        }
     }
 }
 
@@ -403,7 +405,7 @@ Get-ChildItem -Path "$env:GITHUB_WORKSPACE/lib/scripts/piliplus_share" -Filter *
 
 foreach ($shareDir in $PiliplusShareDirs) {
     Write-Host "piliplus_share dir: $($shareDir.FullName)"
-    cd $shareDir.FullName
+    Set-Location $shareDir.FullName
     git apply --reverse --check --ignore-whitespace "$env:GITHUB_WORKSPACE/$PiliplusSharePatch" 2>$null
     if ($LASTEXITCODE -eq 0) {
         Write-Host "$PiliplusSharePatch already applied, skipping"
@@ -421,3 +423,5 @@ foreach ($shareDir in $PiliplusShareDirs) {
         }
     }
 }
+
+Set-Location $env:GITHUB_WORKSPACE
