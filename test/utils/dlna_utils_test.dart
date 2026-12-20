@@ -19,11 +19,14 @@ DLNADevice deviceWithControlUrl(String path) => DLNADevice(
 );
 
 void main() {
-  test('legacy Lebo control URL resolves before sending a cast request', () {
+  test('legacy Lebo control URL resolves cleanly without /./ segment', () {
     final device = deviceWithControlUrl(
       '_urn:schemas-upnp-org:service:AVTransport_control',
     );
-    expect(() => device.controlURL('AVTransport'), throwsFormatException);
+    expect(
+      device.controlURL('AVTransport'),
+      'http://192.0.2.1:49152/_urn:schemas-upnp-org:service:AVTransport_control',
+    );
 
     normalizeLegacyDlnaControlUrls(device);
 
@@ -31,10 +34,18 @@ void main() {
       device.controlURL('AVTransport'),
       'http://192.0.2.1:49152/_urn:schemas-upnp-org:service:AVTransport_control',
     );
-    normalizeLegacyDlnaControlUrls(device);
     expect(
       device.info.serviceList.single['controlURL'],
+      '_urn:schemas-upnp-org:service:AVTransport_control',
+    );
+
+    final prefixedDevice = deviceWithControlUrl(
       './_urn:schemas-upnp-org:service:AVTransport_control',
+    );
+    normalizeLegacyDlnaControlUrls(prefixedDevice);
+    expect(
+      prefixedDevice.controlURL('AVTransport'),
+      'http://192.0.2.1:49152/_urn:schemas-upnp-org:service:AVTransport_control',
     );
   });
 
