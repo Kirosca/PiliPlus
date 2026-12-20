@@ -151,20 +151,6 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
     }
 
     _centerKey = null;
-    _centerKey = null;
-    if (!controller.showReply) {
-      return SelectionArea(
-        child: CustomScrollView(
-          primary: true,
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
-            ViewSliverSafeArea.bottom(
-              sliver: _buildContent(),
-            ),
-          ],
-        ),
-      );
-    }
     return DynLayout(
       left: SelectionArea(
         child: CustomScrollView(
@@ -177,19 +163,21 @@ class _ArticlePageState extends CommonDynPageState<ArticlePage>
           ],
         ),
       ),
-      right: MiniScaffold(
-        body: refreshIndicator(
-          onRefresh: controller.onRefresh,
-          child: CustomScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            slivers: [
-              buildReplyHeader(),
-              Obx(() => replyList(controller.loadingState.value)),
-            ],
-          ),
-        ),
-      ),
-      ratio: controller.ratio,
+      right: controller.showReply
+          ? MiniScaffold(
+              body: refreshIndicator(
+                onRefresh: controller.onRefresh,
+                child: CustomScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  slivers: [
+                    buildReplyHeader(),
+                    Obx(() => replyList(controller.loadingState.value)),
+                  ],
+                ),
+              ),
+            )
+          : null,
+      ratio: controller.showReply ? controller.ratio : null,
     );
   }
 
