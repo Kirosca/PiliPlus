@@ -253,10 +253,46 @@ if ($env:PUB_CACHE) {
     $PubCacheDir = $env:PUB_CACHE
 }
 
+$PubHostedHost = "pub.dev"
+if ($env:PUB_HOSTED_URL) {
+    try {
+        $PubHostedHost = ([uri]$env:PUB_HOSTED_URL).Host
+    } catch {
+        $PubHostedHost = "pub.dev"
+    }
+}
+
+$HostedSearchDirs = @(
+    "$PubCacheDir/hosted/$PubHostedHost"
+    "$PubCacheDir/hosted/pub.dev"
+) | Select-Object -Unique
+
+function Get-HostedPackageDir {
+    param([string]$Filter)
+    foreach ($dir in $HostedSearchDirs) {
+        if (Test-Path $dir) {
+            $match = Get-ChildItem $dir -Directory -ErrorAction SilentlyContinue |
+                Where-Object { $_.Name -like $Filter } |
+                Select-Object -Last 1
+            if ($match) {
+                return $match
+            }
+        }
+    }
+    $hostedRoot = "$PubCacheDir/hosted"
+    if (Test-Path $hostedRoot) {
+        return Get-ChildItem $hostedRoot -Directory -ErrorAction SilentlyContinue |
+            ForEach-Object {
+                Get-ChildItem $_.FullName -Directory -ErrorAction SilentlyContinue |
+                    Where-Object { $_.Name -like $Filter }
+            } |
+            Select-Object -Last 1
+    }
+    return $null
+}
+
 try {
-    $MaterialUiDir = Get-ChildItem "$PubCacheDir/hosted/pub.dev" -Directory |
-        Where-Object { $_.Name -like "material_ui-*" } |
-        Select-Object -Last 1
+    $MaterialUiDir = Get-HostedPackageDir "material_ui-*"
 
     if ($MaterialUiDir) {
         Remove-Item -Path $MaterialUiDir.FullName -Recurse -Force
@@ -265,9 +301,7 @@ try {
 }
 
 try {
-    $CupertinoUiDir = Get-ChildItem "$PubCacheDir/hosted/pub.dev" -Directory |
-        Where-Object { $_.Name -like "cupertino_ui-*" } |
-        Select-Object -Last 1
+    $CupertinoUiDir = Get-HostedPackageDir "cupertino_ui-*"
 
     if ($CupertinoUiDir) {
         Remove-Item -Path $CupertinoUiDir.FullName -Recurse -Force
@@ -277,12 +311,10 @@ try {
 
 flutter pub get
 
-$MaterialUiDir = Get-ChildItem "$PubCacheDir/hosted/pub.dev" -Directory |
-    Where-Object { $_.Name -like "material_ui-*" } |
-    Select-Object -Last 1
+$MaterialUiDir = Get-HostedPackageDir "material_ui-*"
 
 if (-not $MaterialUiDir) {
-    throw "material_ui package not found in pub cache"
+    throw "material_ui package not found in pub cache ($PubCacheDir/hosted/$PubHostedHost)"
 }
 
 Write-Host "material_ui dir: $($MaterialUiDir.FullName)"
@@ -327,12 +359,10 @@ switch ($platform.ToLower()) {
     default {}
 }
 
-$CupertinoUiDir = Get-ChildItem "$PubCacheDir/hosted/pub.dev" -Directory |
-    Where-Object { $_.Name -like "cupertino_ui-*" } |
-    Select-Object -Last 1
+$CupertinoUiDir = Get-HostedPackageDir "cupertino_ui-*"
 
 if (-not $CupertinoUiDir) {
-    throw "cupertino_ui package not found in pub cache"
+    throw "cupertino_ui package not found in pub cache ($PubCacheDir/hosted/$PubHostedHost)"
 }
 
 Write-Host "cupertino_ui dir: $($CupertinoUiDir.FullName)"
