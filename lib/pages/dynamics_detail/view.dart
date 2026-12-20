@@ -55,7 +55,6 @@ class DynamicDetailPage extends StatefulWidget {
 
 class _DynamicDetailPageState extends CommonDynPageMultiState<DynamicDetailPage>
     with DynReplyLocateStateMixin {
-  late final TabController tabController;
   @override
   late final DynamicDetailController controller;
   late final DynRepostController _repostController;
@@ -79,11 +78,6 @@ class _DynamicDetailPageState extends CommonDynPageMultiState<DynamicDetailPage>
   @override
   void initState() {
     super.initState();
-    tabController = TabController(
-      length: DynType.values.length,
-      initialIndex: DynType.reply.index,
-      vsync: this,
-    );
 
     final args = Get.arguments;
     final item = args['item'] as DynamicItemModel;
@@ -112,7 +106,6 @@ class _DynamicDetailPageState extends CommonDynPageMultiState<DynamicDetailPage>
   @override
   void dispose() {
     _scrollable = null;
-    tabController.dispose();
     super.dispose();
   }
 
