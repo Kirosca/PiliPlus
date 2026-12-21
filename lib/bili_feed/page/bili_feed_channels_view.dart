@@ -456,38 +456,41 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            Flexible(
-                              child: Text(
-                                channel.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                  color: channel.enabled
-                                      ? null
-                                      : colorScheme.outline,
-                                ),
+                            Text(
+                              channel.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: channel.enabled
+                                    ? null
+                                    : colorScheme.outline,
                               ),
                             ),
-                            if (!channel.filterSyntaxEnabled) ...[
-                              const SizedBox(width: 6),
+                            if (!channel.filterSyntaxEnabled)
                               _buildMetaBadge(
                                 colorScheme,
                                 label: '语法已关',
                               ),
-                            ],
-                            if (qualityEnabled &&
-                                channel.curatedOnlyEnabled) ...[
-                              const SizedBox(width: 6),
+                            if (qualityEnabled && channel.curatedOnlyEnabled)
                               _buildMetaBadge(
                                 colorScheme,
                                 label: '仅精选',
                                 highlight: true,
                               ),
-                            ],
+                            if (channel.hasActiveSearchFilter)
+                              for (final tag in channel.activeFilterTags)
+                                _buildMetaBadge(
+                                  colorScheme,
+                                  label: tag,
+                                  highlight: true,
+                                ),
                           ],
                         ),
                         const SizedBox(height: 2),

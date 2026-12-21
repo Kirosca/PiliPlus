@@ -1,5 +1,10 @@
+import 'package:PiliPlus/models/common/search/video_search_type.dart';
+import 'package:PiliPlus/pages/search_panel/video/widgets/video_search_filter_sheet.dart';
+
 /// 选推频道配置模型：首页每个独立的「选推」Tab 对应一个频道实例
 class BiliFeedChannel {
+  static const Object _unset = Object();
+
   /// 频道名称最大字数（含默认频道）
   static const int maxNameLength = 5;
 
@@ -28,6 +33,21 @@ class BiliFeedChannel {
 
   bool get curatedOnlyEnabled => onlyCuratedQuality ?? false;
 
+  /// 频道级内容筛选：发布时间预设枚举名（`all` / `day` / `week` / `halfYear`；自定义日期时为 `null` 或 `'custom'`）
+  String? pubTimeTypeName;
+
+  /// 频道级内容筛选：自定义发布起始日期毫秒时间戳（自然日 `00:00:00`）
+  int? customPubBeginMs;
+
+  /// 频道级内容筛选：自定义发布截止日期毫秒时间戳（自然日 `00:00:00`）
+  int? customPubEndMs;
+
+  /// 频道级内容筛选：内容时长枚举名（对应 [VideoDurationType.name]）
+  String? durationTypeName;
+
+  /// 频道级内容筛选：内容分区枚举名（对应 [VideoZoneType.name]）
+  String? zoneTypeName;
+
   BiliFeedChannel({
     required this.id,
     required this.name,
@@ -35,7 +55,187 @@ class BiliFeedChannel {
     this.order = 0,
     this.useFilterSyntax,
     this.onlyCuratedQuality,
+    this.pubTimeTypeName,
+    this.customPubBeginMs,
+    this.customPubEndMs,
+    this.durationTypeName,
+    this.zoneTypeName,
   });
+
+  /// 解析后的发布时间预设；自定义日期模式返回 `null`，缺省或非法枚举名回退为 [VideoPubTimeType.all]
+  VideoPubTimeType? get resolvedPubTimeType {
+    final parsedPreset = VideoSearchFilterHelper.parsePubTimeType(
+      pubTimeTypeName,
+    );
+    if (parsedPreset != null) return parsedPreset;
+    final allowCustom =
+        pubTimeTypeName == null || pubTimeTypeName == 'custom';
+    if (allowCustom && (customPubBeginMs != null || customPubEndMs != null)) {
+      return null;
+    }
+    return VideoPubTimeType.all;
+  }
+
+  /// 是否启用了自定义发布日期范围
+  bool get hasCustomPubTime =>
+      resolvedPubTimeType == null &&
+      (customPubBeginMs != null || customPubEndMs != null);
+
+  /// 自定义起始日期（仅自定义模式有效）
+  DateTime? get customPubBeginDate => hasCustomPubTime && customPubBeginMs != null
+      ? DateTime.fromMillisecondsSinceEpoch(customPubBeginMs!)
+      : null;
+
+  /// 自定义截止日期（仅自定义模式有效）
+  DateTime? get customPubEndDate => hasCustomPubTime && customPubEndMs != null
+      ? DateTime.fromMillisecondsSinceEpoch(customPubEndMs!)
+      : null;
+
+  /// 解析后的内容时长档位（缺省或非法值回退为 [VideoDurationType.all]）
+  VideoDurationType get resolvedDurationType =>
+      VideoSearchFilterHelper.parseDurationType(durationTypeName);
+
+  /// 解析后的内容分区（缺省或非法值回退为 [VideoZoneType.all]）
+  VideoZoneType get resolvedZoneType =>
+      VideoSearchFilterHelper.parseZoneType(zoneTypeName);
+
+  /// 当前频道是否配置了任一非默认内容筛选
+  bool get hasActiveSearchFilter =>
+      hasCustomPubTime ||
+      (resolvedPubTimeType != null &&
+          resolvedPubTimeType != VideoPubTimeType.all) ||
+      resolvedDurationType != VideoDurationType.all ||
+      resolvedZoneType != VideoZoneType.all;
+
+  /// 当前生效的非默认筛选中文标签列表
+  List<String> get activeFilterTags =>
+      VideoSearchFilterHelper.buildActiveFilterTags(
+        pubTimeType: resolvedPubTimeType,
+        customBegin: customPubBeginDate,
+        customEnd: customPubEndDate,
+        durationType: resolvedDurationType,
+        zoneType: resolvedZoneType,
+      );
+
+  /// 当前筛选摘要文案
+  String get searchFilterSummary =>
+      VideoSearchFilterHelper.buildFilterSummary(
+        pubTimeType: resolvedPubTimeType,
+        customBegin: customPubBeginDate,
+        customEnd: customPubEndDate,
+        durationType: resolvedDurationType,
+        zoneType: resolvedZoneType,
+      );
+
+  /// 稳定的筛选配置指纹，供控制器检测频道筛选变更
+  String get searchFilterFingerprint {
+    final pubKey = resolvedPubTimeType?.name ?? 'custom';
+    final beginKey = hasCustomPubTime ? (customPubBeginMs ?? '') : '';
+    final endKey = hasCustomPubTime ? (customPubEndMs ?? '') : '';
+    return '$pubKey|$beginKey|$endKey|${resolvedDurationType.name}|${resolvedZoneType.name}';
+  }
+
+  /// 转换为筛选弹窗使用的不可变快照对象
+  VideoSearchFilterSelection get searchFilterSelection =>
+      VideoSearchFilterSelection(
+        pubTimeType: resolvedPubTimeType,
+        customBegin: customPubBeginDate,
+        customEnd: customPubEndDate,
+        durationType: resolvedDurationType,
+        zoneType: resolvedZoneType,
+      );
+
+  /// 仅导出当前频道的三项筛选配置字典（不含非筛选频道字段）
+  Map<String, dynamic> searchFilterToJson() => searchFilterSelection.toJson();
+
+  /// 应用新的筛选快照至当前频道实例
+  void applySearchFilter(VideoSearchFilterSelection selection) {
+    final normalizedPub = selection.normalizedPubTimeType;
+    if (selection.isCustomPubTime) {
+      final normalizedDates = VideoSearchFilterHelper.normalizeCustomDates(
+        selection.customBegin,
+        selection.customEnd,
+      );
+      pubTimeTypeName = null;
+      customPubBeginMs = normalizedDates.begin?.millisecondsSinceEpoch;
+      customPubEndMs = normalizedDates.end?.millisecondsSinceEpoch;
+    } else {
+      pubTimeTypeName =
+          normalizedPub == null || normalizedPub == VideoPubTimeType.all
+          ? null
+          : normalizedPub.name;
+      customPubBeginMs = null;
+      customPubEndMs = null;
+    }
+    durationTypeName = selection.durationType == VideoDurationType.all
+        ? null
+        : selection.durationType.name;
+    zoneTypeName = selection.zoneType == VideoZoneType.all
+        ? null
+        : selection.zoneType.name;
+  }
+
+  /// 清空当前频道的三项内容筛选，恢复默认（不限 / 全部时长 / 全部）
+  void resetSearchFilter() {
+    pubTimeTypeName = null;
+    customPubBeginMs = null;
+    customPubEndMs = null;
+    durationTypeName = null;
+    zoneTypeName = null;
+  }
+
+  BiliFeedChannel copyWith({
+    String? id,
+    String? name,
+    bool? enabled,
+    int? order,
+    Object? useFilterSyntax = _unset,
+    Object? onlyCuratedQuality = _unset,
+    Object? pubTimeTypeName = _unset,
+    Object? customPubBeginMs = _unset,
+    Object? customPubEndMs = _unset,
+    Object? durationTypeName = _unset,
+    Object? zoneTypeName = _unset,
+    bool clearSearchFilter = false,
+  }) {
+    return BiliFeedChannel(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      enabled: enabled ?? this.enabled,
+      order: order ?? this.order,
+      useFilterSyntax: identical(useFilterSyntax, _unset)
+          ? this.useFilterSyntax
+          : useFilterSyntax as bool?,
+      onlyCuratedQuality: identical(onlyCuratedQuality, _unset)
+          ? this.onlyCuratedQuality
+          : onlyCuratedQuality as bool?,
+      pubTimeTypeName: clearSearchFilter
+          ? null
+          : identical(pubTimeTypeName, _unset)
+          ? this.pubTimeTypeName
+          : pubTimeTypeName as String?,
+      customPubBeginMs: clearSearchFilter
+          ? null
+          : identical(customPubBeginMs, _unset)
+          ? this.customPubBeginMs
+          : customPubBeginMs as int?,
+      customPubEndMs: clearSearchFilter
+          ? null
+          : identical(customPubEndMs, _unset)
+          ? this.customPubEndMs
+          : customPubEndMs as int?,
+      durationTypeName: clearSearchFilter
+          ? null
+          : identical(durationTypeName, _unset)
+          ? this.durationTypeName
+          : durationTypeName as String?,
+      zoneTypeName: clearSearchFilter
+          ? null
+          : identical(zoneTypeName, _unset)
+          ? this.zoneTypeName
+          : zoneTypeName as String?,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -44,6 +244,11 @@ class BiliFeedChannel {
     'order': order,
     'useFilterSyntax': filterSyntaxEnabled,
     'onlyCuratedQuality': curatedOnlyEnabled,
+    if (pubTimeTypeName != null) 'pubTimeTypeName': pubTimeTypeName,
+    if (customPubBeginMs != null) 'customPubBeginMs': customPubBeginMs,
+    if (customPubEndMs != null) 'customPubEndMs': customPubEndMs,
+    if (durationTypeName != null) 'durationTypeName': durationTypeName,
+    if (zoneTypeName != null) 'zoneTypeName': zoneTypeName,
   };
 
   factory BiliFeedChannel.fromJson(Map<String, dynamic> json) =>
@@ -56,6 +261,11 @@ class BiliFeedChannel {
         order: json['order'] as int? ?? 0,
         useFilterSyntax: json['useFilterSyntax'] as bool?,
         onlyCuratedQuality: json['onlyCuratedQuality'] as bool?,
+        pubTimeTypeName: json['pubTimeTypeName'] as String?,
+        customPubBeginMs: (json['customPubBeginMs'] as num?)?.toInt(),
+        customPubEndMs: (json['customPubEndMs'] as num?)?.toInt(),
+        durationTypeName: json['durationTypeName'] as String?,
+        zoneTypeName: json['zoneTypeName'] as String?,
       );
 
   /// 规范化频道名称：去除首尾空白、空值回退为「选推」并截断至 [maxNameLength]

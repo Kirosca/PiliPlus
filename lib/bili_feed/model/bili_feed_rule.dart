@@ -1,5 +1,6 @@
 import 'package:PiliPlus/bili_feed/model/bili_feed_channel.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_video_item.dart';
+import 'package:PiliPlus/pages/search_panel/video/widgets/video_search_filter_sheet.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 
@@ -108,6 +109,108 @@ class BiliFeedStorage {
   static Future<void> saveChannels(List<BiliFeedChannel> channels) async {
     final list = channels.map((c) => c.toJson()).toList();
     await GStorage.setting.put(SettingBoxKey.curatedFeedChannels, list);
+  }
+
+  /// 更新指定频道的内容筛选配置（发布时间 / 内容时长 / 内容分区）并持久化
+  static Future<BiliFeedChannel?> updateChannelSearchFilter(
+    String channelId,
+    VideoSearchFilterSelection selection,
+  ) async {
+    final channels = getChannels();
+    BiliFeedChannel? target;
+    for (final channel in channels) {
+      if (channel.id == channelId) {
+        channel.applySearchFilter(selection);
+        target = channel;
+        break;
+      }
+    }
+    if (target != null) {
+      await saveChannels(channels);
+    }
+    return target;
+  }
+
+  /// 重置指定频道的内容筛选配置为默认值（不限 / 全部时长 / 全部）并持久化
+  static Future<BiliFeedChannel?> resetChannelSearchFilter(String channelId) =>
+      updateChannelSearchFilter(channelId, VideoSearchFilterSelection.empty);
+
+  /// 导出单频道规则与筛选配置（打包为 `{rules: [...], filter: {...}}`）
+  static Map<String, dynamic> exportSingleChannelData({
+    String channelId = defaultChannelId,
+    List<BiliFeedRule>? rules,
+    BiliFeedChannel? channel,
+  }) {
+    final targetRules = rules ?? getRules(channelId: channelId);
+    final targetChannel = channel ?? getChannel(channelId);
+    return {
+      'rules': targetRules.map((r) => r.toJson()).toList(),
+      'filter': targetChannel?.searchFilterToJson() ?? <String, dynamic>{},
+    };
+  }
+
+  /// 解析单频道导入 JSON：同时支持新格式 `{rules: [...], filter: {...}}` 与历史纯数组 `[...]` / `{curatedFeedRules: [...]}`
+  ///
+  /// 返回解析出的规则列表与可选的筛选配置（历史格式不含 `filter` 字段时返回 `null`，调用方可保留原筛选）。
+  static ({List<BiliFeedRule> rules, VideoSearchFilterSelection? filter})
+  parseSingleChannelData(dynamic json) {
+    final List list;
+    VideoSearchFilterSelection? filter;
+    if (json is List) {
+      list = json;
+    } else if (json is Map && json['curatedFeedRules'] is List) {
+      list = json['curatedFeedRules'] as List;
+      if (json['filter'] is Map) {
+        filter = VideoSearchFilterSelection.fromJson(
+          Map<String, dynamic>.from(json['filter'] as Map),
+        );
+      }
+    } else if (json is Map && json['rules'] is List) {
+      list = json['rules'] as List;
+      if (json['filter'] is Map) {
+        filter = VideoSearchFilterSelection.fromJson(
+          Map<String, dynamic>.from(json['filter'] as Map),
+        );
+      }
+    } else {
+      throw '数据格式错误，须为规则数组';
+    }
+
+    final newRules = <BiliFeedRule>[];
+    for (int i = 0; i < list.length; i++) {
+      final item = list[i];
+      if (item is Map) {
+        final rule = BiliFeedRule.fromJson(Map<String, dynamic>.from(item))
+          ..order = i;
+        newRules.add(rule);
+      } else if (item is String && item.trim().isNotEmpty) {
+        newRules.add(
+          BiliFeedRule(
+            id: '${DateTime.now().microsecondsSinceEpoch}_$i',
+            keyword: item.trim(),
+            order: i,
+          ),
+        );
+      }
+    }
+    if (newRules.isEmpty) {
+      throw '未找到有效的选推规则';
+    }
+    return (rules: newRules, filter: filter);
+  }
+
+  /// 导入单频道规则及可选的筛选配置并持久化
+  static Future<({List<BiliFeedRule> rules, VideoSearchFilterSelection? filter})>
+  importSingleChannelData(
+    dynamic json, {
+    String channelId = defaultChannelId,
+  }) async {
+    final parsed = parseSingleChannelData(json);
+    await saveRules(parsed.rules, channelId: channelId);
+    if (parsed.filter != null) {
+      await updateChannelSearchFilter(channelId, parsed.filter!);
+    }
+    return parsed;
   }
 
   /// 删除指定频道对应的规则与缓存数据

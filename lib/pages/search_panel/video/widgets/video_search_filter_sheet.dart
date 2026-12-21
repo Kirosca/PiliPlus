@@ -1,0 +1,733 @@
+import 'package:PiliPlus/common/widgets/modal_bottom_sheet_layout.dart';
+import 'package:PiliPlus/common/widgets/view_safe_area.dart';
+import 'package:PiliPlus/models/common/search/video_search_type.dart';
+import 'package:PiliPlus/pages/search/widgets/search_text.dart';
+import 'package:PiliPlus/utils/date_utils.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// 视频搜索三项筛选的不可变配置快照（发布时间 / 内容时长 / 内容分区）
+class VideoSearchFilterSelection {
+  /// 预设发布时间类型；为 `null` 且存在 [customBegin] 或 [customEnd] 时表示自定义日期范围
+  final VideoPubTimeType? pubTimeType;
+
+  /// 自定义发布起始日期（按自然日 `00:00:00` 生效）
+  final DateTime? customBegin;
+
+  /// 自定义发布截止日期（按自然日 `23:59:59` 生效）
+  final DateTime? customEnd;
+
+  /// 内容时长档位
+  final VideoDurationType durationType;
+
+  /// 内容分区（一级分区单选）
+  final VideoZoneType zoneType;
+
+  const VideoSearchFilterSelection({
+    this.pubTimeType = VideoPubTimeType.all,
+    this.customBegin,
+    this.customEnd,
+    this.durationType = VideoDurationType.all,
+    this.zoneType = VideoZoneType.all,
+  });
+
+  /// 默认空筛选（不限 / 全部时长 / 全部）
+  static const VideoSearchFilterSelection empty = VideoSearchFilterSelection();
+
+  /// 是否启用了自定义日期范围
+  bool get isCustomPubTime =>
+      pubTimeType == null && (customBegin != null || customEnd != null);
+
+  /// 规范化后的发布时间预设（自定义模式返回 `null`，其余回退为 [VideoPubTimeType.all]）
+  VideoPubTimeType? get normalizedPubTimeType =>
+      isCustomPubTime ? null : (pubTimeType ?? VideoPubTimeType.all);
+
+  /// 是否存在任一非默认筛选项
+  bool get hasActiveFilter =>
+      isCustomPubTime ||
+      (normalizedPubTimeType != null &&
+          normalizedPubTimeType != VideoPubTimeType.all) ||
+      durationType != VideoDurationType.all ||
+      zoneType != VideoZoneType.all;
+
+  /// 非默认筛选项的中文标签列表
+  List<String> get activeTags => VideoSearchFilterHelper.buildActiveFilterTags(
+    pubTimeType: normalizedPubTimeType,
+    customBegin: isCustomPubTime ? customBegin : null,
+    customEnd: isCustomPubTime ? customEnd : null,
+    durationType: durationType,
+    zoneType: zoneType,
+  );
+
+  /// 简洁筛选摘要文案
+  String get summary => VideoSearchFilterHelper.buildFilterSummary(
+    pubTimeType: normalizedPubTimeType,
+    customBegin: isCustomPubTime ? customBegin : null,
+    customEnd: isCustomPubTime ? customEnd : null,
+    durationType: durationType,
+    zoneType: zoneType,
+  );
+
+  Map<String, dynamic> toJson() {
+    final normalizedPub = normalizedPubTimeType;
+    final normalizedDates = isCustomPubTime
+        ? VideoSearchFilterHelper.normalizeCustomDates(customBegin, customEnd)
+        : (begin: null, end: null);
+    return {
+      if (normalizedPub != null && normalizedPub != VideoPubTimeType.all)
+        'pubTimeTypeName': normalizedPub.name,
+      if (normalizedDates.begin != null)
+        'customPubBeginMs': normalizedDates.begin!.millisecondsSinceEpoch,
+      if (normalizedDates.end != null)
+        'customPubEndMs': normalizedDates.end!.millisecondsSinceEpoch,
+      if (durationType != VideoDurationType.all)
+        'durationTypeName': durationType.name,
+      if (zoneType != VideoZoneType.all) 'zoneTypeName': zoneType.name,
+    };
+  }
+
+  factory VideoSearchFilterSelection.fromJson(Map<String, dynamic> json) {
+    final rawPubName = json['pubTimeTypeName'] as String?;
+    final beginMs = (json['customPubBeginMs'] as num?)?.toInt();
+    final endMs = (json['customPubEndMs'] as num?)?.toInt();
+    final parsedPreset = VideoSearchFilterHelper.parsePubTimeType(rawPubName);
+    final hasCustom =
+        parsedPreset == null &&
+        (rawPubName == null || rawPubName == 'custom') &&
+        (beginMs != null || endMs != null);
+    final normalizedDates = hasCustom
+        ? VideoSearchFilterHelper.normalizeCustomDates(
+            beginMs != null
+                ? DateTime.fromMillisecondsSinceEpoch(beginMs)
+                : null,
+            endMs != null ? DateTime.fromMillisecondsSinceEpoch(endMs) : null,
+          )
+        : (begin: null, end: null);
+
+    return VideoSearchFilterSelection(
+      pubTimeType: hasCustom ? null : (parsedPreset ?? VideoPubTimeType.all),
+      customBegin: normalizedDates.begin,
+      customEnd: normalizedDates.end,
+      durationType: VideoSearchFilterHelper.parseDurationType(
+        json['durationTypeName'] as String?,
+      ),
+      zoneType: VideoSearchFilterHelper.parseZoneType(
+        json['zoneTypeName'] as String?,
+      ),
+    );
+  }
+}
+
+/// 视频搜索三项筛选的纯 Dart 工具类（搜索页与选推共用）
+abstract final class VideoSearchFilterHelper {
+  /// B 站建站日期，作为自定义发布时间的合法下限
+  static final DateTime minCustomDate = DateTime(2009, 6, 26);
+
+  /// 解析发布时间预设枚举名；非合法枚举名返回 `null`
+  static VideoPubTimeType? parsePubTimeType(String? name) {
+    if (name == null || name.isEmpty) return null;
+    for (final value in VideoPubTimeType.values) {
+      if (value.name == name) return value;
+    }
+    return null;
+  }
+
+  /// 解析时长档位枚举名；缺省或非法值回退为 [VideoDurationType.all]
+  static VideoDurationType parseDurationType(String? name) {
+    if (name == null || name.isEmpty) return VideoDurationType.all;
+    for (final value in VideoDurationType.values) {
+      if (value.name == name) return value;
+    }
+    return VideoDurationType.all;
+  }
+
+  /// 解析分区枚举名；缺省或非法值回退为 [VideoZoneType.all]
+  static VideoZoneType parseZoneType(String? name) {
+    if (name == null || name.isEmpty) return VideoZoneType.all;
+    for (final value in VideoZoneType.values) {
+      if (value.name == name) return value;
+    }
+    return VideoZoneType.all;
+  }
+
+  /// 规范化自定义起止日期（若起止倒挂则自动交换），均按自然日对齐
+  static ({DateTime? begin, DateTime? end}) normalizeCustomDates(
+    DateTime? customBegin,
+    DateTime? customEnd,
+  ) {
+    DateTime? begin = customBegin == null
+        ? null
+        : DateTime(customBegin.year, customBegin.month, customBegin.day);
+    DateTime? end = customEnd == null
+        ? null
+        : DateTime(customEnd.year, customEnd.month, customEnd.day);
+    if (begin != null && end != null && begin.isAfter(end)) {
+      final tmp = begin;
+      begin = end;
+      end = tmp;
+    }
+    return (begin: begin, end: end);
+  }
+
+  /// 初始化弹窗中的自定义起止日期草稿，避免未启用的占位日期篡改已启用的单边日期
+  static ({DateTime pubBeginDate, DateTime pubEndDate}) initCustomDateDraft({
+    required bool customPubBeginDate,
+    required bool customPubEndDate,
+    DateTime? customBegin,
+    DateTime? customEnd,
+    required DateTime defaultBegin,
+    required DateTime defaultEnd,
+  }) {
+    DateTime pubBeginDate = customBegin ?? defaultBegin;
+    DateTime pubEndDate = customEnd ?? defaultEnd;
+    if (customPubBeginDate && customPubEndDate) {
+      if (pubBeginDate.isAfter(pubEndDate)) {
+        final tmp = pubBeginDate;
+        pubBeginDate = pubEndDate;
+        pubEndDate = tmp;
+      }
+    } else if (customPubEndDate && !customPubBeginDate) {
+      if (pubBeginDate.isAfter(pubEndDate)) {
+        pubBeginDate = pubEndDate;
+      }
+    } else if (customPubBeginDate && !customPubEndDate) {
+      if (pubBeginDate.isAfter(pubEndDate)) {
+        pubEndDate = pubBeginDate;
+      }
+    }
+    return (pubBeginDate: pubBeginDate, pubEndDate: pubEndDate);
+  }
+
+  /// 计算传给 B 站搜索 API 的发布时间秒级时间戳区间 `(pubBegin, pubEnd)`
+  ///
+  /// - [VideoPubTimeType.all] -> `(null, null)`
+  /// - [VideoPubTimeType.day] -> 今日 `00:00:00` ~ 今日 `23:59:59`
+  /// - [VideoPubTimeType.week] -> `now.day - 6` `00:00:00` ~ 今日 `23:59:59`
+  /// - [VideoPubTimeType.halfYear] -> `now.day - 179` `00:00:00` ~ 今日 `23:59:59`
+  /// - 自定义模式（`pubTimeType == null` 且 [customBegin] / [customEnd] 至少一项非空）：
+  ///   `customBegin` 取当日 `00:00:00`（为空不设下限），`customEnd` 取当日 `23:59:59`（为空不设上限）
+  static ({int? pubBegin, int? pubEnd}) computePubTimeRange({
+    VideoPubTimeType? pubTimeType,
+    DateTime? customBegin,
+    DateTime? customEnd,
+    DateTime? now,
+  }) {
+    if (pubTimeType != null) {
+      if (pubTimeType == VideoPubTimeType.all) {
+        return (pubBegin: null, pubEnd: null);
+      }
+      final current = now ?? DateTime.now();
+      final offsetDays = switch (pubTimeType) {
+        VideoPubTimeType.all => 0,
+        VideoPubTimeType.day => 0,
+        VideoPubTimeType.week => 6,
+        VideoPubTimeType.halfYear => 179,
+      };
+      final begin = DateTime(
+        current.year,
+        current.month,
+        current.day - offsetDays,
+        0,
+        0,
+        0,
+      );
+      final end = DateTime(
+        current.year,
+        current.month,
+        current.day,
+        23,
+        59,
+        59,
+      );
+      return (
+        pubBegin: begin.millisecondsSinceEpoch ~/ 1000,
+        pubEnd: end.millisecondsSinceEpoch ~/ 1000,
+      );
+    }
+
+    if (customBegin == null && customEnd == null) {
+      return (pubBegin: null, pubEnd: null);
+    }
+
+    final normalized = normalizeCustomDates(customBegin, customEnd);
+    final beginSec = normalized.begin == null
+        ? null
+        : DateTime(
+                normalized.begin!.year,
+                normalized.begin!.month,
+                normalized.begin!.day,
+                0,
+                0,
+                0,
+              ).millisecondsSinceEpoch ~/
+              1000;
+    final endSec = normalized.end == null
+        ? null
+        : DateTime(
+                normalized.end!.year,
+                normalized.end!.month,
+                normalized.end!.day,
+                23,
+                59,
+                59,
+              ).millisecondsSinceEpoch ~/
+              1000;
+    return (pubBegin: beginSec, pubEnd: endSec);
+  }
+
+  /// 客户端时长二次校验，兜底过滤登录态下 B 站强插的时长不匹配推荐视频
+  static bool matchesDurationFilter({
+    required int durationSeconds,
+    required bool isLive,
+    VideoDurationType? durationType,
+  }) {
+    if (durationType == null || durationType == VideoDurationType.all) {
+      return true;
+    }
+    if (isLive) return false;
+    return switch (durationType) {
+      VideoDurationType.all => true,
+      VideoDurationType.tenMins => durationSeconds >= 0 && durationSeconds <= 600,
+      VideoDurationType.halfHour =>
+        durationSeconds >= 600 && durationSeconds <= 1800,
+      VideoDurationType.hour =>
+        durationSeconds >= 1800 && durationSeconds <= 3600,
+      VideoDurationType.hourPlus => durationSeconds >= 3600,
+    };
+  }
+
+  /// 客户端发布时间二次校验；缺少有效 `pubdate` 时放行以免误杀
+  static bool matchesPubTimeFilter({
+    required int? pubdate,
+    int? pubBegin,
+    int? pubEnd,
+  }) {
+    if (pubBegin == null && pubEnd == null) {
+      return true;
+    }
+    if (pubdate == null || pubdate <= 0) {
+      return true;
+    }
+    return (pubBegin == null || pubdate >= pubBegin) &&
+        (pubEnd == null || pubdate <= pubEnd);
+  }
+
+  /// 仅返回非默认项的简洁中文标签（如 `'最近一周'`、`'2026-01-01~2026-02-01'`、`'10-30分钟'`、`'科技'`）
+  static List<String> buildActiveFilterTags({
+    VideoPubTimeType? pubTimeType,
+    DateTime? customBegin,
+    DateTime? customEnd,
+    VideoDurationType? durationType,
+    VideoZoneType? zoneType,
+  }) {
+    final tags = <String>[];
+    if (pubTimeType != null) {
+      if (pubTimeType != VideoPubTimeType.all) {
+        tags.add(pubTimeType.label);
+      }
+    } else if (customBegin != null || customEnd != null) {
+      final normalized = normalizeCustomDates(customBegin, customEnd);
+      if (normalized.begin != null && normalized.end != null) {
+        tags.add(
+          '${DateFormatUtils.longFormat.format(normalized.begin!)}~'
+          '${DateFormatUtils.longFormat.format(normalized.end!)}',
+        );
+      } else if (normalized.begin != null) {
+        tags.add('${DateFormatUtils.longFormat.format(normalized.begin!)}起');
+      } else if (normalized.end != null) {
+        tags.add('至${DateFormatUtils.longFormat.format(normalized.end!)}');
+      }
+    }
+
+    if (durationType != null && durationType != VideoDurationType.all) {
+      tags.add(durationType.label);
+    }
+
+    if (zoneType != null && zoneType != VideoZoneType.all) {
+      tags.add(zoneType.label);
+    }
+
+    return tags;
+  }
+
+  /// 构建筛选摘要文案；无激活项返回 `'不限 · 全部时长 · 全部'`，有激活项用 `' · '` 拼接
+  static String buildFilterSummary({
+    VideoPubTimeType? pubTimeType,
+    DateTime? customBegin,
+    DateTime? customEnd,
+    VideoDurationType? durationType,
+    VideoZoneType? zoneType,
+  }) {
+    final tags = buildActiveFilterTags(
+      pubTimeType: pubTimeType,
+      customBegin: customBegin,
+      customEnd: customEnd,
+      durationType: durationType,
+      zoneType: zoneType,
+    );
+    if (tags.isEmpty) {
+      return '不限 · 全部时长 · 全部';
+    }
+    return tags.join(' · ');
+  }
+}
+
+/// 共享三段式视频搜索筛选 UI（发布时间 / 内容时长 / 内容分区），无 Controller 耦合
+class VideoSearchFilterSections extends StatelessWidget {
+  final VideoPubTimeType? pubTimeType;
+  final DateTime pubBeginDate;
+  final DateTime pubEndDate;
+  final bool customPubBeginDate;
+  final bool customPubEndDate;
+  final VideoDurationType? durationType;
+  final VideoZoneType? zoneType;
+  final ValueChanged<VideoPubTimeType> onPubTimeSelected;
+  final ValueChanged<DateTime> onCustomBeginDateSelected;
+  final ValueChanged<DateTime> onCustomEndDateSelected;
+  final ValueChanged<VideoDurationType> onDurationSelected;
+  final ValueChanged<VideoZoneType> onZoneSelected;
+
+  /// 是否允许在仅启用单边自定义日期时放宽未启用端的日期选择约束
+  ///
+  /// 搜索页保持 `false`（与原行为 100% 一致）；选推筛选弹窗设为 `true`，
+  /// 支持直接单边选择早于本月 1 日的截止日期或晚于占位日期的起始日期。
+  final bool allowOpenEndedCustomRange;
+
+  const VideoSearchFilterSections({
+    super.key,
+    required this.pubTimeType,
+    required this.pubBeginDate,
+    required this.pubEndDate,
+    required this.customPubBeginDate,
+    required this.customPubEndDate,
+    required this.durationType,
+    required this.zoneType,
+    required this.onPubTimeSelected,
+    required this.onCustomBeginDateSelected,
+    required this.onCustomEndDateSelected,
+    required this.onDurationSelected,
+    required this.onZoneSelected,
+    this.allowOpenEndedCustomRange = false,
+  });
+
+  static DateTime _clampDate(DateTime value, DateTime min, DateTime max) {
+    if (value.isBefore(min)) return min;
+    if (value.isAfter(max)) return max;
+    return value;
+  }
+
+  Widget _buildDateButton(BuildContext context, {required bool isFirst}) {
+    final theme = Theme.of(context);
+    final enable =
+        pubTimeType == null &&
+        (isFirst ? customPubBeginDate : customPubEndDate);
+    final displayDate = isFirst ? pubBeginDate : pubEndDate;
+
+    return SearchText(
+      text: DateFormatUtils.longFormat.format(displayDate),
+      textAlign: TextAlign.center,
+      onTap: (_) {
+        final now = DateTime.now();
+        final todayEnd = DateTime(now.year, now.month, now.day, 23, 59, 59);
+        final minDate = VideoSearchFilterHelper.minCustomDate;
+        final constrainByEnd =
+            !allowOpenEndedCustomRange ||
+            (pubTimeType == null && customPubEndDate);
+        final constrainByBegin =
+            !allowOpenEndedCustomRange ||
+            (pubTimeType == null && customPubBeginDate);
+        final DateTime firstDate;
+        final DateTime lastDate;
+        if (isFirst) {
+          firstDate = minDate;
+          lastDate = constrainByEnd
+              ? _clampDate(pubEndDate, minDate, todayEnd)
+              : todayEnd;
+        } else {
+          firstDate = constrainByBegin
+              ? _clampDate(pubBeginDate, minDate, todayEnd)
+              : minDate;
+          lastDate = todayEnd;
+        }
+        final initialDate = _clampDate(displayDate, firstDate, lastDate);
+
+        showDatePicker(
+          context: context,
+          initialDate: initialDate,
+          firstDate: firstDate,
+          lastDate: lastDate,
+        ).then((selectedDate) {
+          if (selectedDate != null) {
+            if (isFirst) {
+              onCustomBeginDateSelected(selectedDate);
+            } else {
+              onCustomEndDateSelected(selectedDate);
+            }
+          }
+        });
+      },
+      bgColor: enable
+          ? theme.colorScheme.secondaryContainer
+          : theme.colorScheme.outline.withValues(alpha: 0.1),
+      textColor: enable
+          ? theme.colorScheme.onSecondaryContainer
+          : theme.colorScheme.outline.withValues(alpha: 0.8),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text('发布时间', style: TextStyle(fontSize: 16)),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: VideoPubTimeType.values.map((e) {
+            final isCurr = e == pubTimeType;
+            return SearchText(
+              text: e.label,
+              onTap: (_) => onPubTimeSelected(e),
+              bgColor: isCurr ? theme.colorScheme.secondaryContainer : null,
+              textColor: isCurr
+                  ? theme.colorScheme.onSecondaryContainer
+                  : null,
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          spacing: 8,
+          children: [
+            Expanded(child: _buildDateButton(context, isFirst: true)),
+            const Text('至', style: TextStyle(fontSize: 13)),
+            Expanded(child: _buildDateButton(context, isFirst: false)),
+          ],
+        ),
+        const SizedBox(height: 20),
+        const Text('内容时长', style: TextStyle(fontSize: 16)),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: VideoDurationType.values.map((e) {
+            final isCurr = e == durationType;
+            return SearchText(
+              text: e.label,
+              onTap: (_) => onDurationSelected(e),
+              bgColor: isCurr ? theme.colorScheme.secondaryContainer : null,
+              textColor: isCurr
+                  ? theme.colorScheme.onSecondaryContainer
+                  : null,
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 20),
+        const Text('内容分区', style: TextStyle(fontSize: 16)),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: VideoZoneType.values.map((e) {
+            final isCurr = e == zoneType;
+            return SearchText(
+              text: e.label,
+              onTap: (_) => onZoneSelected(e),
+              bgColor: isCurr ? theme.colorScheme.secondaryContainer : null,
+              textColor: isCurr
+                  ? theme.colorScheme.onSecondaryContainer
+                  : null,
+            );
+          }).toList(),
+        ),
+      ],
+    );
+  }
+}
+
+/// 选推频道规则页专用的底部内容筛选弹窗
+///
+/// 支持在弹窗内连续选择发布时间、内容时长、内容分区不提前关闭，点击「完成」返回最新筛选配置。
+Future<VideoSearchFilterSelection?> showBiliFeedSearchFilterSheet(
+  BuildContext context, {
+  required VideoSearchFilterSelection initialSelection,
+}) {
+  final now = DateTime.now();
+  DateTime defaultBegin() => DateTime(now.year, now.month, 1, 0, 0, 0);
+  DateTime defaultEnd() => DateTime(now.year, now.month, now.day, 23, 59, 59);
+
+  VideoPubTimeType? pubTimeType = initialSelection.normalizedPubTimeType;
+  bool customPubBeginDate =
+      initialSelection.isCustomPubTime && initialSelection.customBegin != null;
+  bool customPubEndDate =
+      initialSelection.isCustomPubTime && initialSelection.customEnd != null;
+  final initialDates = VideoSearchFilterHelper.initCustomDateDraft(
+    customPubBeginDate: customPubBeginDate,
+    customPubEndDate: customPubEndDate,
+    customBegin: initialSelection.customBegin,
+    customEnd: initialSelection.customEnd,
+    defaultBegin: defaultBegin(),
+    defaultEnd: defaultEnd(),
+  );
+  DateTime pubBeginDate = initialDates.pubBeginDate;
+  DateTime pubEndDate = initialDates.pubEndDate;
+  VideoDurationType durationType = initialSelection.durationType;
+  VideoZoneType zoneType = initialSelection.zoneType;
+
+  return showModalBottomSheet<VideoSearchFilterSelection>(
+    context: context,
+    useSafeArea: true,
+    isScrollControlled: true,
+    constraints: const BoxConstraints(),
+    builder: (sheetContext) => StatefulBuilder(
+      builder: (context, setState) {
+        final hasAnyDraft =
+            (pubTimeType != null && pubTimeType != VideoPubTimeType.all) ||
+            (pubTimeType == null && (customPubBeginDate || customPubEndDate)) ||
+            durationType != VideoDurationType.all ||
+            zoneType != VideoZoneType.all;
+
+        VideoSearchFilterSelection buildResult() {
+          if (pubTimeType != null) {
+            return VideoSearchFilterSelection(
+              pubTimeType: pubTimeType,
+              durationType: durationType,
+              zoneType: zoneType,
+            );
+          }
+          if (!customPubBeginDate && !customPubEndDate) {
+            return VideoSearchFilterSelection(
+              pubTimeType: VideoPubTimeType.all,
+              durationType: durationType,
+              zoneType: zoneType,
+            );
+          }
+          return VideoSearchFilterSelection(
+            pubTimeType: null,
+            customBegin: customPubBeginDate
+                ? DateTime(
+                    pubBeginDate.year,
+                    pubBeginDate.month,
+                    pubBeginDate.day,
+                  )
+                : null,
+            customEnd: customPubEndDate
+                ? DateTime(
+                    pubEndDate.year,
+                    pubEndDate.month,
+                    pubEndDate.day,
+                  )
+                : null,
+            durationType: durationType,
+            zoneType: zoneType,
+          );
+        }
+
+        final child = SingleChildScrollView(
+          child: ViewSafeArea.bottom(
+            minTop: 16,
+            minLeft: 16,
+            minRight: 16,
+            minBottom: 32,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        '内容筛选',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: hasAnyDraft
+                          ? () {
+                              setState(() {
+                                pubTimeType = VideoPubTimeType.all;
+                                customPubBeginDate = false;
+                                customPubEndDate = false;
+                                pubBeginDate = defaultBegin();
+                                pubEndDate = defaultEnd();
+                                durationType = VideoDurationType.all;
+                                zoneType = VideoZoneType.all;
+                              });
+                            }
+                          : null,
+                      child: const Text('重置筛选'),
+                    ),
+                    const SizedBox(width: 4),
+                    FilledButton(
+                      onPressed: () =>
+                          Navigator.of(sheetContext).pop(buildResult()),
+                      child: const Text('完成'),
+                    ),
+                  ],
+                ),
+                const Divider(),
+                const SizedBox(height: 10),
+                VideoSearchFilterSections(
+                  pubTimeType: pubTimeType,
+                  pubBeginDate: pubBeginDate,
+                  pubEndDate: pubEndDate,
+                  customPubBeginDate: customPubBeginDate,
+                  customPubEndDate: customPubEndDate,
+                  durationType: durationType,
+                  zoneType: zoneType,
+                  allowOpenEndedCustomRange: true,
+                  onPubTimeSelected: (e) {
+                    setState(() {
+                      pubTimeType = e;
+                      customPubBeginDate = false;
+                      customPubEndDate = false;
+                    });
+                  },
+                  onCustomBeginDateSelected: (selectedDate) {
+                    setState(() {
+                      customPubBeginDate = true;
+                      pubBeginDate = selectedDate;
+                      if (!customPubEndDate &&
+                          pubBeginDate.isAfter(pubEndDate)) {
+                        pubEndDate = selectedDate;
+                      }
+                      pubTimeType = null;
+                    });
+                  },
+                  onCustomEndDateSelected: (selectedDate) {
+                    setState(() {
+                      customPubEndDate = true;
+                      pubEndDate = selectedDate;
+                      if (!customPubBeginDate &&
+                          pubBeginDate.isAfter(pubEndDate)) {
+                        pubBeginDate = selectedDate;
+                      }
+                      pubTimeType = null;
+                    });
+                  },
+                  onDurationSelected: (e) {
+                    setState(() {
+                      durationType = e;
+                    });
+                  },
+                  onZoneSelected: (e) {
+                    setState(() {
+                      zoneType = e;
+                    });
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+        return ModalBottomSheetLayout.width(child: child);
+      },
+    ),
+  );
+}

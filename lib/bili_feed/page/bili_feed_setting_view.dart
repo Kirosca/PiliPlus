@@ -1,8 +1,10 @@
 import 'package:PiliPlus/bili_feed/core/bili_filter_engine.dart';
+import 'package:PiliPlus/bili_feed/model/bili_feed_channel.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
 import 'package:PiliPlus/bili_feed/page/bili_feed_controller.dart';
 import 'package:PiliPlus/common/widgets/dialog/export_import.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
+import 'package:PiliPlus/pages/search_panel/video/widgets/video_search_filter_sheet.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -384,13 +386,15 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
   bool _hasChanged = false;
   bool _needFullReload = false;
   late bool _useFilterSyntax;
+  late VideoSearchFilterSelection _searchFilter;
 
   @override
   void initState() {
     super.initState();
-    _useFilterSyntax =
-        BiliFeedStorage.getChannel(widget.channelId)?.filterSyntaxEnabled ??
-        true;
+    final channel = BiliFeedStorage.getChannel(widget.channelId);
+    _useFilterSyntax = channel?.filterSyntaxEnabled ?? true;
+    _searchFilter =
+        channel?.searchFilterSelection ?? VideoSearchFilterSelection.empty;
     _loadRules();
   }
 
@@ -450,6 +454,34 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
       Get.find<BiliFeedController>(tag: _controllerTag).markNeedReload();
     }
     if (mounted) setState(() => _useFilterSyntax = value);
+  }
+
+  /// 打开频道级内容筛选底部弹窗（发布时间 / 内容时长 / 内容分区）
+  Future<void> _editSearchFilter() async {
+    final result = await showBiliFeedSearchFilterSheet(
+      context,
+      initialSelection: _searchFilter,
+    );
+    if (result == null) return;
+    final prevFingerprint =
+        (BiliFeedChannel(id: widget.channelId, name: widget.channelName)
+              ..applySearchFilter(_searchFilter))
+            .searchFilterFingerprint;
+    final nextFingerprint =
+        (BiliFeedChannel(id: widget.channelId, name: widget.channelName)
+              ..applySearchFilter(result))
+            .searchFilterFingerprint;
+    if (prevFingerprint == nextFingerprint) return;
+
+    await BiliFeedStorage.updateChannelSearchFilter(widget.channelId, result);
+    _hasChanged = true;
+    _needFullReload = true;
+    if (Get.isRegistered<BiliFeedController>(tag: _controllerTag)) {
+      Get.find<BiliFeedController>(tag: _controllerTag).markNeedReload();
+    }
+    if (mounted) {
+      setState(() => _searchFilter = result);
+    }
   }
 
   /// 弹出添加或编辑规则对话框（内含实时语法解析预览）
@@ -555,7 +587,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
         return AlertDialog(
           title: const Text('重置为默认规则'),
           content: Text(
-            '确定要清空当前的 ${rules.length} 条选推规则并恢复出厂默认规则吗？\n\n'
+            '确定要清空当前的 ${rules.length} 条选推规则并恢复出厂默认规则与内容筛选吗？\n\n'
             '（重置后 5 秒内支持一键撤回）',
           ),
           actions: [
@@ -580,9 +612,9 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
     );
   }
 
-  /// 执行重置为默认规则，并保留原规则快照以支持 5 秒内撤回
+  /// 执行重置为默认规则及内容筛选，并保留原快照以支持 5 秒内撤回
   void _executeResetWithUndo() {
-    // 深拷贝当前规则列表作为撤回备份
+    // 深拷贝当前规则与筛选快照作为撤回备份
     final backupRules = rules
         .map(
           (r) => BiliFeedRule(
@@ -594,18 +626,24 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
           ),
         )
         .toList();
+    final backupFilter = _searchFilter;
 
-    // 生成默认规则并持久化
+    // 生成默认规则并同步重置频道内容筛选
     _needFullReload = true;
     rules = BiliFeedStorage.buildDefaultRulesForChannel(widget.channelId);
+    _searchFilter = VideoSearchFilterSelection.empty;
+    BiliFeedStorage.resetChannelSearchFilter(widget.channelId);
     _saveRules();
     setState(() {});
 
-    _showUndoToast(backupRules);
+    _showUndoToast(backupRules, backupFilter);
   }
 
   /// 在底部弹出带「撤回」按钮的 5 秒悬浮提示条
-  void _showUndoToast(List<BiliFeedRule> backupRules) {
+  void _showUndoToast(
+    List<BiliFeedRule> backupRules,
+    VideoSearchFilterSelection backupFilter,
+  ) {
     SmartDialog.dismiss(tag: 'feed_rule_reset_undo');
     final theme = Theme.of(context);
     final viewPadding = MediaQuery.viewPaddingOf(context);
@@ -661,6 +699,11 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
                         SmartDialog.dismiss(tag: 'feed_rule_reset_undo');
                         _needFullReload = true;
                         rules = backupRules;
+                        _searchFilter = backupFilter;
+                        BiliFeedStorage.updateChannelSearchFilter(
+                          widget.channelId,
+                          backupFilter,
+                        );
                         _saveRules();
                         setState(() {});
                         SmartDialog.showToast('已撤回，已恢复原规则');
@@ -680,7 +723,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
     );
   }
 
-  /// 打开规则 JSON 导入/导出弹窗（支持纯数组、`curatedFeedRules` 或 `rules` 包装对象）
+  /// 打开规则 JSON 导入/导出弹窗（新格式打包 `{rules, filter}`，同时兼容历史纯数组、`curatedFeedRules` 或 `rules`）
   void _showImportExport() {
     showImportExportDialog<dynamic>(
       context,
@@ -688,42 +731,25 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
       enableInput: false,
       localFileName: () => 'curated_feed_rules',
       onExport: () => Utils.jsonEncoder.convert(
-        rules.map((r) => r.toJson()).toList(),
+        BiliFeedStorage.exportSingleChannelData(
+          channelId: widget.channelId,
+          rules: rules,
+        ),
       ),
       onImport: (dynamic json) async {
-        final List list;
-        if (json is List) {
-          list = json;
-        } else if (json is Map && json['curatedFeedRules'] is List) {
-          list = json['curatedFeedRules'] as List;
-        } else if (json is Map && json['rules'] is List) {
-          list = json['rules'] as List;
-        } else {
-          throw '数据格式错误，须为规则数组';
-        }
-        final newRules = <BiliFeedRule>[];
-        for (int i = 0; i < list.length; i++) {
-          final item = list[i];
-          if (item is Map) {
-            final rule = BiliFeedRule.fromJson(Map<String, dynamic>.from(item));
-            rule.order = i;
-            newRules.add(rule);
-          } else if (item is String && item.trim().isNotEmpty) {
-            newRules.add(
-              BiliFeedRule(
-                id: '${DateTime.now().microsecondsSinceEpoch}_$i',
-                keyword: item.trim(),
-                order: i,
-              ),
-            );
-          }
-        }
-        if (newRules.isEmpty) {
-          throw '未找到有效的选推规则';
-        }
+        final parsed = await BiliFeedStorage.importSingleChannelData(
+          json,
+          channelId: widget.channelId,
+        );
+        _hasChanged = true;
         _needFullReload = true;
-        rules = newRules;
-        await _saveRules();
+        rules = parsed.rules;
+        if (parsed.filter != null) {
+          _searchFilter = parsed.filter!;
+        }
+        if (Get.isRegistered<BiliFeedController>(tag: _controllerTag)) {
+          Get.find<BiliFeedController>(tag: _controllerTag).markNeedReload();
+        }
         setState(() {});
       },
     );
@@ -779,6 +805,39 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
                     ),
                   ),
                   onTap: () => _setUseFilterSyntax(!_useFilterSyntax),
+                ),
+                const Divider(height: 1, indent: 22, endIndent: 22),
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 22),
+                  leading: Icon(
+                    Icons.filter_list_outlined,
+                    size: 20,
+                    color: _searchFilter.hasActiveFilter
+                        ? colorScheme.primary
+                        : colorScheme.onSurfaceVariant,
+                  ),
+                  title: const Text('内容筛选'),
+                  subtitle: Text(
+                    _searchFilter.summary,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: _searchFilter.hasActiveFilter
+                          ? colorScheme.primary
+                          : colorScheme.onSurfaceVariant,
+                      fontWeight: _searchFilter.hasActiveFilter
+                          ? FontWeight.w500
+                          : null,
+                    ),
+                  ),
+                  trailing: Icon(
+                    Icons.chevron_right_rounded,
+                    color: _searchFilter.hasActiveFilter
+                        ? colorScheme.primary
+                        : colorScheme.onSurfaceVariant,
+                  ),
+                  onTap: _editSearchFilter,
                 ),
                 const Divider(height: 1),
               ],

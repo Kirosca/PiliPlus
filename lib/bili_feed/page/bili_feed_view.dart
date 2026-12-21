@@ -173,14 +173,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
                 ),
               );
             },
-            child: Obx(() {
-              BiliQualityPrefs.version.value;
-              return _buildFloatingToolbar(
-                colorScheme,
-                qualityEnabled: Pref.qualityBadgeEnabled,
-                onlyCurated: controller.onlyCuratedQuality.value,
-              );
-            }),
+            child: _buildFloatingToolbar(colorScheme),
           ),
         ),
       ],
@@ -244,8 +237,9 @@ class _BiliFeedPageState extends State<BiliFeedPage>
 
   /// 长按刷新触发：二次确认后清空当前列表并从第 1 页全量重拉（支持勾选「不再提醒」）
   Future<void> _confirmAndReload() async {
+    if (controller.isCapsuleRefreshing.value) return;
     if (Pref.curatedFeedSkipReloadConfirm) {
-      controller.onReload();
+      controller.onCapsuleReload();
       return;
     }
     bool dontRemind = false;
@@ -314,16 +308,12 @@ class _BiliFeedPageState extends State<BiliFeedPage>
         true,
       );
     }
-    controller.onReload();
+    if (!mounted || controller.isCapsuleRefreshing.value) return;
+    controller.onCapsuleReload();
   }
 
-  /// 左下角紧凑悬浮胶囊：频道规则设置 + 从第 1 页重刷 + 仅精选（随品质总开关显隐）
-  Widget _buildFloatingToolbar(
-    ColorScheme colorScheme, {
-    required bool qualityEnabled,
-    required bool onlyCurated,
-  }) {
-    final effectiveOnlyCurated = qualityEnabled && onlyCurated;
+  /// 左下角紧凑悬浮胶囊：频道规则设置 + 刷新（单击捞新/再点取消，长按 1 秒清空重拉）
+  Widget _buildFloatingToolbar(ColorScheme colorScheme) {
     return Material(
       elevation: 3,
       shadowColor: colorScheme.shadow.withValues(alpha: 0.18),
@@ -347,51 +337,44 @@ class _BiliFeedPageState extends State<BiliFeedPage>
               onPressed: _openChannelSettings,
               icon: const Icon(Icons.tune_rounded),
             ),
-            Tooltip(
-              message: '回到第 1 页捞新（长按 1 秒清空重拉）',
-              triggerMode: TooltipTriggerMode.manual,
-              child: RawGestureDetector(
-                behavior: HitTestBehavior.translucent,
-                gestures: <Type, GestureRecognizerFactory>{
-                  LongPressGestureRecognizer:
-                      GestureRecognizerFactoryWithHandlers<
-                        LongPressGestureRecognizer
-                      >(
-                        () => LongPressGestureRecognizer(
-                          duration: const Duration(seconds: 1),
+            Obx(() {
+              final spinning = controller.isCapsuleRefreshing.value;
+              return Tooltip(
+                message: spinning ? '点击取消刷新' : '刷新（长按重拉）',
+                triggerMode: TooltipTriggerMode.manual,
+                child: RawGestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  gestures: <Type, GestureRecognizerFactory>{
+                    LongPressGestureRecognizer:
+                        GestureRecognizerFactoryWithHandlers<
+                          LongPressGestureRecognizer
+                        >(
+                          () => LongPressGestureRecognizer(
+                            duration: const Duration(seconds: 1),
+                          ),
+                          (LongPressGestureRecognizer instance) {
+                            instance.onLongPress = () {
+                              if (controller.isCapsuleRefreshing.value) return;
+                              HapticFeedback.mediumImpact();
+                              _confirmAndReload();
+                            };
+                          },
                         ),
-                        (LongPressGestureRecognizer instance) {
-                          instance.onLongPress = () {
-                            HapticFeedback.mediumImpact();
-                            _confirmAndReload();
-                          };
-                        },
-                      ),
-                },
-                child: IconButton(
-                  visualDensity: VisualDensity.compact,
-                  iconSize: 18,
-                  color: colorScheme.onSurfaceVariant,
-                  onPressed: controller.onRefreshFromFirstPage,
-                  icon: const Icon(Icons.refresh_rounded),
+                  },
+                  child: IconButton(
+                    visualDensity: VisualDensity.compact,
+                    iconSize: 18,
+                    color: spinning
+                        ? colorScheme.primary
+                        : colorScheme.onSurfaceVariant,
+                    onPressed: controller.onCapsuleRefreshTap,
+                    icon: SpinningRefreshIcon(
+                      isSpinning: controller.isCapsuleRefreshing,
+                    ),
+                  ),
                 ),
-              ),
-            ),
-            if (qualityEnabled)
-              IconButton(
-                tooltip: effectiveOnlyCurated ? '仅精选（已开启）' : '仅精选（已关闭）',
-                visualDensity: VisualDensity.compact,
-                iconSize: 18,
-                color: effectiveOnlyCurated
-                    ? colorScheme.primary
-                    : colorScheme.onSurfaceVariant,
-                onPressed: controller.toggleOnlyCuratedQuality,
-                icon: Icon(
-                  effectiveOnlyCurated
-                      ? Icons.verified_rounded
-                      : Icons.verified_outlined,
-                ),
-              ),
+              );
+            }),
           ],
         ),
       ),
@@ -610,6 +593,87 @@ class _BiliFeedPageState extends State<BiliFeedPage>
       child: VideoCardVSkeleton(),
     ),
   );
+}
+
+/// 轻量旋转刷新图标：通过 GetX [ever] 订阅 [isSpinning]，
+/// 为 true 时顺时针持续旋转，为 false 时停止并复位，无 build 副作用且不触发父树重建。
+@visibleForTesting
+class SpinningRefreshIcon extends StatefulWidget {
+  final RxBool isSpinning;
+  final double? size;
+  final Color? color;
+
+  const SpinningRefreshIcon({
+    super.key,
+    required this.isSpinning,
+    this.size,
+    this.color,
+  });
+
+  @override
+  State<SpinningRefreshIcon> createState() => _SpinningRefreshIconState();
+}
+
+class _SpinningRefreshIconState extends State<SpinningRefreshIcon>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _animController = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  );
+  Worker? _spinWorker;
+
+  void _syncSpinning(bool spinning) {
+    if (spinning) {
+      if (!_animController.isAnimating) {
+        _animController.repeat();
+      }
+    } else {
+      if (_animController.isAnimating || _animController.value != 0) {
+        _animController
+          ..stop()
+          ..reset();
+      }
+    }
+  }
+
+  void _bindWorker() {
+    _spinWorker?.dispose();
+    _spinWorker = ever<bool>(widget.isSpinning, _syncSpinning);
+    _syncSpinning(widget.isSpinning.value);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _bindWorker();
+  }
+
+  @override
+  void didUpdateWidget(covariant SpinningRefreshIcon oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isSpinning != widget.isSpinning) {
+      _bindWorker();
+    }
+  }
+
+  @override
+  void dispose() {
+    _spinWorker?.dispose();
+    _animController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return RotationTransition(
+      turns: _animController,
+      child: Icon(
+        Icons.refresh_rounded,
+        size: widget.size,
+        color: widget.color,
+      ),
+    );
+  }
 }
 
 // 别名保证向后兼容
