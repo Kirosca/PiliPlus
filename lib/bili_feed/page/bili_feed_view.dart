@@ -651,7 +651,7 @@ class _SpinningRefreshIconState extends State<SpinningRefreshIcon>
   @override
   void didUpdateWidget(covariant SpinningRefreshIcon oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.isSpinning != widget.isSpinning) {
+    if (!identical(oldWidget.isSpinning, widget.isSpinning)) {
       _bindWorker();
     }
   }

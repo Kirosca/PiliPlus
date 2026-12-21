@@ -35,18 +35,6 @@ void main() {
     GStorage.localCache = await Hive.openBox('localCache');
   });
 
-  setUp(() async {
-    BiliFeedRequestScheduler.instance.cancelAll();
-    Get.reset();
-    await GStorage.setting.clear();
-    await GStorage.localCache.clear();
-  });
-
-  tearDown(() {
-    BiliFeedRequestScheduler.instance.cancelAll();
-    Get.reset();
-  });
-
   tearDownAll(() async {
     await Hive.close();
     await tempDir.delete(recursive: true);
@@ -106,8 +94,12 @@ void main() {
         ),
       );
 
-      RotationTransition getTransition() =>
-          tester.widget<RotationTransition>(find.byType(RotationTransition));
+      RotationTransition getTransition() => tester.widget<RotationTransition>(
+        find.descendant(
+          of: find.byType(SpinningRefreshIcon),
+          matching: find.byType(RotationTransition),
+        ),
+      );
 
       expect(parentBuildCount, 1);
       expect(getTransition().turns.value, 0.0);
@@ -147,8 +139,12 @@ void main() {
         ),
       );
 
-      RotationTransition getTransition() =>
-          tester.widget<RotationTransition>(find.byType(RotationTransition));
+      RotationTransition getTransition() => tester.widget<RotationTransition>(
+        find.descendant(
+          of: find.byType(SpinningRefreshIcon),
+          matching: find.byType(RotationTransition),
+        ),
+      );
 
       // 切换为监听 secondRx
       await tester.pumpWidget(
@@ -176,13 +172,27 @@ void main() {
 
   group('BiliFeedPage 左下角悬浮胶囊 UI', () {
     testWidgets('已移除「仅精选」按钮且保留设置与旋转刷新按钮并动态切换 Tooltip', (tester) async {
-      await GStorage.setting.put(SettingBoxKey.qualityBadgeEnabled, true);
       const channelId = 'ch_ui';
-      final controller = await createSeededController(
-        channelId: channelId,
-        cachedItems: [buildVideo('BV_UI_1')],
-      );
-      Get.put<BiliFeedController>(controller, tag: 'curated_$channelId');
+      late BiliFeedController controller;
+      await tester.runAsync(() async {
+        BiliFeedRequestScheduler.instance.cancelAll();
+        Get.reset();
+        await GStorage.setting.clear();
+        await GStorage.localCache.clear();
+        await GStorage.setting.put(SettingBoxKey.qualityBadgeEnabled, true);
+        controller = await createSeededController(
+          channelId: channelId,
+          cachedItems: [buildVideo('BV_UI_1')],
+        );
+        controller.hasMore.value = false;
+        controller.debugFetchBatch =
+            ({
+              required requestType,
+              required epoch,
+              required isCancelled,
+            }) async => const [];
+        Get.put<BiliFeedController>(controller, tag: 'curated_$channelId');
+      });
 
       await tester.pumpWidget(
         const MaterialApp(
@@ -210,10 +220,27 @@ void main() {
       controller.isCapsuleRefreshing.value = false;
       await tester.pump();
       expect(find.byTooltip('刷新（长按重拉）'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 1));
+      await tester.runAsync(() async {
+        BiliFeedRequestScheduler.instance.cancelAll();
+        Get.reset();
+      });
     });
   });
 
   group('BiliFeedController 胶囊刷新与取消状态机', () {
+    setUp(() async {
+      BiliFeedRequestScheduler.instance.cancelAll();
+      Get.reset();
+      await GStorage.setting.clear();
+      await GStorage.localCache.clear();
+    });
+
+    tearDown(() {
+      BiliFeedRequestScheduler.instance.cancelAll();
+      Get.reset();
+    });
     test('普通 onRefresh 与 onLoadMore 不会触发 isCapsuleRefreshing', () async {
       final controller = await createSeededController(
         cachedItems: [buildVideo('BV_INIT')],
