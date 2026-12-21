@@ -581,7 +581,11 @@ Future<VideoSearchFilterSelection?> showBiliFeedSearchFilterSheet(
     context: context,
     useSafeArea: true,
     isScrollControlled: true,
-    constraints: const BoxConstraints(),
+    isDismissible: false,
+    showDragHandle: true,
+    constraints: BoxConstraints(
+      maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+    ),
     builder: (sheetContext) => StatefulBuilder(
       builder: (context, setState) {
         final hasAnyDraft =
@@ -628,10 +632,10 @@ Future<VideoSearchFilterSelection?> showBiliFeedSearchFilterSheet(
 
         final child = SingleChildScrollView(
           child: ViewSafeArea.bottom(
-            minTop: 16,
+            minTop: 4,
             minLeft: 16,
             minRight: 16,
-            minBottom: 32,
+            minBottom: 24,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,

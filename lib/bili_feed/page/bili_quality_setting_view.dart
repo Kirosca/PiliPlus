@@ -79,11 +79,12 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: Text(
-              '仅在接口返回完整播放、点赞、收藏、评论数据的页面提供品质评分与标签展示。'
-              '总开关与搜索页内的「视频品质标签（全局）」开关同步；'
-              '关闭后将跳过评分计算，点击或长按标签可查看三层评分拆解明细。',
+              '1. 仅在接口返回完整数据的页面中展示\n'
+              '2. 总开关与搜索页内的「视频品质标签」开关同步\n'
+              '3. 关闭后跳过评分计算，点击或长按标签可查看评分明细',
               style: TextStyle(
                 fontSize: 12.5,
+                height: 1.5,
                 color: colorScheme.onSurfaceVariant,
               ),
             ),

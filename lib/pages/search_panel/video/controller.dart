@@ -338,21 +338,24 @@ class SearchVideoController
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
-      constraints: const BoxConstraints(),
-      builder: (context) => StatefulBuilder(
+      isDismissible: false,
+      showDragHandle: true,
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+      ),
+      builder: (sheetContext) => StatefulBuilder(
         builder: (context, setState) {
           final theme = Theme.of(context);
           final child = SingleChildScrollView(
             child: ViewSafeArea.bottom(
-              minTop: 20,
+              minTop: 4,
               minLeft: 16,
               minRight: 16,
-              minBottom: 100,
+              minBottom: 24,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const SizedBox(height: 10),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
