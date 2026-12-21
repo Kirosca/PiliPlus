@@ -334,6 +334,19 @@ class SearchVideoController
   bool customPubEndDate = false;
 
   void onShowFilterDialog(BuildContext context) {
+    final now = DateTime.now();
+    DateTime defaultBegin() => DateTime(now.year, now.month, 1, 0, 0, 0);
+    DateTime defaultEnd() => DateTime(now.year, now.month, now.day, 23, 59, 59);
+
+    VideoPubTimeType? draftPubTimeType = pubTimeType;
+    DateTime draftPubBeginDate = pubBeginDate;
+    DateTime draftPubEndDate = pubEndDate;
+    bool draftCustomPubBeginDate = customPubBeginDate;
+    bool draftCustomPubEndDate = customPubEndDate;
+    VideoDurationType draftDurationType =
+        videoDurationType ?? VideoDurationType.all;
+    VideoZoneType draftZoneType = videoZoneType ?? VideoZoneType.all;
+
     showModalBottomSheet(
       context: context,
       useSafeArea: true,
@@ -346,6 +359,49 @@ class SearchVideoController
       builder: (sheetContext) => StatefulBuilder(
         builder: (context, setState) {
           final theme = Theme.of(context);
+          final hasAnyDraft =
+              (draftPubTimeType != null &&
+                  draftPubTimeType != VideoPubTimeType.all) ||
+              (draftPubTimeType == null &&
+                  (draftCustomPubBeginDate || draftCustomPubEndDate)) ||
+              draftDurationType != VideoDurationType.all ||
+              draftZoneType != VideoZoneType.all;
+
+          void applyDraftAndClose() {
+            final nextRange = VideoSearchFilterHelper.computePubTimeRange(
+              pubTimeType: draftPubTimeType,
+              customBegin:
+                  draftPubTimeType == null && draftCustomPubBeginDate
+                  ? draftPubBeginDate
+                  : null,
+              customEnd: draftPubTimeType == null && draftCustomPubEndDate
+                  ? draftPubEndDate
+                  : null,
+            );
+            final changed =
+                pubTimeType != draftPubTimeType ||
+                pubBegin != nextRange.pubBegin ||
+                pubEnd != nextRange.pubEnd ||
+                (videoDurationType ?? VideoDurationType.all) !=
+                    draftDurationType ||
+                (videoZoneType ?? VideoZoneType.all) != draftZoneType;
+
+            pubTimeType = draftPubTimeType;
+            pubBeginDate = draftPubBeginDate;
+            pubEndDate = draftPubEndDate;
+            customPubBeginDate = draftCustomPubBeginDate;
+            customPubEndDate = draftCustomPubEndDate;
+            pubBegin = nextRange.pubBegin;
+            pubEnd = nextRange.pubEnd;
+            videoDurationType = draftDurationType;
+            videoZoneType = draftZoneType;
+
+            Navigator.of(sheetContext).pop();
+            if (changed) {
+              onSortSearch(getBack: false);
+            }
+          }
+
           final child = SingleChildScrollView(
             child: ViewSafeArea.bottom(
               minTop: 4,
@@ -500,61 +556,91 @@ class SearchVideoController
                       ],
                     ),
                   const Divider(),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          '内容筛选',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: hasAnyDraft
+                            ? () {
+                                setState(() {
+                                  draftPubTimeType = VideoPubTimeType.all;
+                                  draftCustomPubBeginDate = false;
+                                  draftCustomPubEndDate = false;
+                                  draftPubBeginDate = defaultBegin();
+                                  draftPubEndDate = defaultEnd();
+                                  draftDurationType = VideoDurationType.all;
+                                  draftZoneType = VideoZoneType.all;
+                                });
+                              }
+                            : null,
+                        child: const Text('重置筛选'),
+                      ),
+                      const SizedBox(width: 4),
+                      FilledButton(
+                        onPressed: applyDraftAndClose,
+                        child: const Text('完成'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
                   VideoSearchFilterSections(
-                    pubTimeType: pubTimeType,
-                    pubBeginDate: pubBeginDate,
-                    pubEndDate: pubEndDate,
-                    customPubBeginDate: customPubBeginDate,
-                    customPubEndDate: customPubEndDate,
-                    durationType: videoDurationType,
-                    zoneType: videoZoneType,
+                    pubTimeType: draftPubTimeType,
+                    pubBeginDate: draftPubBeginDate,
+                    pubEndDate: draftPubEndDate,
+                    customPubBeginDate: draftCustomPubBeginDate,
+                    customPubEndDate: draftCustomPubEndDate,
+                    durationType: draftDurationType,
+                    zoneType: draftZoneType,
+                    allowOpenEndedCustomRange: true,
                     onPubTimeSelected: (e) {
-                      pubTimeType = e;
-                      final range = VideoSearchFilterHelper.computePubTimeRange(
-                        pubTimeType: e,
-                      );
-                      pubBegin = range.pubBegin;
-                      pubEnd = range.pubEnd;
-                      onSortSearch();
+                      setState(() {
+                        draftPubTimeType = e;
+                        draftCustomPubBeginDate = false;
+                        draftCustomPubEndDate = false;
+                      });
                     },
                     onCustomBeginDateSelected: (selectedDate) {
-                      customPubBeginDate = true;
-                      pubBeginDate = selectedDate;
-                      pubTimeType = null;
                       SmartDialog.dismiss();
-                      final range = VideoSearchFilterHelper.computePubTimeRange(
-                        pubTimeType: null,
-                        customBegin: pubBeginDate,
-                        customEnd: pubEndDate,
-                      );
-                      pubBegin = range.pubBegin;
-                      pubEnd = range.pubEnd;
-                      setState(() {});
-                      onSortSearch(getBack: false);
+                      setState(() {
+                        draftCustomPubBeginDate = true;
+                        draftPubBeginDate = selectedDate;
+                        if (!draftCustomPubEndDate &&
+                            draftPubBeginDate.isAfter(draftPubEndDate)) {
+                          draftPubEndDate = selectedDate;
+                        }
+                        draftPubTimeType = null;
+                      });
                     },
                     onCustomEndDateSelected: (selectedDate) {
-                      customPubEndDate = true;
-                      pubEndDate = selectedDate;
-                      pubTimeType = null;
                       SmartDialog.dismiss();
-                      final range = VideoSearchFilterHelper.computePubTimeRange(
-                        pubTimeType: null,
-                        customBegin: pubBeginDate,
-                        customEnd: pubEndDate,
-                      );
-                      pubBegin = range.pubBegin;
-                      pubEnd = range.pubEnd;
-                      setState(() {});
-                      onSortSearch(getBack: false);
+                      setState(() {
+                        draftCustomPubEndDate = true;
+                        draftPubEndDate = selectedDate;
+                        if (!draftCustomPubBeginDate &&
+                            draftPubBeginDate.isAfter(draftPubEndDate)) {
+                          draftPubBeginDate = selectedDate;
+                        }
+                        draftPubTimeType = null;
+                      });
                     },
                     onDurationSelected: (e) {
-                      videoDurationType = e;
-                      onSortSearch(label: e.label);
+                      setState(() {
+                        draftDurationType = e;
+                      });
                     },
                     onZoneSelected: (e) {
-                      videoZoneType = e;
-                      onSortSearch(label: e.label);
+                      setState(() {
+                        draftZoneType = e;
+                      });
                     },
                   ),
                 ],
