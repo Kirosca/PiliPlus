@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_video_item.dart';
 import 'package:PiliPlus/bili_feed/model/bili_quality_video_data.dart';
@@ -19,8 +21,6 @@ import 'package:PiliPlus/utils/grid.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
-import 'package:flutter/gestures.dart';
-import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -38,9 +38,20 @@ class BiliFeedPage extends StatefulWidget {
 }
 
 class _BiliFeedPageState extends State<BiliFeedPage>
-    with AutomaticKeepAliveClientMixin {
+    with AutomaticKeepAliveClientMixin, SingleTickerProviderStateMixin {
   /// 仅保活当前 Tab 及左右相邻 2 个 Tab 的控制器，其余远端频道自动回收（切回时由 100 条本地缓存秒开）
   static const int _keepAliveRadius = 2;
+
+  /// 长按刷新按钮起动延迟（避免普通单击时顶部环形条闪现）
+  static const Duration _kLongPressDelay = Duration(milliseconds: 150);
+
+  /// 长按蓄力画满一圈的时长（与起动延迟合计 1 秒）
+  static const Duration _kLongPressFillDuration = Duration(milliseconds: 850);
+
+  /// 中途松手或触发后环形条回缩收起时长
+  static const Duration _kLongPressReverseDuration = Duration(
+    milliseconds: 150,
+  );
 
   String get _controllerTag => 'curated_${widget.channelId}';
 
@@ -52,7 +63,18 @@ class _BiliFeedPageState extends State<BiliFeedPage>
   bool _shouldKeepAlive = true;
   Worker? _tabIndexWorker;
   Worker? _tabsRevWorker;
+  Worker? _capsuleRefreshingWorker;
   final ValueNotifier<bool> _showFloatingBar = ValueNotifier<bool>(true);
+
+  final GlobalKey _refreshBtnKey = GlobalKey();
+  Timer? _longPressDelayTimer;
+  int? _holdPointer;
+  bool _suppressNextTap = false;
+  late final AnimationController _reloadHoldController = AnimationController(
+    vsync: this,
+    duration: _kLongPressFillDuration,
+    reverseDuration: _kLongPressReverseDuration,
+  )..addStatusListener(_onReloadHoldStatusChanged);
 
   @override
   void initState() {
@@ -63,6 +85,12 @@ class _BiliFeedPageState extends State<BiliFeedPage>
       _tabIndexWorker = ever(homeCtr.activeTabIndex, (_) => _syncKeepAlive());
       _tabsRevWorker = ever(homeCtr.tabsRevision, (_) => _syncKeepAlive());
     }
+    _capsuleRefreshingWorker = ever<bool>(
+      controller.isCapsuleRefreshing,
+      (refreshing) {
+        if (refreshing) _cancelReloadHold();
+      },
+    );
   }
 
   bool _computeShouldKeepAlive() {
@@ -85,6 +113,10 @@ class _BiliFeedPageState extends State<BiliFeedPage>
 
   @override
   void dispose() {
+    _longPressDelayTimer?.cancel();
+    _reloadHoldController.removeStatusListener(_onReloadHoldStatusChanged);
+    _reloadHoldController.dispose();
+    _capsuleRefreshingWorker?.dispose();
     _tabIndexWorker?.dispose();
     _tabsRevWorker?.dispose();
     _showFloatingBar.dispose();
@@ -152,6 +184,12 @@ class _BiliFeedPageState extends State<BiliFeedPage>
               ),
             ),
           ),
+        ),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: _buildTopRefreshDisc(colorScheme),
         ),
         Positioned(
           left: Style.safeSpace + 8,
@@ -250,7 +288,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
           builder: (context, setDialogState) {
             return AlertDialog(
               title: const Text('清空并重新加载'),
-              content: const Text('将清空当前已加载的视频列表与去重记录，并从第 1 页重新拉取，是否继续？'),
+              content: const Text('清空已加载的视频列表，并从第 1 页重新拉取，是否继续？'),
               actionsPadding: const EdgeInsets.fromLTRB(12, 0, 16, 12),
               actions: [
                 Row(
@@ -312,7 +350,142 @@ class _BiliFeedPageState extends State<BiliFeedPage>
     controller.onCapsuleReload();
   }
 
-  /// 左下角紧凑悬浮胶囊：频道规则设置 + 刷新（单击捞新/再点取消，长按 1 秒清空重拉）
+  void _onReloadHoldStatusChanged(AnimationStatus status) {
+    if (status != AnimationStatus.completed) return;
+    _longPressDelayTimer?.cancel();
+    _holdPointer = null;
+    _reloadHoldController.reset();
+    if (!mounted || controller.isCapsuleRefreshing.value) return;
+    _confirmAndReload();
+  }
+
+  void _startReloadHold(int pointer) {
+    _suppressNextTap = false;
+    if (controller.isCapsuleRefreshing.value) return;
+    _longPressDelayTimer?.cancel();
+    _holdPointer = pointer;
+    _longPressDelayTimer = Timer(_kLongPressDelay, () {
+      if (!mounted ||
+          _holdPointer != pointer ||
+          controller.isCapsuleRefreshing.value) {
+        return;
+      }
+      _suppressNextTap = true;
+      _reloadHoldController.forward(from: 0);
+    });
+  }
+
+  void _updateReloadHoldPointer(PointerMoveEvent event) {
+    if (_holdPointer != event.pointer) return;
+    final renderBox =
+        _refreshBtnKey.currentContext?.findRenderObject() as RenderBox?;
+    if (renderBox == null || !renderBox.hasSize) return;
+    final localPos = renderBox.globalToLocal(event.position);
+    if (!renderBox.paintBounds.inflate(12).contains(localPos)) {
+      _cancelReloadHold();
+    }
+  }
+
+  void _cancelReloadHold([int? pointer]) {
+    if (pointer != null && _holdPointer != pointer) return;
+    _longPressDelayTimer?.cancel();
+    _holdPointer = null;
+    if (_reloadHoldController.isAnimating || _reloadHoldController.value > 0) {
+      _reloadHoldController.reverse();
+    }
+  }
+
+  void _handleCapsuleRefreshTap() {
+    if (_suppressNextTap) {
+      _suppressNextTap = false;
+      return;
+    }
+    controller.onCapsuleRefreshTap();
+  }
+
+  /// 顶部正中统一圆形浮层指示器（原生下拉刷新圆盘位置与样式）：
+  /// - 长按蓄力中：展示带底轨的 0%→100% 确定进度环形条；
+  /// - 单击刷新/确认重拉请求中：展示无限旋转加载转圈。
+  Widget _buildTopRefreshDisc(ColorScheme colorScheme) {
+    return IgnorePointer(
+      child: Obx(() {
+        final isRefreshing = controller.isCapsuleRefreshing.value;
+        return AnimatedBuilder(
+          animation: _reloadHoldController,
+          builder: (context, _) {
+            final holdProgress = _reloadHoldController.value;
+            if (holdProgress > 0) {
+              final slideFactor = Curves.easeOutCubic.transform(
+                (holdProgress * 4).clamp(0.0, 1.0),
+              );
+              return Align(
+                alignment: Alignment.topCenter,
+                child: Transform.translate(
+                  offset: Offset(0, -48 + 64 * slideFactor),
+                  child: Opacity(
+                    opacity: slideFactor,
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: SizedBox.square(
+                        dimension: 41,
+                        child: Material(
+                          type: MaterialType.circle,
+                          color: colorScheme.surfaceContainerHigh,
+                          elevation: 2,
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: CircularProgressIndicator(
+                              key: const ValueKey(
+                                'capsule_reload_hold_indicator',
+                              ),
+                              value: holdProgress,
+                              year2023: true,
+                              padding: EdgeInsets.zero,
+                              strokeWidth:
+                                  RefreshProgressIndicator.defaultStrokeWidth,
+                              strokeAlign:
+                                  CircularProgressIndicator.strokeAlignCenter,
+                              color: colorScheme.primary,
+                              backgroundColor: colorScheme.outlineVariant
+                                  .withValues(alpha: 0.25),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }
+            return Align(
+              alignment: Alignment.topCenter,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: AnimatedSlide(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOutCubic,
+                  offset: isRefreshing ? Offset.zero : const Offset(0, -1.6),
+                  child: AnimatedOpacity(
+                    duration: const Duration(milliseconds: 160),
+                    opacity: isRefreshing ? 1 : 0,
+                    child: isRefreshing
+                        ? RefreshProgressIndicator(
+                            key: const ValueKey('capsule_refreshing_indicator'),
+                            color: colorScheme.primary,
+                            backgroundColor: colorScheme.surfaceContainerHigh,
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      }),
+    );
+  }
+
+  /// 左下角紧凑悬浮胶囊：频道规则设置 + 刷新（单击顶部圆盘加载/再点取消，长按 1 秒顶部环形进度条蓄力重拉）
   Widget _buildFloatingToolbar(ColorScheme colorScheme) {
     return Material(
       elevation: 3,
@@ -338,39 +511,25 @@ class _BiliFeedPageState extends State<BiliFeedPage>
               icon: const Icon(Icons.tune_rounded),
             ),
             Obx(() {
-              final spinning = controller.isCapsuleRefreshing.value;
+              final refreshing = controller.isCapsuleRefreshing.value;
               return Tooltip(
-                message: spinning ? '点击取消刷新' : '刷新（长按重拉）',
+                message: refreshing ? '点击取消刷新' : '刷新（长按重拉）',
                 triggerMode: TooltipTriggerMode.manual,
-                child: RawGestureDetector(
+                child: Listener(
+                  key: _refreshBtnKey,
                   behavior: HitTestBehavior.translucent,
-                  gestures: <Type, GestureRecognizerFactory>{
-                    LongPressGestureRecognizer:
-                        GestureRecognizerFactoryWithHandlers<
-                          LongPressGestureRecognizer
-                        >(
-                          () => LongPressGestureRecognizer(
-                            duration: const Duration(seconds: 1),
-                          ),
-                          (LongPressGestureRecognizer instance) {
-                            instance.onLongPress = () {
-                              if (controller.isCapsuleRefreshing.value) return;
-                              HapticFeedback.mediumImpact();
-                              _confirmAndReload();
-                            };
-                          },
-                        ),
-                  },
+                  onPointerDown: (event) => _startReloadHold(event.pointer),
+                  onPointerMove: _updateReloadHoldPointer,
+                  onPointerUp: (event) => _cancelReloadHold(event.pointer),
+                  onPointerCancel: (event) => _cancelReloadHold(event.pointer),
                   child: IconButton(
                     visualDensity: VisualDensity.compact,
                     iconSize: 18,
-                    color: spinning
+                    color: refreshing
                         ? colorScheme.primary
                         : colorScheme.onSurfaceVariant,
-                    onPressed: controller.onCapsuleRefreshTap,
-                    icon: SpinningRefreshIcon(
-                      isSpinning: controller.isCapsuleRefreshing,
-                    ),
+                    onPressed: _handleCapsuleRefreshTap,
+                    icon: const Icon(Icons.refresh_rounded),
                   ),
                 ),
               );
@@ -593,87 +752,6 @@ class _BiliFeedPageState extends State<BiliFeedPage>
       child: VideoCardVSkeleton(),
     ),
   );
-}
-
-/// 轻量旋转刷新图标：通过 GetX [ever] 订阅 [isSpinning]，
-/// 为 true 时顺时针持续旋转，为 false 时停止并复位，无 build 副作用且不触发父树重建。
-@visibleForTesting
-class SpinningRefreshIcon extends StatefulWidget {
-  final RxBool isSpinning;
-  final double? size;
-  final Color? color;
-
-  const SpinningRefreshIcon({
-    super.key,
-    required this.isSpinning,
-    this.size,
-    this.color,
-  });
-
-  @override
-  State<SpinningRefreshIcon> createState() => _SpinningRefreshIconState();
-}
-
-class _SpinningRefreshIconState extends State<SpinningRefreshIcon>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _animController = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 900),
-  );
-  Worker? _spinWorker;
-
-  void _syncSpinning(bool spinning) {
-    if (spinning) {
-      if (!_animController.isAnimating) {
-        _animController.repeat();
-      }
-    } else {
-      if (_animController.isAnimating || _animController.value != 0) {
-        _animController
-          ..stop()
-          ..reset();
-      }
-    }
-  }
-
-  void _bindWorker() {
-    _spinWorker?.dispose();
-    _spinWorker = ever<bool>(widget.isSpinning, _syncSpinning);
-    _syncSpinning(widget.isSpinning.value);
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _bindWorker();
-  }
-
-  @override
-  void didUpdateWidget(covariant SpinningRefreshIcon oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.isSpinning, widget.isSpinning)) {
-      _bindWorker();
-    }
-  }
-
-  @override
-  void dispose() {
-    _spinWorker?.dispose();
-    _animController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return RotationTransition(
-      turns: _animController,
-      child: Icon(
-        Icons.refresh_rounded,
-        size: widget.size,
-        color: widget.color,
-      ),
-    );
-  }
 }
 
 // 别名保证向后兼容

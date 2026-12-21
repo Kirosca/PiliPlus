@@ -76,102 +76,8 @@ void main() {
     return controller;
   }
 
-  group('SpinningRefreshIcon Widget', () {
-    testWidgets('随 RxBool 启停旋转，且不触发父树重建', (tester) async {
-      final isSpinning = false.obs;
-      int parentBuildCount = 0;
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Builder(
-              builder: (context) {
-                parentBuildCount++;
-                return SpinningRefreshIcon(isSpinning: isSpinning);
-              },
-            ),
-          ),
-        ),
-      );
-
-      RotationTransition getTransition() => tester.widget<RotationTransition>(
-        find.descendant(
-          of: find.byType(SpinningRefreshIcon),
-          matching: find.byType(RotationTransition),
-        ),
-      );
-
-      expect(parentBuildCount, 1);
-      expect(getTransition().turns.value, 0.0);
-
-      // 未旋转态推进时间不应产生角度变化
-      await tester.pump(const Duration(milliseconds: 450));
-      expect(getTransition().turns.value, 0.0);
-
-      // 开启旋转：应持续顺时针旋转，且父级不重建
-      isSpinning.value = true;
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 450));
-      expect(parentBuildCount, 1);
-      expect(getTransition().turns.value, greaterThan(0.4));
-      expect(getTransition().turns.value, lessThan(0.6));
-
-      // 超过一圈继续循环旋转
-      await tester.pump(const Duration(milliseconds: 600));
-      expect(getTransition().turns.value, greaterThan(0.0));
-
-      // 关闭旋转：立即停止并归零
-      isSpinning.value = false;
-      await tester.pump();
-      expect(getTransition().turns.value, 0.0);
-      await tester.pump(const Duration(milliseconds: 450));
-      expect(getTransition().turns.value, 0.0);
-      expect(parentBuildCount, 1);
-    });
-
-    testWidgets('didUpdateWidget 切换 RxBool 后正确解绑旧监听并响应新状态', (tester) async {
-      final firstRx = false.obs;
-      final secondRx = false.obs;
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(body: SpinningRefreshIcon(isSpinning: firstRx)),
-        ),
-      );
-
-      RotationTransition getTransition() => tester.widget<RotationTransition>(
-        find.descendant(
-          of: find.byType(SpinningRefreshIcon),
-          matching: find.byType(RotationTransition),
-        ),
-      );
-
-      // 切换为监听 secondRx
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(body: SpinningRefreshIcon(isSpinning: secondRx)),
-        ),
-      );
-
-      // 修改旧 RxBool 不应触发旋转
-      firstRx.value = true;
-      await tester.pump(const Duration(milliseconds: 450));
-      expect(getTransition().turns.value, 0.0);
-
-      // 修改新 RxBool 应立即启动旋转
-      secondRx.value = true;
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 450));
-      expect(getTransition().turns.value, greaterThan(0.4));
-
-      secondRx.value = false;
-      await tester.pump();
-      expect(getTransition().turns.value, 0.0);
-    });
-  });
-
-  group('BiliFeedPage 左下角悬浮胶囊 UI', () {
-    testWidgets('已移除「仅精选」按钮且保留设置与旋转刷新按钮并动态切换 Tooltip', (tester) async {
+  group('BiliFeedPage 左下角悬浮胶囊与顶部圆盘 UI', () {
+    testWidgets('已移除「仅精选」按钮、刷新图标静止不旋转，请求中展示顶部圆盘转圈并动态切换 Tooltip', (tester) async {
       const channelId = 'ch_ui';
       late BiliFeedController controller;
       await tester.runAsync(() async {
@@ -180,18 +86,19 @@ void main() {
         await GStorage.setting.clear();
         await GStorage.localCache.clear();
         await GStorage.setting.put(SettingBoxKey.qualityBadgeEnabled, true);
-        controller = await createSeededController(
-          channelId: channelId,
-          cachedItems: [buildVideo('BV_UI_1')],
-        );
-        controller.hasMore.value = false;
-        controller.debugFetchBatch =
-            ({
-              required requestType,
-              required epoch,
-              required isCancelled,
-            }) async => const [];
+        controller =
+            (await createSeededController(
+                channelId: channelId,
+                cachedItems: [buildVideo('BV_UI_1')],
+              ))
+              ..debugFetchBatch =
+                  ({
+                    required requestType,
+                    required epoch,
+                    required isCancelled,
+                  }) async => const [];
         Get.put<BiliFeedController>(controller, tag: 'curated_$channelId');
+        controller.hasMore.value = false;
       });
 
       await tester.pumpWidget(
@@ -203,23 +110,140 @@ void main() {
       );
       await tester.pump();
 
-      // 胶囊中包含规则设置与旋转刷新图标，不包含「仅精选」图标
+      final refreshingDiscFinder = find.byKey(
+        const ValueKey('capsule_refreshing_indicator'),
+      );
+
+      // 胶囊中包含规则设置与静止刷新图标，不包含「仅精选」图标与旋转过渡
       expect(find.byIcon(Icons.tune_rounded), findsOneWidget);
-      expect(find.byType(SpinningRefreshIcon), findsOneWidget);
+      expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
       expect(find.byIcon(Icons.verified_rounded), findsNothing);
       expect(find.byIcon(Icons.verified_outlined), findsNothing);
+      expect(refreshingDiscFinder, findsNothing);
 
       // 空闲态 Tooltip 文案
       expect(find.byTooltip('刷新（长按重拉）'), findsOneWidget);
 
-      // 旋转态 Tooltip 文案切换
+      // 单击刷新请求态：顶部圆盘转圈出现，Tooltip 切为「点击取消刷新」
       controller.isCapsuleRefreshing.value = true;
       await tester.pump();
       expect(find.byTooltip('点击取消刷新'), findsOneWidget);
+      expect(refreshingDiscFinder, findsOneWidget);
+      final disc = tester.widget<RefreshProgressIndicator>(
+        refreshingDiscFinder,
+      );
+      expect(disc.value, isNull);
 
+      // 请求结束：顶部圆盘收起
       controller.isCapsuleRefreshing.value = false;
       await tester.pump();
       expect(find.byTooltip('刷新（长按重拉）'), findsOneWidget);
+      expect(refreshingDiscFinder, findsNothing);
+
+      await tester.pump(const Duration(seconds: 1));
+      await tester.runAsync(() async {
+        BiliFeedRequestScheduler.instance.cancelAll();
+        Get.reset();
+      });
+    });
+
+    testWidgets('长按刷新按钮展示顶部环形进度条：中途松手回缩不误触，满 1 秒弹重拉确认框', (tester) async {
+      const channelId = 'ch_hold_ring';
+      late BiliFeedController controller;
+      int fetchCallCount = 0;
+
+      await tester.runAsync(() async {
+        BiliFeedRequestScheduler.instance.cancelAll();
+        Get.reset();
+        await GStorage.setting.clear();
+        await GStorage.localCache.clear();
+        controller =
+            (await createSeededController(
+                channelId: channelId,
+                cachedItems: [buildVideo('BV_HOLD_1')],
+              ))
+              ..debugShowToast = (_) {}
+              ..debugFetchBatch =
+                  ({
+                    required requestType,
+                    required epoch,
+                    required isCancelled,
+                  }) async {
+                    fetchCallCount++;
+                    return const [];
+                  };
+        Get.put<BiliFeedController>(controller, tag: 'curated_$channelId');
+        controller.hasMore.value = false;
+      });
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: BiliFeedPage(channelId: channelId),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final refreshCenter = tester.getCenter(find.byIcon(Icons.refresh_rounded));
+      final indicatorFinder = find.byKey(
+        const ValueKey('capsule_reload_hold_indicator'),
+      );
+
+      // 1. 初始状态不显示顶部蓄力圆环
+      expect(indicatorFinder, findsNothing);
+
+      // 2. 按住 100ms（未超过 150ms 起动延迟）不闪现圆环；越过 150ms 起动后推进 350ms 出现确定进度环形条；中途松手后回缩隐藏且不误触单击刷新
+      final gesture1 = await tester.startGesture(refreshCenter);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(indicatorFinder, findsNothing);
+
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(indicatorFinder, findsOneWidget);
+      final midIndicator = tester.widget<CircularProgressIndicator>(
+        indicatorFinder,
+      );
+      expect(midIndicator.value, isNotNull);
+      expect(midIndicator.value!, greaterThan(0.3));
+      expect(midIndicator.value!, lessThan(0.6));
+
+      await gesture1.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(indicatorFinder, findsNothing);
+      expect(find.text('清空并重新加载'), findsNothing);
+      expect(fetchCallCount, 0);
+
+      // 3. 请求加载期间按住不触发顶部蓄力环形进度条
+      controller.isCapsuleRefreshing.value = true;
+      await tester.pump();
+      final gestureSpin = await tester.startGesture(refreshCenter);
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(indicatorFinder, findsNothing);
+      await gestureSpin.up();
+      await tester.pump();
+      controller.isCapsuleRefreshing.value = false;
+      await tester.pump();
+
+      // 4. 持续按满 1 秒（150ms 延迟 + 850ms 蓄力）弹出「清空并重新加载」确认框
+      final gestureFull = await tester.startGesture(refreshCenter);
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pump(const Duration(milliseconds: 850));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('清空并重新加载'), findsOneWidget);
+      expect(indicatorFinder, findsNothing);
+
+      await gestureFull.up();
+      await tester.pump();
+
+      // 关闭弹窗并确认未触发额外单击刷新
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(find.text('清空并重新加载'), findsNothing);
+      expect(fetchCallCount, 0);
 
       await tester.pump(const Duration(seconds: 1));
       await tester.runAsync(() async {

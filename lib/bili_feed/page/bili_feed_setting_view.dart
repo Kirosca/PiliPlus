@@ -5,6 +5,7 @@ import 'package:PiliPlus/bili_feed/page/bili_feed_controller.dart';
 import 'package:PiliPlus/common/widgets/dialog/export_import.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/pages/search_panel/video/widgets/video_search_filter_sheet.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -386,6 +387,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
   bool _hasChanged = false;
   bool _needFullReload = false;
   late bool _useFilterSyntax;
+  late bool _onlyCuratedQuality;
   late VideoSearchFilterSelection _searchFilter;
 
   @override
@@ -393,6 +395,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
     super.initState();
     final channel = BiliFeedStorage.getChannel(widget.channelId);
     _useFilterSyntax = channel?.filterSyntaxEnabled ?? true;
+    _onlyCuratedQuality = channel?.curatedOnlyEnabled ?? false;
     _searchFilter =
         channel?.searchFilterSelection ?? VideoSearchFilterSelection.empty;
     _loadRules();
@@ -454,6 +457,24 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
       Get.find<BiliFeedController>(tag: _controllerTag).markNeedReload();
     }
     if (mounted) setState(() => _useFilterSyntax = value);
+  }
+
+  /// 切换本频道是否仅展示精选品级视频（纯本地即时过滤，无需重载网络请求）
+  Future<void> _setOnlyCuratedQuality(bool value) async {
+    final channels = BiliFeedStorage.getChannels();
+    for (final channel in channels) {
+      if (channel.id == widget.channelId) {
+        channel.onlyCuratedQuality = value;
+        break;
+      }
+    }
+    await BiliFeedStorage.saveChannels(channels);
+    if (Get.isRegistered<BiliFeedController>(tag: _controllerTag)) {
+      Get.find<BiliFeedController>(tag: _controllerTag)
+          .onlyCuratedQuality
+          .value = value;
+    }
+    if (mounted) setState(() => _onlyCuratedQuality = value);
   }
 
   /// 打开频道级内容筛选底部弹窗（发布时间 / 内容时长 / 内容分区）
@@ -839,6 +860,38 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
                   ),
                   onTap: _editSearchFilter,
                 ),
+                if (Pref.qualityBadgeEnabled) ...[
+                  const Divider(height: 1, indent: 22, endIndent: 22),
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 22),
+                    leading: Icon(
+                      _onlyCuratedQuality
+                          ? Icons.verified_rounded
+                          : Icons.verified_outlined,
+                      size: 20,
+                      color: _onlyCuratedQuality
+                          ? colorScheme.primary
+                          : colorScheme.onSurfaceVariant,
+                    ),
+                    title: const Text('仅精选'),
+                    subtitle: Text(
+                      '仅展示精选品级视频，自动过滤常规与低质预警内容',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    trailing: Transform.scale(
+                      scale: 0.8,
+                      alignment: .centerRight,
+                      child: Switch(
+                        value: _onlyCuratedQuality,
+                        onChanged: _setOnlyCuratedQuality,
+                      ),
+                    ),
+                    onTap: () => _setOnlyCuratedQuality(!_onlyCuratedQuality),
+                  ),
+                ],
                 const Divider(height: 1),
               ],
             ),
