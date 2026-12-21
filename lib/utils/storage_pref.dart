@@ -1189,4 +1189,8 @@ abstract final class Pref {
     SettingBoxKey.curatedFeedSkipReloadConfirm,
     defaultValue: false,
   );
+
+  /// 全站通用视频卡片是否展示封面底部观看历史进度条（已登录默认开启）
+  static bool get showHistoryProgress =>
+      _setting.get(SettingBoxKey.showHistoryProgress, defaultValue: true);
 }

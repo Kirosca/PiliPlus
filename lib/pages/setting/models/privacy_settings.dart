@@ -1,3 +1,4 @@
+import 'package:PiliPlus/bili_feed/core/bili_video_blacklist_service.dart';
 import 'package:PiliPlus/common/widgets/icon/custom_icons.dart';
 import 'package:PiliPlus/common/widgets/stateful_builder.dart';
 import 'package:PiliPlus/models/common/account_type.dart';
@@ -16,6 +17,15 @@ List<SettingsModel> get privacySettings => [
     title: '黑名单管理',
     subtitle: '已拉黑用户',
     leading: const Icon(Icons.block),
+  ),
+  NormalModel(
+    onTap: (context, setState) => Get.toNamed('/videoBlacklist'),
+    title: '单视频黑名单',
+    getSubtitle: () {
+      final count = BiliVideoBlacklistService.count;
+      return count > 0 ? '已拉黑 $count 个视频（在选推与搜索中隐藏）' : '在选推与搜索中隐藏单个视频';
+    },
+    leading: const Icon(Icons.visibility_off_outlined),
   ),
   const NormalModel(
     title: 'buvid设置',

@@ -4,6 +4,7 @@ import 'dart:io' show Platform;
 import 'dart:math' show max, min;
 import 'dart:ui' as ui;
 
+import 'package:PiliPlus/bili_feed/core/bili_history_progress_service.dart';
 import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/http/browser_ua.dart';
 import 'package:PiliPlus/http/constants.dart';
@@ -1614,6 +1615,15 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
 
     Future<void> send() {
+      final resolvedBvid = (bvid ?? _bvid)?.toString();
+      final durationSec = durationInMilliseconds > 0
+          ? (durationInMilliseconds ~/ 1000)
+          : null;
+      BiliHistoryProgressService.instance.recordLocalProgress(
+        bvid: resolvedBvid,
+        progress: progress,
+        duration: durationSec,
+      );
       return VideoHttp.heartBeat(
         aid: aid ?? _aid,
         bvid: bvid ?? _bvid,

@@ -1,7 +1,9 @@
+import 'package:PiliPlus/bili_feed/core/bili_quality_rules_updater.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -30,6 +32,29 @@ class BiliQualitySettingPage extends StatefulWidget {
 }
 
 class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
+  bool _checkingRules = false;
+
+  Future<void> _onCheckRulesUpdate() async {
+    if (_checkingRules) return;
+    setState(() => _checkingRules = true);
+    try {
+      final result = await BiliQualityRulesUpdater.checkForUpdatesNow();
+      switch (result.status) {
+        case QualityRulesCheckStatus.updated:
+          SmartDialog.showToast(
+            '评分规则已更新至 v${result.version}'
+            '${result.sourceName != null ? '（${result.sourceName}）' : ''}',
+          );
+        case QualityRulesCheckStatus.alreadyLatest:
+          SmartDialog.showToast('当前已是最新评分规则（v${result.version}）');
+        case QualityRulesCheckStatus.failed:
+          SmartDialog.showToast('检查更新失败，请稍后重试');
+      }
+    } finally {
+      if (mounted) setState(() => _checkingRules = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
@@ -177,6 +202,38 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
             ),
             onTap: () => setShowScore(!Pref.qualityBadgeShowScore),
           ),
+          const Divider(height: 24, indent: 16, endIndent: 16),
+          Obx(() {
+            BiliQualityRulesUpdater.stateVersion.value;
+            final version = BiliQualityRulesUpdater.activeConfig.rulesVersion;
+            final sourceLabel = BiliQualityRulesUpdater.isUsingCachedRules
+                ? '热更新'
+                : '内置';
+            final pending = BiliQualityRulesUpdater.pendingNextLaunchVersion;
+            final subtitle = pending != null
+                ? '当前版本：v$version（$sourceLabel）· 已有新版本 v$pending 待生效'
+                : '当前版本：v$version（$sourceLabel），每次启动后台静默同步';
+            return ListTile(
+              title: const Text('📐 评分规则热更新'),
+              subtitle: Text(
+                subtitle,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+              trailing: _checkingRules
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : TextButton(
+                      onPressed: _onCheckRulesUpdate,
+                      child: const Text('检查更新'),
+                    ),
+            );
+          }),
         ],
       ),
     );

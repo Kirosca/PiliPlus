@@ -1,3 +1,4 @@
+import 'package:PiliPlus/bili_feed/core/bili_video_blacklist_service.dart';
 import 'package:PiliPlus/common/widgets/icon/custom_icons.dart';
 import 'package:PiliPlus/http/user.dart';
 import 'package:PiliPlus/http/video.dart';
@@ -261,6 +262,22 @@ class VideoPopupMenu extends StatelessWidget {
                       }
                     },
                   ),
+                  if (videoItem.bvid?.isNotEmpty == true)
+                    _VideoCustomAction(
+                      '拉黑此视频',
+                      const Icon(Icons.visibility_off_outlined, size: 16),
+                      () async {
+                        await BiliVideoBlacklistService.add(
+                          videoItem.bvid!,
+                          title: videoItem.title,
+                          author: videoItem.owner.name,
+                        );
+                        SmartDialog.showToast(
+                          '已拉黑此视频（可在隐私设置-单视频黑名单解除）',
+                        );
+                        onRemove?.call();
+                      },
+                    ),
                   _VideoCustomAction(
                     '拉黑：${videoItem.owner.name}',
                     const Icon(MdiIcons.cancel, size: 16),

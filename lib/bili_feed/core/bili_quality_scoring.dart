@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:PiliPlus/bili_feed/core/bili_quality_rules_config.dart';
 import 'package:PiliPlus/bili_feed/model/bili_quality_video_data.dart';
 
 export 'package:PiliPlus/bili_feed/model/bili_quality_video_data.dart';
@@ -398,7 +399,10 @@ double parseStatText(String? text) {
 QualityMetrics computeQualityMetrics(
   QualityVideoData stat, {
   int? nowEpochSeconds,
+  BiliQualityRulesConfig? config,
 }) {
+  final cfg = config ?? activeQualityRulesConfig;
+  final mRule = cfg.metrics;
   final play = stat.play ?? 0;
   final like = stat.like ?? 0;
   final favorites = stat.favorites ?? 0;
@@ -422,13 +426,24 @@ QualityMetrics computeQualityMetrics(
   final danmakuDensity =
       durationMinutes > 0 ? (danmaku / durationMinutes) : 0.0;
 
-  // 时长加权归一化：5 分钟为标准基准时长（durFactor = 1.0），下限 0.4，上限 2.0
+  // 时长加权归一化：默认 5 分钟为标准基准时长（durFactor = 1.0），下限 0.4，上限 2.0
   final durFactor = durationMinutes > 0
-      ? math.min(2.0, math.max(0.4, math.sqrt(durationMinutes / 5.0)))
+      ? math.min(
+          mRule.durFactorMax,
+          math.max(
+            mRule.durFactorMin,
+            math.sqrt(durationMinutes / mRule.durBaseMinutes),
+          ),
+        )
       : 1.0;
-  // 高播放量稀释修正（5万以下 1.0x，50万 1.20x，500万 1.40x，5000万封顶 1.60x）
-  final playFactor = play > 50000
-      ? math.min(1.6, 1.0 + 0.2 * _log10(play / 50000.0))
+  // 高播放量稀释修正（默认 5万以下 1.0x，50万 1.20x，500万 1.40x，5000万封顶 1.60x）
+  final playFactor = play > mRule.playFactorThreshold
+      ? math.min(
+          mRule.playFactorMax,
+          1.0 +
+              mRule.playFactorStep *
+                  _log10(play / mRule.playFactorThreshold),
+        )
       : 1.0;
 
   final normLikeRatio = likeRatio * durFactor * playFactor;
@@ -457,8 +472,12 @@ QualityMetrics computeQualityMetrics(
 }
 
 /// 格式化输出当前品级赛道的权重配比文案（对应 JS `formatTrackWeights`）
-String formatTrackWeights(String? qualityClass) {
-  final track = healthScoreTracks[qualityClass] ?? defaultHealthTrack;
+String formatTrackWeights(
+  String? qualityClass, {
+  BiliQualityRulesConfig? config,
+}) {
+  final tracksRule = (config ?? activeQualityRulesConfig).tracks;
+  final track = tracksRule.byClass[qualityClass] ?? tracksRule.defaultTrack;
   final parts = <String>[];
   if (track.like > 0) parts.add('赞${_jsRound(track.like * 100)}%');
   if (track.fav > 0) parts.add('藏${_jsRound(track.fav * 100)}%');
@@ -474,6 +493,7 @@ QualityScoreDetail computeScoreBreakdown(
   String qualityClass, [
   String typename = '',
   QualityEvalContext? evalContext,
+  BiliQualityRulesConfig? config,
 ]) {
   if (metrics.play <= 0) {
     return const QualityScoreDetail(
@@ -486,42 +506,49 @@ QualityScoreDetail computeScoreBreakdown(
       bonuses: [],
     );
   }
+  final cfg = config ?? activeQualityRulesConfig;
+  final tracksRule = cfg.tracks;
+  final zonesRule = cfg.zones;
+  final sm = cfg.scoreModel;
+  final br = cfg.bonuses;
+
   HealthScoreTrack track =
-      healthScoreTracks[qualityClass] ?? defaultHealthTrack;
+      tracksRule.byClass[qualityClass] ?? tracksRule.defaultTrack;
   final band =
-      scoreTierBands[qualityClass] ?? scoreTierBands['q-routine']!;
+      cfg.tierBands[qualityClass] ??
+      cfg.tierBands['q-routine'] ??
+      scoreTierBands['q-routine']!;
   final isHardcoreZone =
-      typename.isNotEmpty && hardcoreBoostZoneRe.hasMatch(typename);
+      typename.isNotEmpty && zonesRule.hardcoreBoost.hasMatch(typename);
   final isEntZone = !isHardcoreZone &&
       typename.isNotEmpty &&
-      entertainmentZoneRe.hasMatch(typename);
+      zonesRule.entertainment.hasMatch(typename);
 
   // 干货倾向分区在使用默认赛道时，将 10% 弹幕权重让渡给收藏
-  if (identical(track, defaultHealthTrack) && isHardcoreZone) {
-    track = const HealthScoreTrack(
-      like: 0.45,
-      fav: 0.50,
-      dm: 0.05,
-      review: 0,
-      noDurPenalty: false,
-    );
+  if (identical(track, tracksRule.defaultTrack) && isHardcoreZone) {
+    track = tracksRule.hardcoreZoneDefault;
   }
   final effectiveDur =
       (track.noDurPenalty || track.noBonus) ? 1.0 : metrics.durFactor;
   final effectivePlay = track.noBonus ? 1.0 : metrics.playFactor;
 
   // 贝叶斯/拉普拉斯平滑
-  final smoothPlay = metrics.play + 2000;
+  final smoothPlay = metrics.play + sm.smoothPlayPrior;
   final smoothLikeRatio =
-      ((metrics.like + 40) / smoothPlay) * effectiveDur * effectivePlay;
+      ((metrics.like + sm.smoothLikePrior) / smoothPlay) *
+      effectiveDur *
+      effectivePlay;
   final smoothFavRatio =
-      ((metrics.favorites + 20) / smoothPlay) * effectiveDur * effectivePlay;
+      ((metrics.favorites + sm.smoothFavPrior) / smoothPlay) *
+      effectiveDur *
+      effectivePlay;
 
   // 指数饱和函数 1 - exp(-x / k)
-  final likeScore = 100.0 * (1.0 - math.exp(-smoothLikeRatio / 0.06));
-  final favScore = 100.0 * (1.0 - math.exp(-smoothFavRatio / 0.035));
-  final dmScore = 100.0 * (1.0 - math.exp(-metrics.danmakuDensity / 18.0));
-  final reviewScore = 100.0 * (1.0 - math.exp(-metrics.reviewRatio / 0.006));
+  final likeScore = 100.0 * (1.0 - math.exp(-smoothLikeRatio / sm.likeSatK));
+  final favScore = 100.0 * (1.0 - math.exp(-smoothFavRatio / sm.favSatK));
+  final dmScore = 100.0 * (1.0 - math.exp(-metrics.danmakuDensity / sm.dmSatK));
+  final reviewScore =
+      100.0 * (1.0 - math.exp(-metrics.reviewRatio / sm.reviewSatK));
 
   final perfRatio = math.min(
     1.0,
@@ -540,112 +567,165 @@ QualityScoreDetail computeScoreBreakdown(
   final ceil = band.perfCeil;
   final span = math.max(0.05, ceil - floor);
   final stretchedPerf = math.min(1.0, math.max(0.0, (perfRatio - floor) / span));
-  final curvedPerf = band.base >= 50
-      ? math.pow(stretchedPerf, 1.15).toDouble()
-      : math.pow(stretchedPerf, 0.90).toDouble();
+  final curvedPerf = band.base >= sm.highBaseThreshold
+      ? math.pow(stretchedPerf, sm.highBaseGamma).toDouble()
+      : math.pow(stretchedPerf, sm.lowBaseGamma).toDouble();
   final floatScore = _jsRound(curvedPerf * band.floatMax);
 
   final bonuses = <QualityBonus>[];
   if (!track.noBonus && qualityClass != 'q-low-sample') {
-    if (metrics.likeRatio >= 0.10 && metrics.favRatio >= 0.05) {
-      bonuses.add(const QualityBonus(label: '🔥 三连拉满', delta: 3));
+    final rTriple = br.rule('tripleFull');
+    if (metrics.likeRatio >= rTriple.numParam('minLikeRatio', 0.10) &&
+        metrics.favRatio >= rTriple.numParam('minFavRatio', 0.05)) {
+      bonuses.add(QualityBonus(label: '🔥 三连拉满', delta: rTriple.delta));
     }
-    if (metrics.likeRatio >= 0.15 && metrics.like >= 1000) {
-      bonuses.add(const QualityBonus(label: '🌟 极致口碑', delta: 3));
+    final rTopRep = br.rule('topReputation');
+    if (metrics.likeRatio >= rTopRep.numParam('minLikeRatio', 0.15) &&
+        metrics.like >= rTopRep.numParam('minLike', 1000)) {
+      bonuses.add(QualityBonus(label: '🌟 极致口碑', delta: rTopRep.delta));
     }
-    if (metrics.favRatio >= 0.08 && metrics.favorites >= 300) {
-      bonuses.add(const QualityBonus(label: '📌 极高藏播', delta: 3));
+    final rTopFav = br.rule('topFavRatio');
+    if (metrics.favRatio >= rTopFav.numParam('minFavRatio', 0.08) &&
+        metrics.favorites >= rTopFav.numParam('minFavorites', 300)) {
+      bonuses.add(QualityBonus(label: '📌 极高藏播', delta: rTopFav.delta));
     }
-    if (metrics.favLikeRatio >= 1.20 && metrics.favorites >= 500) {
-      bonuses.add(const QualityBonus(label: '📚 压箱宝典', delta: 4));
-    } else if (metrics.favLikeRatio >= 0.90 && metrics.favorites >= 300) {
-      bonuses.add(const QualityBonus(label: '💎 纯度极高', delta: 2));
+    final rTreasured = br.rule('treasuredGuide');
+    final rPurity = br.rule('highPurity');
+    if (metrics.favLikeRatio >= rTreasured.numParam('minFavLikeRatio', 1.20) &&
+        metrics.favorites >= rTreasured.numParam('minFavorites', 500)) {
+      bonuses.add(QualityBonus(label: '📚 压箱宝典', delta: rTreasured.delta));
+    } else if (metrics.favLikeRatio >=
+            rPurity.numParam('minFavLikeRatio', 0.90) &&
+        metrics.favorites >= rPurity.numParam('minFavorites', 300)) {
+      bonuses.add(QualityBonus(label: '💎 纯度极高', delta: rPurity.delta));
     }
     final playLikeRatio = metrics.likeRatio * effectivePlay;
     final playFavRatio = metrics.favRatio * effectivePlay;
-    final isPhenomenal = metrics.play >= 3000000 &&
-        playLikeRatio >= 0.05 &&
-        playFavRatio >= 0.025;
+    final rPhenom = br.rule('phenomenal');
+    final rMillion = br.rule('millionStable');
+    final isPhenomenal =
+        metrics.play >= rPhenom.numParam('minPlay', 3000000) &&
+        playLikeRatio >= rPhenom.numParam('minPlayLikeRatio', 0.05) &&
+        playFavRatio >= rPhenom.numParam('minPlayFavRatio', 0.025);
     if (isPhenomenal) {
-      bonuses.add(const QualityBonus(label: '👑 现象级破圈', delta: 4));
-    } else if (metrics.play >= 1000000 && playLikeRatio >= 0.05) {
-      bonuses.add(const QualityBonus(label: '🌊 百万不稀释', delta: 3));
+      bonuses.add(QualityBonus(label: '👑 现象级破圈', delta: rPhenom.delta));
+    } else if (metrics.play >= rMillion.numParam('minPlay', 1000000) &&
+        playLikeRatio >= rMillion.numParam('minPlayLikeRatio', 0.05)) {
+      bonuses.add(QualityBonus(label: '🌊 百万不稀释', delta: rMillion.delta));
     }
-    if (metrics.durationMinutes >= 45 && metrics.normLikeRatio >= 0.04) {
-      bonuses.add(const QualityBonus(label: '🎬 超长精作', delta: 3));
-    } else if (metrics.durationMinutes >= 20 && metrics.normLikeRatio >= 0.05) {
-      bonuses.add(const QualityBonus(label: '⏱️ 长篇硬核', delta: 2));
+    final rEpic = br.rule('epicLength');
+    final rLongHc = br.rule('longHardcore');
+    final rShort = br.rule('shortPunchy');
+    if (metrics.durationMinutes >= rEpic.numParam('minDuration', 45) &&
+        metrics.normLikeRatio >= rEpic.numParam('minNormLikeRatio', 0.04)) {
+      bonuses.add(QualityBonus(label: '🎬 超长精作', delta: rEpic.delta));
+    } else if (metrics.durationMinutes >= rLongHc.numParam('minDuration', 20) &&
+        metrics.normLikeRatio >= rLongHc.numParam('minNormLikeRatio', 0.05)) {
+      bonuses.add(QualityBonus(label: '⏱️ 长篇硬核', delta: rLongHc.delta));
     } else if (metrics.durationMinutes > 0 &&
-        metrics.durationMinutes <= 2 &&
-        metrics.likeRatio >= 0.10 &&
-        metrics.favRatio >= 0.04) {
-      bonuses.add(const QualityBonus(label: '⚡ 短小精悍', delta: 2));
+        metrics.durationMinutes <= rShort.numParam('maxDuration', 2) &&
+        metrics.likeRatio >= rShort.numParam('minLikeRatio', 0.10) &&
+        metrics.favRatio >= rShort.numParam('minFavRatio', 0.04)) {
+      bonuses.add(QualityBonus(label: '⚡ 短小精悍', delta: rShort.delta));
     }
-    if (metrics.durationMinutes >= 15 &&
-        metrics.favLikeRatio >= 0.5 &&
-        seriesIntentRe.hasMatch(evalContext?.title ?? '')) {
-      bonuses.add(const QualityBonus(label: '📑 系统合集', delta: 1));
+    final rSeries = br.rule('seriesCollection');
+    if (metrics.durationMinutes >= rSeries.numParam('minDuration', 15) &&
+        metrics.favLikeRatio >= rSeries.numParam('minFavLikeRatio', 0.5) &&
+        zonesRule.seriesIntent.hasMatch(evalContext?.title ?? '')) {
+      bonuses.add(QualityBonus(label: '📑 系统合集', delta: rSeries.delta));
     }
-    if (metrics.likeRatio >= 0.05 &&
-        metrics.favRatio >= 0.025 &&
-        metrics.danmakuDensity >= 8 &&
-        metrics.reviewRatio >= 0.002) {
-      bonuses.add(const QualityBonus(label: '⚖️ 六边形平衡', delta: 2));
+    final rHex = br.rule('hexagonBalanced');
+    if (metrics.likeRatio >= rHex.numParam('minLikeRatio', 0.05) &&
+        metrics.favRatio >= rHex.numParam('minFavRatio', 0.025) &&
+        metrics.danmakuDensity >= rHex.numParam('minDanmakuDensity', 8) &&
+        metrics.reviewRatio >= rHex.numParam('minReviewRatio', 0.002)) {
+      bonuses.add(QualityBonus(label: '⚖️ 六边形平衡', delta: rHex.delta));
     }
-    if (metrics.danmakuDensity >= 30 && metrics.danmaku >= 500) {
-      bonuses.add(const QualityBonus(label: '💬 满屏名场面', delta: 2));
-    } else if (metrics.durationMinutes >= 3 &&
-        metrics.danmakuDensity < 0.5 &&
-        metrics.likeRatio >= 0.06) {
-      bonuses.add(const QualityBonus(label: '🔇 静默纯享', delta: 1));
+    final rDmBurst = br.rule('danmakuBurst');
+    final rQuiet = br.rule('quietEnjoy');
+    if (metrics.danmakuDensity >= rDmBurst.numParam('minDanmakuDensity', 30) &&
+        metrics.danmaku >= rDmBurst.numParam('minDanmaku', 500)) {
+      bonuses.add(QualityBonus(label: '💬 满屏名场面', delta: rDmBurst.delta));
+    } else if (metrics.durationMinutes >= rQuiet.numParam('minDuration', 3) &&
+        metrics.danmakuDensity < rQuiet.numParam('maxDanmakuDensity', 0.5) &&
+        metrics.likeRatio >= rQuiet.numParam('minLikeRatio', 0.06)) {
+      bonuses.add(QualityBonus(label: '🔇 静默纯享', delta: rQuiet.delta));
     }
-    if (metrics.review >= 2000 &&
-        metrics.likeRatio >= 0.04 &&
-        metrics.reviewLikeRatio >= 0.02 &&
-        metrics.reviewLikeRatio <= 0.15) {
-      bonuses.add(const QualityBonus(label: '💬 热评如潮', delta: 3));
-    } else if (metrics.review >= 500 &&
-        metrics.likeRatio >= 0.05 &&
-        metrics.reviewLikeRatio >= 0.02 &&
-        metrics.reviewLikeRatio <= 0.12) {
-      bonuses.add(const QualityBonus(label: '🗣️ 深度共鸣', delta: 2));
+    final rHotCmt = br.rule('hotComments');
+    final rDeepRes = br.rule('deepResonance');
+    if (metrics.review >= rHotCmt.numParam('minReview', 2000) &&
+        metrics.likeRatio >= rHotCmt.numParam('minLikeRatio', 0.04) &&
+        metrics.reviewLikeRatio >=
+            rHotCmt.numParam('minReviewLikeRatio', 0.02) &&
+        metrics.reviewLikeRatio <=
+            rHotCmt.numParam('maxReviewLikeRatio', 0.15)) {
+      bonuses.add(QualityBonus(label: '💬 热评如潮', delta: rHotCmt.delta));
+    } else if (metrics.review >= rDeepRes.numParam('minReview', 500) &&
+        metrics.likeRatio >= rDeepRes.numParam('minLikeRatio', 0.05) &&
+        metrics.reviewLikeRatio >=
+            rDeepRes.numParam('minReviewLikeRatio', 0.02) &&
+        metrics.reviewLikeRatio <=
+            rDeepRes.numParam('maxReviewLikeRatio', 0.12)) {
+      bonuses.add(QualityBonus(label: '🗣️ 深度共鸣', delta: rDeepRes.delta));
     }
-    if (metrics.ageDays >= 1095 &&
-        (playLikeRatio >= 0.05 || playFavRatio >= 0.03)) {
-      bonuses.add(const QualityBonus(label: '🏛️ 三年经典', delta: 4));
-    } else if (metrics.ageDays >= 365 &&
-        (playLikeRatio >= 0.05 || playFavRatio >= 0.03)) {
-      bonuses.add(const QualityBonus(label: '🏛️ 跨年长青', delta: 2));
-    } else if (metrics.ageDays >= 0 && metrics.ageDays < 2 && band.base >= 50) {
-      bonuses.add(const QualityBonus(label: '⏳ 新片冷静', delta: -3));
+    final rThreeYr = br.rule('threeYearClassic');
+    final rEvergreen = br.rule('evergreen');
+    final rCooldown = br.rule('newVideoCooldown');
+    if (metrics.ageDays >= rThreeYr.numParam('minAgeDays', 1095) &&
+        (playLikeRatio >= rThreeYr.numParam('minPlayLikeRatio', 0.05) ||
+            playFavRatio >= rThreeYr.numParam('minPlayFavRatio', 0.03))) {
+      bonuses.add(QualityBonus(label: '🏛️ 三年经典', delta: rThreeYr.delta));
+    } else if (metrics.ageDays >= rEvergreen.numParam('minAgeDays', 365) &&
+        (playLikeRatio >= rEvergreen.numParam('minPlayLikeRatio', 0.05) ||
+            playFavRatio >= rEvergreen.numParam('minPlayFavRatio', 0.03))) {
+      bonuses.add(QualityBonus(label: '🏛️ 跨年长青', delta: rEvergreen.delta));
+    } else if (metrics.ageDays >= 0 &&
+        metrics.ageDays < rCooldown.numParam('maxAgeDays', 2) &&
+        band.base >= rCooldown.numParam('minBase', 50)) {
+      bonuses.add(QualityBonus(label: '⏳ 新片冷静', delta: rCooldown.delta));
     }
-    if (metrics.play >= 100000 &&
-        metrics.likeRatio < 0.015 &&
-        metrics.favRatio < 0.008) {
-      bonuses.add(const QualityBonus(label: '🕳️ 标题党预警', delta: -3));
+    final rClickbait = br.rule('clickbaitAlert');
+    if (metrics.play >= rClickbait.numParam('minPlay', 100000) &&
+        metrics.likeRatio < rClickbait.numParam('maxLikeRatio', 0.015) &&
+        metrics.favRatio < rClickbait.numParam('maxFavRatio', 0.008)) {
+      bonuses.add(QualityBonus(label: '🕳️ 标题党预警', delta: rClickbait.delta));
     }
+    final rControv = br.rule('controversy');
     if (!isHardcoreZone &&
-        metrics.reviewLikeRatio >= 0.20 &&
-        metrics.review >= 300) {
-      bonuses.add(const QualityBonus(label: '⚔️ 争议高发', delta: -2));
+        metrics.reviewLikeRatio >=
+            rControv.numParam('minReviewLikeRatio', 0.20) &&
+        metrics.review >= rControv.numParam('minReview', 300)) {
+      bonuses.add(QualityBonus(label: '⚔️ 争议高发', delta: rControv.delta));
     }
+    final rLongQuiet = br.rule('longQuiet');
     if (!isHardcoreZone &&
-        metrics.durationMinutes >= 10 &&
-        metrics.danmaku < 10 &&
-        metrics.play >= 10000) {
-      bonuses.add(const QualityBonus(label: '🤖 长篇冷清', delta: -1));
+        metrics.durationMinutes >= rLongQuiet.numParam('minDuration', 10) &&
+        metrics.danmaku < rLongQuiet.numParam('maxDanmaku', 10) &&
+        metrics.play >= rLongQuiet.numParam('minPlay', 10000)) {
+      bonuses.add(QualityBonus(label: '🤖 长篇冷清', delta: rLongQuiet.delta));
     }
     if (isHardcoreZone) {
-      bonuses.add(const QualityBonus(label: '📂 干货分区', delta: 1));
+      bonuses.add(
+        QualityBonus(
+          label: '📂 干货分区',
+          delta: br.rule('hardcoreZoneBonus').delta,
+        ),
+      );
     } else if (isEntZone &&
         qualityClass != 'q-hall-of-fame' &&
         !isPhenomenal) {
-      bonuses.add(const QualityBonus(label: '🎈 娱乐微调', delta: -2));
+      bonuses.add(
+        QualityBonus(
+          label: '🎈 娱乐微调',
+          delta: br.rule('entZoneAdjust').delta,
+        ),
+      );
     }
+    final rFlat = br.rule('routineFlat');
     if (qualityClass == 'q-routine' &&
-        metrics.likeRatio < 0.02 &&
-        metrics.favRatio < 0.01) {
-      bonuses.add(const QualityBonus(label: '📉 互动平淡', delta: -4));
+        metrics.likeRatio < rFlat.numParam('maxLikeRatio', 0.02) &&
+        metrics.favRatio < rFlat.numParam('maxFavRatio', 0.01)) {
+      bonuses.add(QualityBonus(label: '📉 互动平淡', delta: rFlat.delta));
     }
   }
 
@@ -653,7 +733,7 @@ QualityScoreDetail computeScoreBreakdown(
   for (final b in bonuses) {
     rawBonusTotal += b.delta;
   }
-  final bonusTotal = math.min(12, rawBonusTotal);
+  final bonusTotal = math.min(sm.maxBonusTotal, rawBonusTotal);
   final rawTotal = band.base + floatScore + bonusTotal;
   final score = math.min(band.max, math.max(band.min, rawTotal));
   final capType =
@@ -685,9 +765,17 @@ QualityQuadrant? getQualityQuadrant(
   QualityMetrics? precomputedMetrics,
   QualityEvalContext? evalContext,
   int? nowEpochSeconds,
+  BiliQualityRulesConfig? config,
 }) {
+  final cfg = config ?? activeQualityRulesConfig;
+  final q = cfg.quadrants;
+  final zonesRule = cfg.zones;
   final metrics = precomputedMetrics ??
-      computeQualityMetrics(stat, nowEpochSeconds: nowEpochSeconds);
+      computeQualityMetrics(
+        stat,
+        nowEpochSeconds: nowEpochSeconds,
+        config: cfg,
+      );
 
   final play = metrics.play;
   final like = metrics.like;
@@ -707,53 +795,66 @@ QualityQuadrant? getQualityQuadrant(
   final typename = stat.typename ?? '';
   final combinedText =
       '${evalContext?.title ?? ''} ${evalContext?.tags ?? ''} $typename';
-  final hasTutorialIntent = tutorialIntentRe.hasMatch(combinedText);
+  final hasTutorialIntent = zonesRule.tutorialIntent.hasMatch(combinedText);
   final isHardcoreZone =
-      typename.isNotEmpty && hardcoreBoostZoneRe.hasMatch(typename);
+      typename.isNotEmpty && zonesRule.hardcoreBoost.hasMatch(typename);
   final isEntZone = !isHardcoreZone &&
       typename.isNotEmpty &&
-      entertainmentZoneRe.hasMatch(typename);
+      zonesRule.entertainment.hasMatch(typename);
 
   // 干货门槛微调系数
   double hardcoreMult = 1.0;
-  double minFavLikeForNorm = 0.40;
+  double minFavLikeForNorm = q.get('defaultMinFavLike');
   if (isHardcoreZone || hasTutorialIntent) {
-    hardcoreMult = 0.85;
-    minFavLikeForNorm = 0.30;
+    hardcoreMult = q.get('hardcoreZoneMult');
+    minFavLikeForNorm = q.get('hardcoreZoneMinFavLike');
   } else if (isEntZone) {
-    hardcoreMult = 1.15;
-    minFavLikeForNorm = 0.55;
+    hardcoreMult = q.get('entZoneMult');
+    minFavLikeForNorm = q.get('entZoneMinFavLike');
   }
 
   // 弹幕与评论热度特征分析
-  final debateRatioThreshold =
-      (isHardcoreZone || hasTutorialIntent) ? 0.18 : 0.10;
-  final dmDensityMult = isEntZone ? 1.15 : 1.0;
-  final isDanmakuHigh = (danmakuDensity >= 15 * dmDensityMult &&
-          danmaku >= 300) ||
-      (danmaku >= 3000 && danmakuDensity >= 8 * dmDensityMult);
-  final isReviewDebated = (reviewLikeRatio >= debateRatioThreshold) &&
-      ((review >= 300 && reviewRatio >= 0.0035) ||
-          (review >= 1500 && reviewRatio >= 0.002));
+  final debateRatioThreshold = (isHardcoreZone || hasTutorialIntent)
+      ? q.get('debateRatioHardcore')
+      : q.get('debateRatioDefault');
+  final dmDensityMult = isEntZone ? q.get('entDmDensityMult') : 1.0;
+  final isDanmakuHigh =
+      (danmakuDensity >= q.get('danmakuHighDensity') * dmDensityMult &&
+          danmaku >= q.get('danmakuHighCount')) ||
+      (danmaku >= q.get('danmakuUltraCount') &&
+          danmakuDensity >= q.get('danmakuUltraDensity') * dmDensityMult);
+  final isReviewDebated =
+      (reviewLikeRatio >= debateRatioThreshold) &&
+      ((review >= q.get('debateMinReview') &&
+              reviewRatio >= q.get('debateMinReviewRatio')) ||
+          (review >= q.get('debateHighReview') &&
+              reviewRatio >= q.get('debateHighReviewRatio')));
 
   // 干货判定
-  final isHardcoreMatch = durationMinutes >= 1.5 &&
+  final isHardcoreMatch =
+      durationMinutes >= q.get('hardcoreMinDuration') &&
       ((favLikeRatio >= minFavLikeForNorm &&
-              ((play >= 5000 &&
-                      normFavRatio >= 0.04 * hardcoreMult &&
-                      favorites >= 250) ||
-                  (favorites >= 2000 &&
-                      normFavRatio >= 0.025 * hardcoreMult))) ||
-          (play >= 3000 &&
-              favorites >= 120 &&
-              favLikeRatio >= 0.75 &&
-              normFavRatio >= 0.025 * hardcoreMult));
+              ((play >= q.get('hardcoreBranch1MinPlay') &&
+                      normFavRatio >=
+                          q.get('hardcoreBranch1MinNormFav') * hardcoreMult &&
+                      favorites >= q.get('hardcoreBranch1MinFav')) ||
+                  (favorites >= q.get('hardcoreBranch2MinFav') &&
+                      normFavRatio >=
+                          q.get('hardcoreBranch2MinNormFav') *
+                              hardcoreMult))) ||
+          (play >= q.get('hardcoreBranch3MinPlay') &&
+              favorites >= q.get('hardcoreBranch3MinFav') &&
+              favLikeRatio >= q.get('hardcoreBranch3MinFavLike') &&
+              normFavRatio >=
+                  q.get('hardcoreBranch3MinNormFav') * hardcoreMult));
 
   // 第一层：冷门置信度保护
-  if (play < 3000) {
-    if (play >= 1000 &&
-        (like >= 150 || favorites >= 80) &&
-        (normLikeRatio >= 0.08 || normFavRatio >= 0.045)) {
+  if (play < q.get('lowSampleMaxPlay')) {
+    if (play >= q.get('lowSampleGemMinPlay') &&
+        (like >= q.get('lowSampleGemMinLike') ||
+            favorites >= q.get('lowSampleGemMinFav')) &&
+        (normLikeRatio >= q.get('lowSampleGemMinNormLike') ||
+            normFavRatio >= q.get('lowSampleGemMinNormFav'))) {
       return const QualityQuadrant(
         className: 'q-hidden-gem',
         tag: '💎 冷门宝藏',
@@ -766,44 +867,53 @@ QualityQuadrant? getQualityQuadrant(
         desc: '数据样本量较少（播放量 < 3000），暂不作定性评级',
       );
     }
-  } else if (play >= 3000 &&
+  } else if (play >= q.get('lowSampleMaxPlay') &&
       like > 0 &&
-      (((durationMinutes <= 15 || durationMinutes == 0) &&
-              likeRatio < 0.012 &&
-              favRatio < 0.005) ||
-          (durationMinutes > 15 && likeRatio < 0.005 && favRatio < 0.002))) {
+      (((durationMinutes <= q.get('warningShortMaxDuration') ||
+                  durationMinutes == 0) &&
+              likeRatio < q.get('warningShortMaxLikeRatio') &&
+              favRatio < q.get('warningShortMaxFavRatio')) ||
+          (durationMinutes > q.get('warningShortMaxDuration') &&
+              likeRatio < q.get('warningLongMaxLikeRatio') &&
+              favRatio < q.get('warningLongMaxFavRatio')))) {
     return const QualityQuadrant(
       className: 'q-warning',
       tag: '⚠️ 谨慎观看',
       desc: '高播放低评价，含金量较低谨慎点击',
     );
-  } else if (durationMinutes >= 1.5 &&
-      play >= 20000 &&
-      normLikeRatio >= 0.07 &&
-      normFavRatio >= 0.035 &&
-      like >= 1500 &&
-      favorites >= 800) {
+  } else if (durationMinutes >= q.get('hallOfFameMinDuration') &&
+      play >= q.get('hallOfFameMinPlay') &&
+      normLikeRatio >= q.get('hallOfFameMinNormLike') &&
+      normFavRatio >= q.get('hallOfFameMinNormFav') &&
+      like >= q.get('hallOfFameMinLike') &&
+      favorites >= q.get('hallOfFameMinFav')) {
     return const QualityQuadrant(
       className: 'q-hall-of-fame',
       tag: '🏆 殿堂神作',
       desc: '殿堂级神作，三连爆满无需犹豫',
     );
   } else if (durationMinutes > 0 &&
-      durationMinutes < 1.5 &&
-      ((play >= 20000 &&
-              like >= 1500 &&
-              (likeRatio >= 0.06 || favRatio >= 0.03)) ||
-          (play >= 10000 && like >= 1000 && likeRatio >= 0.08) ||
-          (like >= 30000 && (likeRatio >= 0.03 || favRatio >= 0.015)))) {
+      durationMinutes < q.get('viralShortMaxDuration') &&
+      ((play >= q.get('viralShortB1MinPlay') &&
+              like >= q.get('viralShortB1MinLike') &&
+              (likeRatio >= q.get('viralShortB1MinLikeRatio') ||
+                  favRatio >= q.get('viralShortB1MinFavRatio'))) ||
+          (play >= q.get('viralShortB2MinPlay') &&
+              like >= q.get('viralShortB2MinLike') &&
+              likeRatio >= q.get('viralShortB2MinLikeRatio')) ||
+          (like >= q.get('viralShortB3MinLike') &&
+              (likeRatio >= q.get('viralShortB3MinLikeRatio') ||
+                  favRatio >= q.get('viralShortB3MinFavRatio'))))) {
     return const QualityQuadrant(
       className: 'q-viral-short',
       tag: '⚡ 爆款短片',
       desc: '高能快节奏短片，互动爆棚完播极高',
     );
-  } else if (play < 20000 &&
-      like >= 200 &&
-      favorites >= 80 &&
-      (normLikeRatio >= 0.08 || normFavRatio >= 0.045)) {
+  } else if (play < q.get('hiddenGemMaxPlay') &&
+      like >= q.get('hiddenGemMinLike') &&
+      favorites >= q.get('hiddenGemMinFav') &&
+      (normLikeRatio >= q.get('hiddenGemMinNormLike') ||
+          normFavRatio >= q.get('hiddenGemMinNormFav'))) {
     return const QualityQuadrant(
       className: 'q-hidden-gem',
       tag: '💎 冷门宝藏',
@@ -815,18 +925,21 @@ QualityQuadrant? getQualityQuadrant(
       tag: '💡 硬核干货',
       desc: '顶级实用干货，建议立即收藏备用',
     );
-  } else if ((play >= 5000 && normLikeRatio >= 0.07 && like >= 400) ||
-      (like >= 5000 && normLikeRatio >= 0.045)) {
+  } else if ((play >= q.get('highRepB1MinPlay') &&
+          normLikeRatio >= q.get('highRepB1MinNormLike') &&
+          like >= q.get('highRepB1MinLike')) ||
+      (like >= q.get('highRepB2MinLike') &&
+          normLikeRatio >= q.get('highRepB2MinNormLike'))) {
     return const QualityQuadrant(
       className: 'q-high-reputation',
       tag: '⭐ 高口碑佳作',
       desc: '观众清一色好评，极高品质无踩雷',
     );
-  } else if (play >= 10000 &&
-      normLikeRatio >= 0.045 &&
-      normFavRatio >= 0.022 &&
-      like >= 600 &&
-      favorites >= 300) {
+  } else if (play >= q.get('balancedMinPlay') &&
+      normLikeRatio >= q.get('balancedMinNormLike') &&
+      normFavRatio >= q.get('balancedMinNormFav') &&
+      like >= q.get('balancedMinLike') &&
+      favorites >= q.get('balancedMinFav')) {
     return const QualityQuadrant(
       className: 'q-balanced-masterpiece',
       tag: '🏅 综合标杆',
@@ -865,11 +978,14 @@ QualityQuadrant? getQualityQuadrant(
 QualityEvaluationResult? evaluateVideoQuality(
   QualityVideoData data, {
   int? nowEpochSeconds,
+  BiliQualityRulesConfig? config,
 }) {
   if (!data.hasRequiredStats) return null;
+  final cfg = config ?? activeQualityRulesConfig;
   final metrics = computeQualityMetrics(
     data,
     nowEpochSeconds: nowEpochSeconds,
+    config: cfg,
   );
   final evalCtx = QualityEvalContext(
     title: data.title,
@@ -880,6 +996,7 @@ QualityEvaluationResult? evaluateVideoQuality(
     precomputedMetrics: metrics,
     evalContext: evalCtx,
     nowEpochSeconds: nowEpochSeconds,
+    config: cfg,
   );
   if (quadrant == null) return null;
   final scoreDetail = computeScoreBreakdown(
@@ -887,6 +1004,7 @@ QualityEvaluationResult? evaluateVideoQuality(
     quadrant.className,
     data.typename ?? '',
     evalCtx,
+    cfg,
   );
   return QualityEvaluationResult(
     data: data,

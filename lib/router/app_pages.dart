@@ -1,5 +1,6 @@
 import 'package:PiliPlus/bili_feed/page/bili_feed_channels_view.dart';
 import 'package:PiliPlus/bili_feed/page/bili_quality_setting_view.dart';
+import 'package:PiliPlus/bili_feed/page/bili_video_blacklist_view.dart';
 import 'package:PiliPlus/pages/article/view.dart';
 import 'package:PiliPlus/pages/article_list/view.dart';
 import 'package:PiliPlus/pages/audio/view.dart';
@@ -113,6 +114,10 @@ class Routes {
     GetPage(name: '/memberSearch', page: () => const MemberSearchPage()),
     //
     GetPage(name: '/blackListPage', page: () => const BlackListPage()),
+    GetPage(
+      name: '/videoBlacklist',
+      page: () => const BiliVideoBlacklistPage(),
+    ),
     GetPage(name: '/colorSetting', page: () => const ColorSelectPage()),
     GetPage(name: '/fontSetting', page: () => const FontSettingPage()),
     // 屏幕帧率

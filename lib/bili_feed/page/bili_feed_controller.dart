@@ -5,6 +5,7 @@ import 'package:PiliPlus/bili_feed/core/bili_feed_request_scheduler.dart';
 import 'package:PiliPlus/bili_feed/core/bili_feed_batch_allocator.dart';
 import 'package:PiliPlus/bili_feed/core/bili_filter_engine.dart';
 import 'package:PiliPlus/bili_feed/core/bili_quality_scoring.dart';
+import 'package:PiliPlus/bili_feed/core/bili_video_blacklist_service.dart';
 import 'package:PiliPlus/bili_feed/core/chinese_converter.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_video_item.dart';
@@ -447,6 +448,9 @@ class BiliFeedController extends GetxController
     final cached = BiliFeedStorage.getLastFeedItems(channelId: channelId);
     if (cached.isNotEmpty) {
       final validCached = cached.where((item) {
+        if (BiliVideoBlacklistService.isBlacklisted(item.bvid)) {
+          return false;
+        }
         if (BiliFilterEngine.isClassroomVideo(item)) {
           return false;
         }

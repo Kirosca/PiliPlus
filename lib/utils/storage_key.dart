@@ -279,6 +279,8 @@ abstract final class SettingBoxKey {
       qualityBadgeShowScore = 'qualityBadgeShowScore',
       qualityBadgeEnabled = 'qualityBadgeEnabled',
       curatedFeedSkipReloadConfirm = 'curatedFeedSkipReloadConfirm',
+      blacklistedBvids = 'blacklistedBvids',
+      showHistoryProgress = 'showHistoryProgress',
       appFont = 'appFont',
       foldDepth = 'foldDepth';
 }

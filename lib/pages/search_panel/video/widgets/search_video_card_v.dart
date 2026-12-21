@@ -1,3 +1,4 @@
+import 'package:PiliPlus/bili_feed/widget/cover_history_progress_bar.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
@@ -97,6 +98,15 @@ class SearchVideoCardV extends StatelessWidget {
                                 videoItem.duration,
                               ),
                             ),
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            child: CoverHistoryProgressBar(
+                              bvid: videoItem.bvid,
+                              duration: videoItem.duration,
+                            ),
+                          ),
                         ],
                       );
                     },

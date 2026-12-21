@@ -1,0 +1,343 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:PiliPlus/http/loading_state.dart';
+import 'package:PiliPlus/http/user.dart';
+import 'package:PiliPlus/models_new/history/data.dart';
+import 'package:PiliPlus/utils/accounts.dart';
+import 'package:PiliPlus/utils/storage.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:flutter/foundation.dart';
+import 'package:get/get.dart';
+
+/// 单条观看历史进度记录
+class HistoryProgressEntry {
+  final int progress;
+  final int duration;
+  final int viewAt;
+
+  const HistoryProgressEntry({
+    required this.progress,
+    required this.duration,
+    required this.viewAt,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'p': progress,
+    'd': duration,
+    't': viewAt,
+  };
+
+  factory HistoryProgressEntry.fromJson(Map<String, dynamic> json) =>
+      HistoryProgressEntry(
+        progress: json['p'] is int ? json['p'] as int : 0,
+        duration: json['d'] is int ? json['d'] as int : 0,
+        viewAt: json['t'] is int ? json['t'] as int : 0,
+      );
+}
+
+typedef HistoryPageFetcher =
+    Future<LoadingState<HistoryData>> Function({
+      int? max,
+      int? viewAt,
+      int ps,
+    });
+
+/// 全站通用视频卡片观看历史进度服务
+///
+/// - 按账号 `mid` 隔离持久化本地缓存（最多保留最近 1500 条）
+/// - 首次冷同步温和拉取最近 ~600 条（20 页 × 30 条，350ms 间隔），遇 412/网络错误立即熔断
+/// - 后续启动增量同步命中本地 `latestViewAt` 即提前停止（通常仅 1 次请求）
+/// - 播放器心跳上报时即时写入本地映射，返回列表秒级刷新
+class BiliHistoryProgressService {
+  BiliHistoryProgressService._();
+
+  static final BiliHistoryProgressService instance =
+      BiliHistoryProgressService._();
+
+  static const int maxCachedEntries = 1500;
+  static const int maxInitialSyncPages = 20;
+  static const int pageSize = 30;
+  static const Duration defaultPageDelay = Duration(milliseconds: 350);
+  static const String _cacheKeyPrefix = 'bili_history_progress_';
+
+  /// 供 `CoverHistoryProgressBar` 局部响应式监听
+  static final RxInt version = 0.obs;
+
+  final Map<String, HistoryProgressEntry> _entries = {};
+  int? _loadedMid;
+  int _latestViewAt = 0;
+  bool _isSyncing = false;
+  bool _abortRequested = false;
+
+  /// 仅供单元测试覆盖分页拉取、账号 mid 与翻页间隔
+  @visibleForTesting
+  HistoryPageFetcher? debugFetchPage;
+
+  @visibleForTesting
+  int? Function()? debugMidProvider;
+
+  @visibleForTesting
+  Duration? debugPageDelay;
+
+  @visibleForTesting
+  bool? debugEnabledOverride;
+
+  bool get isEnabled => debugEnabledOverride ?? Pref.showHistoryProgress;
+
+  int get cachedCount => _entries.length;
+
+  int get latestViewAt => _latestViewAt;
+
+  static String _normalizeBvid(String? bvid) =>
+      (bvid ?? '').trim().toLowerCase();
+
+  int? _currentMid() {
+    if (debugMidProvider != null) return debugMidProvider!();
+    try {
+      final acc = Accounts.history;
+      if (!acc.isLogin || acc.mid <= 0) return null;
+      return acc.mid;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 将 B 站历史进度秒数归一化为 `[0.02, 1.0]` 比例（未观看返回 `null`）
+  static double? computeProgressRatio({
+    required int progress,
+    required int duration,
+  }) {
+    if (progress == -1) return 1.0;
+    if (progress <= 0 || duration <= 0) return null;
+    final ratio = progress / duration;
+    if (ratio >= 0.95) return 1.0;
+    return ratio.clamp(0.02, 1.0);
+  }
+
+  /// 查询指定 `bvid` 的封面进度条比例（开关关闭或无记录时返回 `null`）
+  double? progressRatioFor(String? bvid, {int? fallbackDuration}) {
+    if (!isEnabled) return null;
+    final key = _normalizeBvid(bvid);
+    if (key.isEmpty) return null;
+    final mid = _currentMid();
+    if (mid == null) return null;
+    if (_loadedMid != mid) {
+      _loadCacheForMid(mid);
+    }
+    final entry = _entries[key];
+    if (entry == null) return null;
+    final duration = entry.duration > 0
+        ? entry.duration
+        : (fallbackDuration ?? 0);
+    return computeProgressRatio(progress: entry.progress, duration: duration);
+  }
+
+  void _loadCacheForMid(int mid) {
+    _loadedMid = mid;
+    _entries.clear();
+    _latestViewAt = 0;
+    try {
+      final raw = GStorage.localCache.get('$_cacheKeyPrefix$mid');
+      if (raw is String && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map<String, dynamic>) {
+          final latest = decoded['latestViewAt'];
+          if (latest is int && latest > 0) {
+            _latestViewAt = latest;
+          }
+          final items = decoded['items'];
+          if (items is Map) {
+            items.forEach((k, v) {
+              if (v is Map) {
+                final map = v.map((ek, ev) => MapEntry(ek.toString(), ev));
+                final entry = HistoryProgressEntry.fromJson(map);
+                final key = _normalizeBvid(k.toString());
+                if (key.isNotEmpty) {
+                  _entries[key] = entry;
+                }
+              }
+            });
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  void _saveCacheForMid(int mid) {
+    try {
+      // 超出上限时按 viewAt 保留最新 maxCachedEntries 条
+      if (_entries.length > maxCachedEntries) {
+        final sorted = _entries.entries.toList()
+          ..sort((a, b) => b.value.viewAt.compareTo(a.value.viewAt));
+        _entries
+          ..clear()
+          ..addEntries(sorted.take(maxCachedEntries));
+      }
+      final payload = jsonEncode({
+        'latestViewAt': _latestViewAt,
+        'items': _entries.map((k, v) => MapEntry(k, v.toJson())),
+      });
+      GStorage.localCache.put('$_cacheKeyPrefix$mid', payload);
+    } catch (_) {}
+  }
+
+  /// 启动或开启开关时加载本地缓存并温和执行增量同步
+  Future<void> initAndSync() async {
+    if (!isEnabled) return;
+    final mid = _currentMid();
+    if (mid == null) return;
+    if (_loadedMid != mid) {
+      _loadCacheForMid(mid);
+      version.value++;
+    }
+    if (_isSyncing) return;
+
+    _isSyncing = true;
+    _abortRequested = false;
+    final prevLatestViewAt = _latestViewAt;
+    int? cursorMax;
+    int? cursorViewAt;
+    int newestSeenViewAt = prevLatestViewAt;
+    bool anyUpdated = false;
+
+    try {
+      for (int page = 0; page < maxInitialSyncPages; page++) {
+        if (_abortRequested || !isEnabled || _currentMid() != mid) {
+          break;
+        }
+        if (page > 0) {
+          final delay = debugPageDelay ?? defaultPageDelay;
+          if (delay > Duration.zero) {
+            await Future<void>.delayed(delay);
+          }
+          if (_abortRequested || !isEnabled || _currentMid() != mid) {
+            break;
+          }
+        }
+
+        final res = debugFetchPage != null
+            ? await debugFetchPage!(
+                max: cursorMax,
+                viewAt: cursorViewAt,
+                ps: pageSize,
+              )
+            : await UserHttp.historyList(
+                type: 'archive',
+                max: cursorMax,
+                viewAt: cursorViewAt,
+                ps: pageSize,
+              );
+
+        if (res case Success(:final response)) {
+          final list = response.list;
+          if (list == null || list.isEmpty) {
+            break;
+          }
+
+          bool reachedPreviousWatermark = false;
+          for (final item in list) {
+            final itemViewAt = item.viewAt ?? 0;
+            if (itemViewAt > newestSeenViewAt) {
+              newestSeenViewAt = itemViewAt;
+            }
+            if (prevLatestViewAt > 0 && itemViewAt <= prevLatestViewAt) {
+              reachedPreviousWatermark = true;
+              break;
+            }
+            final bvid = _normalizeBvid(item.history.bvid);
+            if (bvid.isEmpty) continue;
+            final progress = item.progress ?? 0;
+            final duration = item.duration ?? 0;
+            if (progress == 0) continue;
+            _entries[bvid] = HistoryProgressEntry(
+              progress: progress,
+              duration: duration,
+              viewAt: itemViewAt,
+            );
+            anyUpdated = true;
+          }
+
+          if (reachedPreviousWatermark || list.length < pageSize) {
+            break;
+          }
+          final last = list.last;
+          cursorMax = last.history.oid;
+          cursorViewAt = last.viewAt;
+          if (cursorMax == null || cursorViewAt == null || cursorViewAt == 0) {
+            break;
+          }
+        } else {
+          // 遇到 412 / 风控 / 网络异常立即熔断停止翻页
+          break;
+        }
+      }
+
+      if (newestSeenViewAt > _latestViewAt) {
+        _latestViewAt = newestSeenViewAt;
+      }
+      if (anyUpdated || newestSeenViewAt > prevLatestViewAt) {
+        _saveCacheForMid(mid);
+        version.value++;
+      }
+    } finally {
+      _isSyncing = false;
+    }
+  }
+
+  /// 播放器上报心跳时即时写入本地观看进度，返回列表立刻可见
+  void recordLocalProgress({
+    required String? bvid,
+    required int progress,
+    int? duration,
+  }) {
+    if (!isEnabled) return;
+    final key = _normalizeBvid(bvid);
+    if (key.isEmpty || progress == 0) return;
+    final mid = _currentMid();
+    if (mid == null) return;
+    if (_loadedMid != mid) {
+      _loadCacheForMid(mid);
+    }
+    final existing = _entries[key];
+    final resolvedDuration = (duration != null && duration > 0)
+        ? duration
+        : (existing?.duration ?? 0);
+    final nowSec = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    _entries[key] = HistoryProgressEntry(
+      progress: progress,
+      duration: resolvedDuration,
+      viewAt: nowSec,
+    );
+    if (nowSec > _latestViewAt) {
+      _latestViewAt = nowSec;
+    }
+    _saveCacheForMid(mid);
+    version.value++;
+  }
+
+  /// 响应「定制设置」内开关变化
+  void onToggleChanged(bool enabled) {
+    if (!enabled) {
+      _abortRequested = true;
+      version.value++;
+    } else {
+      version.value++;
+      unawaited(initAndSync());
+    }
+  }
+
+  @visibleForTesting
+  void resetForTest() {
+    _entries.clear();
+    _loadedMid = null;
+    _latestViewAt = 0;
+    _isSyncing = false;
+    _abortRequested = false;
+    debugFetchPage = null;
+    debugMidProvider = null;
+    debugPageDelay = null;
+    debugEnabledOverride = null;
+    version.value++;
+  }
+}
