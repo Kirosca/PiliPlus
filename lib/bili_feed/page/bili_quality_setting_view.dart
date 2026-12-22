@@ -295,14 +295,7 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
           children: [
             Row(
               children: [
-                QualityBadge.buildLabelText(
-                  label,
-                  baseStyle: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: colorScheme.onSurface,
-                  ),
-                ),
+                QualityBadge.buildPill(keyName, label),
                 if (tierTag != null) ...[
                   const SizedBox(width: 6),
                   Container(

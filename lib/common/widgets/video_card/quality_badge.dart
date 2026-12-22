@@ -196,6 +196,46 @@ class QualityBadge extends StatelessWidget {
     );
   }
 
+  /// 复用封面同款彩色渐变胶囊样式（供「评分体系」说明页等场景展示品级徽章）
+  static Widget buildPill(
+    String className,
+    String label, {
+    double fontSize = 11.5,
+  }) {
+    final palette = _palettes[className] ?? _palettes['q-routine']!;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [palette.start, palette.end],
+        ),
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(color: palette.border, width: 0.75),
+        boxShadow: const [
+          BoxShadow(
+            color: Color.fromRGBO(0, 0, 0, 0.22),
+            blurRadius: 5,
+            offset: Offset(0, 1.5),
+          ),
+        ],
+      ),
+      child: buildLabelText(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        baseStyle: TextStyle(
+          color: palette.textColor,
+          fontSize: fontSize,
+          fontWeight: FontWeight.w700,
+          height: 1.15,
+          letterSpacing: 0.15,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final quadrant = result.quadrant;
