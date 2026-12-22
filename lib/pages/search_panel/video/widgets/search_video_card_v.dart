@@ -8,7 +8,6 @@ import 'package:PiliPlus/common/widgets/video_card/video_card_h.dart';
 import 'package:PiliPlus/common/widgets/video_popup_menu.dart';
 import 'package:PiliPlus/models/horizontal_video_model.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
-import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -88,23 +87,13 @@ class SearchVideoCardV extends StatelessWidget {
                                 _ => .primary,
                               },
                             ),
-                          if (videoItem.duration > 0)
-                            PBadge(
-                              bottom: 6,
-                              right: 7,
-                              size: .small,
-                              type: .gray,
-                              text: DurationUtils.formatDuration(
-                                videoItem.duration,
-                              ),
-                            ),
-                          Positioned(
-                            left: 0,
-                            right: 0,
-                            bottom: 0,
+                          Positioned.fill(
                             child: CoverHistoryProgressBar(
                               bvid: videoItem.bvid,
                               duration: videoItem.duration,
+                              badgeRight: 7,
+                              badgeSize: .small,
+                              radius: 0,
                             ),
                           ),
                         ],

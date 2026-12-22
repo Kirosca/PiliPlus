@@ -107,26 +107,15 @@ class VideoCardH extends StatelessWidget {
                                 : progress / videoItem.duration,
                           ),
                         ),
-                      ] else ...[
-                        if (videoItem.duration > 0)
-                          PBadge(
-                            text: DurationUtils.formatDuration(
-                              videoItem.duration,
-                            ),
-                            right: 6.0,
-                            bottom: 6.0,
-                            type: .gray,
-                          ),
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          bottom: 0,
+                      ] else
+                        Positioned.fill(
                           child: CoverHistoryProgressBar(
                             bvid: videoItem.bvid,
                             duration: videoItem.duration,
+                            badgeRight: 6.0,
+                            radius: 10,
                           ),
                         ),
-                      ],
                     ],
                   ),
                   const SizedBox(width: 10),

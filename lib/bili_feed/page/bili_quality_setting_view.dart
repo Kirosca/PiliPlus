@@ -406,7 +406,7 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
             buildTierCard(
               keyName: opt.key,
               label: opt.label,
-              criteria: opt.criteria,
+              criteria: formatQualityCriteria(opt.key, config: config),
             ),
         buildGroupHeader('二、互动与话题热度象限（3 级）'),
         for (final key in heatKeys)
@@ -414,19 +414,19 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
             buildTierCard(
               keyName: opt.key,
               label: opt.label,
-              criteria: opt.criteria,
+              criteria: formatQualityCriteria(opt.key, config: config),
             ),
         buildGroupHeader('三、置信度与避坑预警（2 级）'),
         buildTierCard(
           keyName: 'q-warning',
           label: '⚠️ 谨慎观看',
-          criteria: '播放 ≥ 3000 但赞播比与藏播比同时低于避坑线，提示高播放低口碑、含金量偏低。',
+          criteria: formatQualityCriteria('q-warning', config: config),
         ),
         if (optionByKey['q-low-sample'] case final lowSample?)
           buildTierCard(
             keyName: lowSample.key,
             label: lowSample.label,
-            criteria: lowSample.criteria,
+            criteria: formatQualityCriteria(lowSample.key, config: config),
           ),
       ],
     );

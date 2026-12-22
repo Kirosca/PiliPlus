@@ -8,6 +8,7 @@ import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:get/get.dart';
 
 /// 单条观看历史进度记录
@@ -64,6 +65,23 @@ class BiliHistoryProgressService {
   /// 供 `CoverHistoryProgressBar` 局部响应式监听
   static final RxInt version = 0.obs;
 
+  /// 安全触发 UI 刷新：若当前处于 Flutter 构建/销毁（widget tree locked）阶段，
+  /// 则延迟到本帧结束后再递增版本号，避免 `dispose()` 中调用 `setState` 抛异常被吞。
+  static void _notifyVersionChanged() {
+    try {
+      final binding = SchedulerBinding.instance;
+      if (binding.schedulerPhase != SchedulerPhase.idle) {
+        binding.addPostFrameCallback((_) {
+          version.value++;
+        });
+        return;
+      }
+    } catch (_) {
+      // 纯 Dart 单测未初始化 SchedulerBinding 时直接同步递增
+    }
+    version.value++;
+  }
+
   final Map<String, HistoryProgressEntry> _entries = {};
   int? _loadedMid;
   int _latestViewAt = 0;
@@ -115,8 +133,8 @@ class BiliHistoryProgressService {
     return ratio.clamp(0.02, 1.0);
   }
 
-  /// 查询指定 `bvid` 的封面进度条比例（开关关闭或无记录时返回 `null`）
-  double? progressRatioFor(String? bvid, {int? fallbackDuration}) {
+  /// 查询指定 `bvid` 的观看历史条目（开关关闭或无记录时返回 `null`）
+  HistoryProgressEntry? entryFor(String? bvid) {
     if (!isEnabled) return null;
     final key = _normalizeBvid(bvid);
     if (key.isEmpty) return null;
@@ -125,7 +143,12 @@ class BiliHistoryProgressService {
     if (_loadedMid != mid) {
       _loadCacheForMid(mid);
     }
-    final entry = _entries[key];
+    return _entries[key];
+  }
+
+  /// 查询指定 `bvid` 的封面进度条比例（开关关闭或无记录时返回 `null`）
+  double? progressRatioFor(String? bvid, {int? fallbackDuration}) {
+    final entry = entryFor(bvid);
     if (entry == null) return null;
     final duration = entry.duration > 0
         ? entry.duration
@@ -189,7 +212,7 @@ class BiliHistoryProgressService {
     if (mid == null) return;
     if (_loadedMid != mid) {
       _loadCacheForMid(mid);
-      version.value++;
+      _notifyVersionChanged();
     }
     if (_isSyncing) return;
 
@@ -278,7 +301,7 @@ class BiliHistoryProgressService {
       }
       if (anyUpdated || newestSeenViewAt > prevLatestViewAt) {
         _saveCacheForMid(mid);
-        version.value++;
+        _notifyVersionChanged();
       }
     } finally {
       _isSyncing = false;
@@ -313,16 +336,16 @@ class BiliHistoryProgressService {
       _latestViewAt = nowSec;
     }
     _saveCacheForMid(mid);
-    version.value++;
+    _notifyVersionChanged();
   }
 
   /// 响应「定制设置」内开关变化
   void onToggleChanged(bool enabled) {
     if (!enabled) {
       _abortRequested = true;
-      version.value++;
+      _notifyVersionChanged();
     } else {
-      version.value++;
+      _notifyVersionChanged();
       unawaited(initAndSync());
     }
   }

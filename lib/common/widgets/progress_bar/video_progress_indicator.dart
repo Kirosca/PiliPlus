@@ -121,6 +121,24 @@ class RenderProgressBar extends RenderBox {
 
     final paint = Paint()..style = .fill;
 
+    if (_radius <= 0) {
+      if (progress <= 0) {
+        canvas.drawRect(Offset.zero & size, paint..color = _backgroundColor);
+      } else if (progress >= 1) {
+        canvas.drawRect(Offset.zero & size, paint..color = _color);
+      } else {
+        final w = size.width * progress;
+        canvas
+          ..drawRect(Rect.fromLTRB(0, 0, w, size.height), paint..color = _color)
+          ..drawRect(
+            Rect.fromLTRB(w, 0, size.width, size.height),
+            paint..color = _backgroundColor,
+          );
+      }
+      canvas.restore();
+      return;
+    }
+
     final Radius radius = .circular(_radius);
     final rect = Rect.fromLTWH(
       0,

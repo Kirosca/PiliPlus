@@ -107,7 +107,6 @@ void main() async {
     DeviceUtils.exitApp();
   }
   BiliQualityRulesUpdater.init();
-  unawaited(BiliHistoryProgressService.instance.initAndSync());
   ScaledWidgetsFlutterBinding.instance.scaleFactor = Pref.uiScale;
   await Future.wait([
     _initDownPath(),
@@ -142,6 +141,7 @@ void main() async {
   Request();
   Request.setCookie();
   RequestUtils.syncHistoryStatus();
+  unawaited(BiliHistoryProgressService.instance.initAndSync());
 
   SmartDialog.config.toast = SmartConfigToast(displayType: .onlyRefresh);
 

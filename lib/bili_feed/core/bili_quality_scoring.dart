@@ -487,6 +487,114 @@ String formatTrackWeights(
   return '${parts.join(' · ')}$suffix';
 }
 
+String _fmtNum(double v) {
+  if (v >= 10000 && v % 10000 == 0) {
+    return '${(v / 10000).round()}万';
+  }
+  if (v >= 10000 && (v % 1000) == 0) {
+    return '${(v / 10000).toStringAsFixed(1)}万';
+  }
+  if (v == v.roundToDouble()) {
+    return v.round().toString();
+  }
+  return v.toString();
+}
+
+String _fmtPct(double ratio) {
+  final pct = ratio * 100;
+  final s = pct.toStringAsFixed(2);
+  if (s.endsWith('.00')) return '${s.substring(0, s.length - 3)}%';
+  if (s.endsWith('0')) return '${s.substring(0, s.length - 1)}%';
+  return '$s%';
+}
+
+String _fmtSecFromMin(double minutes) {
+  final sec = (minutes * 60).round();
+  return '$sec秒';
+}
+
+String _fmtDeltaPct(double mult) {
+  final diff = ((mult - 1.0) * 100).round();
+  if (diff > 0) return '+$diff%';
+  return '$diff%';
+}
+
+/// 根据当前生效的规则配置动态生成品级判定门槛说明（随热更新实时同步）
+String formatQualityCriteria(
+  String className, {
+  BiliQualityRulesConfig? config,
+}) {
+  final q = (config ?? activeQualityRulesConfig).quadrants;
+  switch (className) {
+    case 'q-hall-of-fame':
+      return '时长 ≥ ${_fmtSecFromMin(q.get('hallOfFameMinDuration'))}，且播放 ≥ ${_fmtNum(q.get('hallOfFameMinPlay'))}，'
+          '赞播比*权重 ≥ ${_fmtPct(q.get('hallOfFameMinNormLike'))}，藏播比*权重 ≥ ${_fmtPct(q.get('hallOfFameMinNormFav'))}，'
+          '赞 ≥ ${_fmtNum(q.get('hallOfFameMinLike'))}，藏 ≥ ${_fmtNum(q.get('hallOfFameMinFav'))}\n'
+          '【特点】长篇深度精作，双率断层爆棚，三连拉满的顶峰神作';
+    case 'q-hardcore':
+      return '时长 ≥ ${_fmtSecFromMin(q.get('hardcoreMinDuration'))}，且 (藏赞比 ≥ ${_fmtPct(q.get('defaultMinFavLike'))} 且 '
+          '((播放 ≥ ${_fmtNum(q.get('hardcoreBranch1MinPlay'))} 且 藏播比*权重 ≥ ${_fmtPct(q.get('hardcoreBranch1MinNormFav'))}，藏 ≥ ${_fmtNum(q.get('hardcoreBranch1MinFav'))}) '
+          '或 (藏 ≥ ${_fmtNum(q.get('hardcoreBranch2MinFav'))} 且 藏播比*权重 ≥ ${_fmtPct(q.get('hardcoreBranch2MinNormFav'))})) '
+          '或 (播放 ≥ ${_fmtNum(q.get('hardcoreBranch3MinPlay'))} 且 藏 ≥ ${_fmtNum(q.get('hardcoreBranch3MinFav'))} 且 '
+          '藏赞比 ≥ ${_fmtPct(q.get('hardcoreBranch3MinFavLike'))} 且 藏播比*权重 ≥ ${_fmtPct(q.get('hardcoreBranch3MinNormFav'))}))\n'
+          '【特点】收藏转化与藏赞比极高，深度实用干货与知识合集（干货区门槛${_fmtDeltaPct(q.get('hardcoreZoneMult'))}，娱乐区${_fmtDeltaPct(q.get('entZoneMult'))}）';
+    case 'q-high-reputation':
+      return '(播放 ≥ ${_fmtNum(q.get('highRepB1MinPlay'))} 且 赞播比*权重 ≥ ${_fmtPct(q.get('highRepB1MinNormLike'))}，赞 ≥ ${_fmtNum(q.get('highRepB1MinLike'))}) '
+          '或 (赞 ≥ ${_fmtNum(q.get('highRepB2MinLike'))} 且 赞播比*权重 ≥ ${_fmtPct(q.get('highRepB2MinNormLike'))})\n'
+          '【特点】观众清一色好评点赞，高认可度优质佳作（时长/播放加权）';
+    case 'q-balanced-masterpiece':
+      return '播放 ≥ ${_fmtNum(q.get('balancedMinPlay'))} 且 赞播比*权重 ≥ ${_fmtPct(q.get('balancedMinNormLike'))}，'
+          '藏播比*权重 ≥ ${_fmtPct(q.get('balancedMinNormFav'))}，赞 ≥ ${_fmtNum(q.get('balancedMinLike'))}，藏 ≥ ${_fmtNum(q.get('balancedMinFav'))}\n'
+          '【特点】赞藏双优全面扎实，六边形无短板水准（时长/播放加权）';
+    case 'q-hidden-gem':
+      return '((${_fmtNum(q.get('lowSampleGemMinPlay'))} ≤ 播放 < ${_fmtNum(q.get('lowSampleMaxPlay'))} 且 '
+          '(赞 ≥ ${_fmtNum(q.get('lowSampleGemMinLike'))} 或 藏 ≥ ${_fmtNum(q.get('lowSampleGemMinFav'))})) '
+          '或 (${_fmtNum(q.get('lowSampleMaxPlay'))} ≤ 播放 < ${_fmtNum(q.get('hiddenGemMaxPlay'))} 且 '
+          '赞 ≥ ${_fmtNum(q.get('hiddenGemMinLike'))}，藏 ≥ ${_fmtNum(q.get('hiddenGemMinFav'))}))，'
+          '且 (赞播比*权重 ≥ ${_fmtPct(q.get('hiddenGemMinNormLike'))} 或 藏播比*权重 ≥ ${_fmtPct(q.get('hiddenGemMinNormFav'))})\n'
+          '【特点】中小样本下的极高纯度遗珠，小众高分佳作（时长/播放加权）';
+    case 'q-routine':
+      return '播放 ≥ ${_fmtNum(q.get('lowSampleMaxPlay'))}，且未触碰避坑线 '
+          '(≤${_fmtNum(q.get('warningShortMaxDuration'))}分需赞播比≥${_fmtPct(q.get('warningShortMaxLikeRatio'))}或藏播比≥${_fmtPct(q.get('warningShortMaxFavRatio'))}；'
+          '>${_fmtNum(q.get('warningShortMaxDuration'))}分需赞播比≥${_fmtPct(q.get('warningLongMaxLikeRatio'))}或藏播比≥${_fmtPct(q.get('warningLongMaxFavRatio'))})，各项数据平稳均衡\n'
+          '【特点】品质可靠健康，内容扎实的中流砥柱良品';
+    case 'q-opinion-storm':
+      return '弹幕密集 (密度≥${_fmtNum(q.get('danmakuHighDensity'))}条/分且弹幕≥${_fmtNum(q.get('danmakuHighCount'))}，'
+          '或弹幕≥${_fmtNum(q.get('danmakuUltraCount'))}且密度≥${_fmtNum(q.get('danmakuUltraDensity'))}；娱乐区${_fmtDeltaPct(q.get('entDmDensityMult'))}) '
+          '且 评赞比 ≥ ${_fmtPct(q.get('debateRatioDefault'))} (干货/教程向 ≥ ${_fmtPct(q.get('debateRatioHardcore'))})\n'
+          '【特点】弹幕刷屏与评论热议齐飞，全网热议/深度探讨';
+    case 'q-heated-debate':
+      return '评赞比 ≥ ${_fmtPct(q.get('debateRatioDefault'))} (干货/教程向 ≥ ${_fmtPct(q.get('debateRatioHardcore'))}) 且 评论绝对量大 '
+          '(评≥${_fmtNum(q.get('debateMinReview'))}且评播比≥${_fmtPct(q.get('debateMinReviewRatio'))} 或 '
+          '评≥${_fmtNum(q.get('debateHighReview'))}且评播比≥${_fmtPct(q.get('debateHighReviewRatio'))})\n'
+          '【特点】长篇评论密集对线，观点激烈深度碰撞';
+    case 'q-danmaku-carnival':
+      return '弹幕密度 ≥ ${_fmtNum(q.get('danmakuHighDensity'))}条/分 且 弹幕 ≥ ${_fmtNum(q.get('danmakuHighCount'))}，'
+          '或 弹幕总量 ≥ ${_fmtNum(q.get('danmakuUltraCount'))} 且密度 ≥ ${_fmtNum(q.get('danmakuUltraDensity'))}条/分'
+          '（娱乐分区密度门槛上调 ${_fmtDeltaPct(q.get('entDmDensityMult'))}）\n'
+          '【特点】弹幕高频如潮，高能互动、笑点或名场面聚集';
+    case 'q-viral-short':
+      return '时长 < ${_fmtSecFromMin(q.get('viralShortMaxDuration'))}，且 '
+          '(播放 ≥ ${_fmtNum(q.get('viralShortB1MinPlay'))} 且 赞 ≥ ${_fmtNum(q.get('viralShortB1MinLike'))}，赞播比 ≥ ${_fmtPct(q.get('viralShortB1MinLikeRatio'))} 或 藏播比 ≥ ${_fmtPct(q.get('viralShortB1MinFavRatio'))}) '
+          '或 (播放 ≥ ${_fmtNum(q.get('viralShortB2MinPlay'))} 且 赞 ≥ ${_fmtNum(q.get('viralShortB2MinLike'))} 且 赞播比 ≥ ${_fmtPct(q.get('viralShortB2MinLikeRatio'))}) '
+          '或 (赞 ≥ ${_fmtNum(q.get('viralShortB3MinLike'))} 且 (赞播比 ≥ ${_fmtPct(q.get('viralShortB3MinLikeRatio'))} 或 藏播比 ≥ ${_fmtPct(q.get('viralShortB3MinFavRatio'))}))\n'
+          '【特点】高能快节奏短片，完播互动极高，爆款短视频精选';
+    case 'q-warning':
+      return '播放 ≥ ${_fmtNum(q.get('lowSampleMaxPlay'))} 但赞播比与藏播比同时低于避坑线'
+          '（≤${_fmtNum(q.get('warningShortMaxDuration'))}分：赞<${_fmtPct(q.get('warningShortMaxLikeRatio'))} 且 藏<${_fmtPct(q.get('warningShortMaxFavRatio'))}；'
+          '>${_fmtNum(q.get('warningShortMaxDuration'))}分：赞<${_fmtPct(q.get('warningLongMaxLikeRatio'))} 且 藏<${_fmtPct(q.get('warningLongMaxFavRatio'))}），'
+          '提示高播放低口碑、含金量偏低。';
+    case 'q-low-sample':
+      return '播放量 < ${_fmtNum(q.get('lowSampleMaxPlay'))}（未触发极小样本破格冷门宝藏）\n'
+          '【特点】早期冷门或新发视频，样本量较少暂不作定性评级';
+    default:
+      for (final opt in qualityFilterOptions) {
+        if (opt.key == className) return opt.criteria;
+      }
+      return '';
+  }
+}
+
 /// 4. 按杀戮尖塔式三层模型计算完整评分明细（对应 JS `computeScoreBreakdown`）
 QualityScoreDetail computeScoreBreakdown(
   QualityMetrics metrics,

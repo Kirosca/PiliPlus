@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -97,7 +96,7 @@ void main() {
           'lowSampleGemMinPlay': 500000,
         },
       })!;
-      final data = QualityVideoData(
+      const data = QualityVideoData(
         play: 50000,
         like: 5000,
         favorites: 3000,
@@ -240,6 +239,36 @@ void main() {
       expect(
         GStorage.localCache.get('bili_quality_rules_cache_json'),
         isNull,
+      );
+    });
+
+    test('formatQualityCriteria 随热更新 quadrants 阈值动态更新说明数字', () {
+      final defaultCriteria = formatQualityCriteria('q-hall-of-fame');
+      expect(defaultCriteria, contains('播放 ≥ 2万'));
+      expect(defaultCriteria, contains('赞 ≥ 1500'));
+
+      final customConfig = BiliQualityRulesConfig.tryParseWithFallback({
+        'schemaVersion': 1,
+        'rulesVersion': '2026.12.25.1',
+        'quadrants': {
+          'hallOfFameMinPlay': 30000,
+          'hallOfFameMinLike': 2500,
+          'lowSampleMaxPlay': 5000,
+        },
+      })!;
+      final customCriteria = formatQualityCriteria(
+        'q-hall-of-fame',
+        config: customConfig,
+      );
+      expect(customCriteria, contains('播放 ≥ 3万'));
+      expect(customCriteria, contains('赞 ≥ 2500'));
+      expect(
+        formatQualityCriteria('q-warning', config: customConfig),
+        contains('播放 ≥ 5000'),
+      );
+      expect(
+        formatQualityCriteria('q-low-sample', config: customConfig),
+        contains('播放量 < 5000'),
       );
     });
   });

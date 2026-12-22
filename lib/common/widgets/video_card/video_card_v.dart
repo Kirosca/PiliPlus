@@ -11,7 +11,6 @@ import 'package:PiliPlus/models/model_rec_video_item.dart';
 import 'package:PiliPlus/models_new/video/video_detail/dimension.dart';
 import 'package:PiliPlus/utils/app_scheme.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
-import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/extension/dimension_ext.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
@@ -121,23 +120,13 @@ class VideoCardV extends StatelessWidget {
                           child: qBadge,
                         ),
                       ),
-                    if (videoItem.duration > 0)
-                      PBadge(
-                        bottom: 6,
-                        right: 7,
-                        size: .small,
-                        type: .gray,
-                        text: DurationUtils.formatDuration(
-                          videoItem.duration,
-                        ),
-                      ),
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
+                    Positioned.fill(
                       child: CoverHistoryProgressBar(
                         bvid: videoItem.bvid,
                         duration: videoItem.duration,
+                        badgeRight: 7,
+                        badgeSize: .small,
+                        radius: 0,
                       ),
                     ),
                   ],
