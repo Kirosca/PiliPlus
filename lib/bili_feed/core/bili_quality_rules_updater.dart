@@ -347,6 +347,29 @@ abstract final class BiliQualityRulesUpdater {
       parsed.rulesVersion,
       activeConfig.rulesVersion,
     );
+    final pendingVer = _pendingNextLaunchVersion;
+    final cmpPending = pendingVer != null
+        ? compareQualityRulesVersion(parsed.rulesVersion, pendingVer)
+        : 0;
+
+    // 防降级：多 CDN 竞速时若滞后镜像返回低于当前生效版本或待生效版本的规则，不覆写本地缓存
+    if (cmpActive < 0 || (pendingVer != null && cmpPending < 0)) {
+      if (applyImmediately && pendingVer != null) {
+        _applyPendingUpdate();
+        return QualityRulesCheckResult(
+          status: QualityRulesCheckStatus.updated,
+          version: activeConfig.rulesVersion,
+          sourceName: _activeSourceName ?? raceResult.sourceName,
+        );
+      }
+      _isLatestConfirmed = _pendingNextLaunchVersion == null;
+      stateVersion.value++;
+      return QualityRulesCheckResult(
+        status: QualityRulesCheckStatus.alreadyLatest,
+        version: activeConfig.rulesVersion,
+        sourceName: raceResult.sourceName,
+      );
+    }
 
     _saveCache(
       rawJson: rawJson,

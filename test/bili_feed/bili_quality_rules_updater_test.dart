@@ -384,5 +384,54 @@ void main() {
       expect(danmakuCustom, contains('密度门槛调整 -10%'));
       expect(danmakuCustom, isNot(contains('上调 -10%')));
     });
+
+    test('防降级：多 CDN 竞速时滞后镜像返回旧版本不得覆写本地新版缓存', () async {
+      // 先通过手动检查更新写入 2026.12.22.1
+      BiliQualityRulesUpdater.debugFetcher = (
+        url, {
+        ifNoneMatch,
+        required cancelToken,
+        required timeout,
+      }) async {
+        return QualityRulesFetchResponse(
+          statusCode: 200,
+          body: buildRulesJson('2026.12.22.1'),
+          etag: '"etag-22"',
+        );
+      };
+      final firstRes = await BiliQualityRulesUpdater.checkForUpdatesNow();
+      expect(firstRes.status, QualityRulesCheckStatus.updated);
+      expect(BiliQualityRulesUpdater.activeConfig.rulesVersion, '2026.12.22.1');
+
+      // 模拟滞后镜像返回更旧但仍高于内置版本的 2026.12.20.1
+      BiliQualityRulesUpdater.debugFetcher = (
+        url, {
+        ifNoneMatch,
+        required cancelToken,
+        required timeout,
+      }) async {
+        return QualityRulesFetchResponse(
+          statusCode: 200,
+          body: buildRulesJson('2026.12.20.1'),
+          etag: '"etag-20"',
+        );
+      };
+      final secondRes = await BiliQualityRulesUpdater.refreshInBackground();
+      expect(secondRes.status, QualityRulesCheckStatus.alreadyLatest);
+      expect(secondRes.version, '2026.12.22.1');
+      expect(
+        GStorage.localCache.get('bili_quality_rules_cache_json'),
+        contains('2026.12.22.1'),
+      );
+      expect(
+        GStorage.localCache.get('bili_quality_rules_cache_etag'),
+        '"etag-22"',
+      );
+
+      // 模拟下次冷启动：磁盘缓存未被降级
+      BiliQualityRulesUpdater.resetForTest();
+      BiliQualityRulesUpdater.init(triggerBackgroundFetch: false);
+      expect(BiliQualityRulesUpdater.activeConfig.rulesVersion, '2026.12.22.1');
+    });
   });
 }
