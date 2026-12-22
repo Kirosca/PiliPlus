@@ -109,6 +109,11 @@ abstract final class BiliQualityRulesUpdater {
   static String? _pendingNextLaunchVersion;
   static String? get pendingNextLaunchVersion => _pendingNextLaunchVersion;
 
+  /// 最近一次联网检查是否已确认当前即为最新版本
+  static bool _isLatestConfirmed = false;
+  static bool get isLatestConfirmed =>
+      _isLatestConfirmed && _pendingNextLaunchVersion == null;
+
   /// 上次检查时间戳（毫秒）
   static int? _lastCheckAtMs;
   static int? get lastCheckAtMs => _lastCheckAtMs;
@@ -129,6 +134,7 @@ abstract final class BiliQualityRulesUpdater {
     _isUsingCachedRules = false;
     _activeSourceName = null;
     _pendingNextLaunchVersion = null;
+    _isLatestConfirmed = false;
     _lastCheckAtMs = null;
     _initialized = false;
     _checking = false;
@@ -259,6 +265,7 @@ abstract final class BiliQualityRulesUpdater {
       _recordCheckTime();
 
       if (raceResult == null) {
+        _isLatestConfirmed = false;
         stateVersion.value++;
         return QualityRulesCheckResult(
           status: QualityRulesCheckStatus.failed,
@@ -272,6 +279,7 @@ abstract final class BiliQualityRulesUpdater {
         if (applyImmediately && _pendingNextLaunchVersion != null) {
           _loadFromCache();
           _pendingNextLaunchVersion = null;
+          _isLatestConfirmed = true;
           BiliQualityPrefs.notifyChanged();
           stateVersion.value++;
           return QualityRulesCheckResult(
@@ -280,6 +288,7 @@ abstract final class BiliQualityRulesUpdater {
             sourceName: _activeSourceName ?? raceResult.sourceName,
           );
         }
+        _isLatestConfirmed = _pendingNextLaunchVersion == null;
         stateVersion.value++;
         return QualityRulesCheckResult(
           status: QualityRulesCheckStatus.alreadyLatest,
@@ -295,6 +304,7 @@ abstract final class BiliQualityRulesUpdater {
         builtinQualityRulesVersion,
       );
       if (cmpBuiltin < 0) {
+        _isLatestConfirmed = true;
         stateVersion.value++;
         return QualityRulesCheckResult(
           status: QualityRulesCheckStatus.alreadyLatest,
@@ -320,9 +330,11 @@ abstract final class BiliQualityRulesUpdater {
           _isUsingCachedRules = true;
           _activeSourceName = raceResult.sourceName;
           _pendingNextLaunchVersion = null;
+          _isLatestConfirmed = true;
           BiliQualityPrefs.notifyChanged();
         } else {
           _pendingNextLaunchVersion = parsed.rulesVersion;
+          _isLatestConfirmed = false;
         }
         stateVersion.value++;
         return QualityRulesCheckResult(
@@ -336,6 +348,7 @@ abstract final class BiliQualityRulesUpdater {
       if (applyImmediately && _pendingNextLaunchVersion != null) {
         _pendingNextLaunchVersion = null;
       }
+      _isLatestConfirmed = _pendingNextLaunchVersion == null;
       stateVersion.value++;
       return QualityRulesCheckResult(
         status: QualityRulesCheckStatus.alreadyLatest,

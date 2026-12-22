@@ -32,27 +32,98 @@ class BiliQualitySettingPage extends StatefulWidget {
 }
 
 class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
-  bool _checkingRules = false;
+  void _showRulesUpdateSheet() {
+    bool checking = false;
+    showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          final colorScheme = ColorScheme.of(context);
+          final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
 
-  Future<void> _onCheckRulesUpdate() async {
-    if (_checkingRules) return;
-    setState(() => _checkingRules = true);
-    try {
-      final result = await BiliQualityRulesUpdater.checkForUpdatesNow();
-      switch (result.status) {
-        case QualityRulesCheckStatus.updated:
-          SmartDialog.showToast(
-            '评分规则已更新至 v${result.version}'
-            '${result.sourceName != null ? '（${result.sourceName}）' : ''}',
+          Future<void> onCheck() async {
+            if (checking) return;
+            setSheetState(() => checking = true);
+            try {
+              final result =
+                  await BiliQualityRulesUpdater.checkForUpdatesNow();
+              switch (result.status) {
+                case QualityRulesCheckStatus.updated:
+                  SmartDialog.showToast(
+                    '评分规则已更新至 v${result.version}'
+                    '${result.sourceName != null ? '（${result.sourceName}）' : ''}',
+                  );
+                case QualityRulesCheckStatus.alreadyLatest:
+                  SmartDialog.showToast('当前已是最新评分规则（v${result.version}）');
+                case QualityRulesCheckStatus.failed:
+                  SmartDialog.showToast('检查更新失败，请稍后重试');
+              }
+            } finally {
+              if (sheetContext.mounted) {
+                setSheetState(() => checking = false);
+              }
+            }
+          }
+
+          return Padding(
+            padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
+            child: Obx(() {
+              BiliQualityRulesUpdater.stateVersion.value;
+              final version =
+                  BiliQualityRulesUpdater.activeConfig.rulesVersion;
+              final pending = BiliQualityRulesUpdater.pendingNextLaunchVersion;
+              final isLatest = BiliQualityRulesUpdater.isLatestConfirmed;
+              final versionLine = pending != null
+                  ? '当前版本：v$version · 已有新版本 v$pending 待生效'
+                  : isLatest
+                  ? '当前版本：v$version（最新版）'
+                  : '当前版本：v$version';
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    '📐 评分规则热更新',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    versionLine,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      color: colorScheme.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '与油猴脚本共用远端规则表，每次冷启动后台静默同步；手动检查拉到新版本后立即生效。',
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.45,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton.icon(
+                    onPressed: checking ? null : onCheck,
+                    icon: checking
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.refresh_rounded, size: 18),
+                    label: Text(checking ? '正在检查…' : '检查更新'),
+                  ),
+                ],
+              );
+            }),
           );
-        case QualityRulesCheckStatus.alreadyLatest:
-          SmartDialog.showToast('当前已是最新评分规则（v${result.version}）');
-        case QualityRulesCheckStatus.failed:
-          SmartDialog.showToast('检查更新失败，请稍后重试');
-      }
-    } finally {
-      if (mounted) setState(() => _checkingRules = false);
-    }
+        },
+      ),
+    );
   }
 
   @override
@@ -97,7 +168,25 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
     }
 
     return SimpleScaffold(
-      appBar: AppBar(title: const Text('视频品质评分')),
+      appBar: AppBar(
+        title: const Text('视频品质评分'),
+        actions: [
+          Obx(() {
+            BiliQualityRulesUpdater.stateVersion.value;
+            final hasPending =
+                BiliQualityRulesUpdater.pendingNextLaunchVersion != null;
+            return IconButton(
+              tooltip: '评分规则热更新',
+              onPressed: _showRulesUpdateSheet,
+              icon: Badge(
+                isLabelVisible: hasPending,
+                child: const Icon(Icons.cloud_sync_outlined),
+              ),
+            );
+          }),
+          const SizedBox(width: 4),
+        ],
+      ),
       body: ListView(
         padding: EdgeInsets.only(bottom: 24 + viewPadding.bottom),
         children: [
@@ -202,38 +291,6 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
             ),
             onTap: () => setShowScore(!Pref.qualityBadgeShowScore),
           ),
-          const Divider(height: 24, indent: 16, endIndent: 16),
-          Obx(() {
-            BiliQualityRulesUpdater.stateVersion.value;
-            final version = BiliQualityRulesUpdater.activeConfig.rulesVersion;
-            final sourceLabel = BiliQualityRulesUpdater.isUsingCachedRules
-                ? '热更新'
-                : '内置';
-            final pending = BiliQualityRulesUpdater.pendingNextLaunchVersion;
-            final subtitle = pending != null
-                ? '当前版本：v$version（$sourceLabel）· 已有新版本 v$pending 待生效'
-                : '当前版本：v$version（$sourceLabel），每次启动后台静默同步';
-            return ListTile(
-              title: const Text('📐 评分规则热更新'),
-              subtitle: Text(
-                subtitle,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-              trailing: _checkingRules
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : TextButton(
-                      onPressed: _onCheckRulesUpdate,
-                      child: const Text('检查更新'),
-                    ),
-            );
-          }),
         ],
       ),
     );
