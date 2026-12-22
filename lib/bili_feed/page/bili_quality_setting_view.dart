@@ -2,6 +2,7 @@ import 'package:PiliPlus/bili_feed/core/bili_quality_rules_config.dart';
 import 'package:PiliPlus/bili_feed/core/bili_quality_rules_updater.dart';
 import 'package:PiliPlus/bili_feed/core/bili_quality_scoring.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
+import 'package:PiliPlus/common/widgets/video_card/quality_badge.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -234,11 +235,154 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
     );
   }
 
+  static const Map<String, String> _tierLabels = {
+    'q-hall-of-fame': 'T0 顶峰',
+    'q-viral-short': 'T0/T1 短片',
+    'q-hardcore': 'T1 收藏向',
+    'q-high-reputation': 'T1 好评向',
+    'q-balanced-masterpiece': 'T1.5 六边形',
+    'q-hidden-gem': '小众破格',
+    'q-routine': 'T3 基准兜底',
+    'q-opinion-storm': '热度 · 弹幕+评论',
+    'q-heated-debate': '热度 · 评论向',
+    'q-danmaku-carnival': '热度 · 弹幕向',
+    'q-warning': '避坑预警',
+    'q-low-sample': '置信度保护',
+  };
+
   Widget _buildScoringSystemSection(
     BiliQualityRulesConfig config,
     ColorScheme colorScheme,
   ) {
-    final categories = qualityFilterOptions.where((o) => !o.isAll).toList();
+    final optionByKey = {
+      for (final opt in qualityFilterOptions)
+        if (!opt.isAll) opt.key: opt,
+    };
+
+    Widget buildGroupHeader(String title) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 12, bottom: 8),
+        child: Text(
+          title,
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+            color: colorScheme.primary,
+          ),
+        ),
+      );
+    }
+
+    Widget buildTierCard({
+      required String keyName,
+      required String label,
+      required String criteria,
+      bool isWarning = false,
+    }) {
+      final tierTag = _tierLabels[keyName];
+      final band = config.tierBands[keyName];
+      return Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.all(11),
+        decoration: BoxDecoration(
+          color: isWarning
+              ? colorScheme.errorContainer.withValues(alpha: 0.35)
+              : colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                QualityBadge.buildLabelText(
+                  label,
+                  baseStyle: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: colorScheme.onSurface,
+                  ),
+                ),
+                if (tierTag != null) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 1.5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isWarning
+                          ? colorScheme.error.withValues(alpha: 0.14)
+                          : colorScheme.secondaryContainer.withValues(
+                              alpha: 0.75,
+                            ),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      tierTag,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        color: isWarning
+                            ? colorScheme.error
+                            : colorScheme.onSecondaryContainer,
+                      ),
+                    ),
+                  ),
+                ],
+                const Spacer(),
+                if (band != null)
+                  Text(
+                    '${band.min}~${band.max} 分',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: isWarning
+                          ? colorScheme.error
+                          : colorScheme.primary,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              criteria,
+              style: TextStyle(
+                fontSize: 11.5,
+                height: 1.45,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+            if (!isWarning && keyName != 'q-low-sample') ...[
+              const SizedBox(height: 4),
+              Text(
+                '赛道权重：${formatTrackWeights(keyName, config: config)}',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
+    const pyramidKeys = [
+      'q-hall-of-fame',
+      'q-viral-short',
+      'q-hardcore',
+      'q-high-reputation',
+      'q-balanced-masterpiece',
+      'q-hidden-gem',
+      'q-routine',
+    ];
+    const heatKeys = [
+      'q-opinion-storm',
+      'q-heated-debate',
+      'q-danmaku-carnival',
+    ];
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -252,7 +396,7 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '三层健康度评分模型（v$qualityScoringVersion）',
+                '三层品质评分模型（v$qualityScoringVersion）',
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
@@ -272,99 +416,35 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
             ],
           ),
         ),
-        const SizedBox(height: 10),
-        for (final opt in categories) ...[
-          Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.all(11),
-            decoration: BoxDecoration(
-              color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-              borderRadius: BorderRadius.circular(10),
+        buildGroupHeader('一、正向内容质量金字塔（7 级）'),
+        for (final key in pyramidKeys)
+          if (optionByKey[key] case final opt?)
+            buildTierCard(
+              keyName: opt.key,
+              label: opt.label,
+              criteria: opt.criteria,
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Text(
-                      opt.label,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const Spacer(),
-                    if (config.tierBands[opt.key] case final band?)
-                      Text(
-                        '${band.min}~${band.max} 分',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: colorScheme.primary,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  opt.criteria,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    height: 1.45,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '赛道权重：${formatTrackWeights(opt.key, config: config)}',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
+        buildGroupHeader('二、互动与话题热度象限（3 级）'),
+        for (final key in heatKeys)
+          if (optionByKey[key] case final opt?)
+            buildTierCard(
+              keyName: opt.key,
+              label: opt.label,
+              criteria: opt.criteria,
             ),
-          ),
-        ],
-        Container(
-          padding: const EdgeInsets.all(11),
-          decoration: BoxDecoration(
-            color: colorScheme.errorContainer.withValues(alpha: 0.35),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Text(
-                    '⚠️ 谨慎观看',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                  ),
-                  const Spacer(),
-                  if (config.tierBands['q-warning'] case final band?)
-                    Text(
-                      '${band.min}~${band.max} 分',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: colorScheme.error,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '播放 ≥ 3000 但赞播比与藏播比同时低于避坑线，提示高播放低口碑、含金量偏低。',
-                style: TextStyle(
-                  fontSize: 11.5,
-                  height: 1.45,
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
+        buildGroupHeader('三、置信度与避坑预警（2 级）'),
+        buildTierCard(
+          keyName: 'q-warning',
+          label: '⚠️ 谨慎观看',
+          criteria: '播放 ≥ 3000 但赞播比与藏播比同时低于避坑线，提示高播放低口碑、含金量偏低。',
+          isWarning: true,
         ),
+        if (optionByKey['q-low-sample'] case final lowSample?)
+          buildTierCard(
+            keyName: lowSample.key,
+            label: lowSample.label,
+            criteria: lowSample.criteria,
+          ),
       ],
     );
   }
