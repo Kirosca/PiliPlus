@@ -1,8 +1,9 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:PiliPlus/bili_feed/core/bili_feed_request_scheduler.dart';
 import 'package:PiliPlus/bili_feed/core/bili_feed_batch_allocator.dart';
+import 'package:PiliPlus/bili_feed/core/bili_feed_cache_store.dart';
+import 'package:PiliPlus/bili_feed/core/bili_feed_request_scheduler.dart';
 import 'package:PiliPlus/bili_feed/core/bili_filter_engine.dart';
 import 'package:PiliPlus/bili_feed/core/bili_quality_scoring.dart';
 import 'package:PiliPlus/bili_feed/core/bili_video_blacklist_service.dart';
@@ -12,7 +13,6 @@ import 'package:PiliPlus/bili_feed/model/bili_feed_video_item.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/search/search_type.dart';
 import 'package:PiliPlus/models/common/search/video_search_type.dart';
-import 'package:PiliPlus/models/search/result.dart';
 import 'package:PiliPlus/pages/common/common_controller.dart';
 import 'package:PiliPlus/pages/search_panel/video/controller.dart';
 import 'package:PiliPlus/pages/search_panel/video/widgets/video_search_filter_sheet.dart';
@@ -32,8 +32,8 @@ class _KeywordWorker {
   final BiliFeedRule rule;
   late final SearchVideoController searchController;
 
-  /// 过滤后待抽取的视频缓冲区，供上层按配额抽取
-  final List<SearchVideoItemModel> buffer = [];
+  /// 过滤后待抽取的视频缓冲区，供上层按配额抽取并支持落盘持久化
+  final List<BiliFeedVideoItemModel> buffer = [];
 
   /// 记录该 Worker 已向列表投递过的视频 ID，规则增量变更时用于从全局去重集精确摘除
   final Set<String> deliveredIds = {};
@@ -139,12 +139,12 @@ class _KeywordWorker {
     int targetCount, {
     int maxAttempts = 2,
     bool Function()? isCancelled,
-    bool Function(SearchVideoItemModel item)? isAlreadySeen,
+    bool Function(BiliFeedVideoItemModel item)? isAlreadySeen,
   }) async {
     int attempts = 0;
     lastErrorMsg = null;
 
-    String itemKey(SearchVideoItemModel item) {
+    String feedKey(BiliFeedVideoItemModel item) {
       if (item.bvid != null && item.bvid!.isNotEmpty) return item.bvid!;
       if (item.aid != null && item.aid != 0) return item.aid.toString();
       return '';
@@ -152,7 +152,7 @@ class _KeywordWorker {
 
     final Set<String> bufferedKeys = {
       for (final item in buffer)
-        if (itemKey(item).isNotEmpty) itemKey(item),
+        if (feedKey(item).isNotEmpty) feedKey(item),
     };
 
     // 单次补仓最多请求 maxAttempts 页，避免极端过滤条件导致无限翻页或触发风控
@@ -193,7 +193,7 @@ class _KeywordWorker {
 
         if (filtered != null && filtered.isNotEmpty) {
           // 选推专属额外筛选层：剔除课堂/充电视频、执行时长与发布时间客户端兜底，并前置去重
-          final validList = <SearchVideoItemModel>[];
+          final validList = <BiliFeedVideoItemModel>[];
           for (final item in filtered) {
             if (BiliFilterEngine.isClassroomVideo(item)) continue;
             if (BiliFilterEngine.isChargingVideo(item)) continue;
@@ -211,11 +211,15 @@ class _KeywordWorker {
             )) {
               continue;
             }
-            final key = itemKey(item);
+            final feedItem = BiliFeedVideoItemModel.fromSearchItem(
+              item,
+              rule.keyword,
+            );
+            final key = feedKey(feedItem);
             if (key.isNotEmpty && bufferedKeys.contains(key)) continue;
-            if (isAlreadySeen?.call(item) ?? false) continue;
+            if (isAlreadySeen?.call(feedItem) ?? false) continue;
             if (key.isNotEmpty) bufferedKeys.add(key);
-            validList.add(item);
+            validList.add(feedItem);
           }
           if (validList.isNotEmpty) {
             buffer.addAll(validList);
@@ -246,7 +250,7 @@ class _WorkerSnapshot {
   final int page;
   final bool isEnd;
   final int ruleCurrentPage;
-  final List<SearchVideoItemModel> buffer;
+  final List<BiliFeedVideoItemModel> buffer;
   final Set<String> deliveredIds;
 
   _WorkerSnapshot({
@@ -328,10 +332,11 @@ class BiliFeedController extends GetxController
   /// 跨词条全局去重集合（bvid/aid），防止同一视频在不同关键词下重复出现
   final Set<String> _globalSeenIds = {};
 
-  /// 向全局去重集合写入 ID，超过 1500 条时淘汰最早的 300 条以控制内存
+  /// 向全局去重集合写入 ID，超过上限时淘汰最早的 300 条以控制内存
   void _addSeenId(String idKey) {
     if (idKey.isEmpty) return;
-    if (_globalSeenIds.length >= 1500) {
+    final limit = math.max(1500, maxInMemoryItems);
+    if (_globalSeenIds.length >= limit) {
       _globalSeenIds.removeAll(_globalSeenIds.take(300).toList());
     }
     _globalSeenIds.add(idKey);
@@ -460,6 +465,139 @@ class BiliFeedController extends GetxController
     required String searchFilterFingerprint,
   }) => 'syntax:$useFilterSyntax|filter:$searchFilterFingerprint';
 
+  bool _isValidCachedItem(BiliFeedVideoItemModel item) {
+    if (BiliVideoBlacklistService.isBlacklisted(item.bvid)) {
+      return false;
+    }
+    if (BiliFilterEngine.isClassroomVideo(item)) {
+      return false;
+    }
+    final title = ChineseConverter.toSimplified(item.title.toLowerCase());
+    if (title.contains('充电专属') ||
+        title.contains('充电专享') ||
+        title.contains('包月充电')) {
+      return false;
+    }
+    return true;
+  }
+
+  Map<String, List<BiliFeedVideoItemModel>> _collectWorkerBuffers() => {
+    for (final w in _workers)
+      if (w.buffer.isNotEmpty)
+        w.rule.id: List<BiliFeedVideoItemModel>.from(w.buffer),
+  };
+
+  /// 统一持久化本频道的完整已加载列表与各规则未展示库存 buffer
+  void _persistFeedCache({bool saveHiveTop100 = true}) {
+    if (saveHiveTop100) {
+      BiliFeedStorage.saveLastFeedItems(items, channelId: channelId);
+    }
+    BiliFeedCacheStore.instance.scheduleSave(
+      channelId: channelId,
+      items: items,
+      buffers: _collectWorkerBuffers(),
+      maxItems: maxInMemoryItems,
+    );
+  }
+
+  /// 仅供单元测试读取各规则当前内存库存数量
+  @visibleForTesting
+  Map<String, int> get debugWorkerBufferCounts => {
+    for (final w in _workers) w.rule.id: w.buffer.length,
+  };
+
+  /// 仅供单元测试等待当前频道异步磁盘缓存加载完成
+  @visibleForTesting
+  Future<void> get debugDiskHydrationFuture =>
+      _diskHydrationFuture ?? Future<void>.value();
+
+  Future<void>? _diskHydrationFuture;
+
+  void _registerLoadedItems(Iterable<BiliFeedVideoItemModel> loaded) {
+    for (final item in loaded) {
+      final key = _getItemFeedKey(item);
+      if (key.isEmpty) continue;
+      _addSeenId(key);
+      if (item.fromKeyword != null) {
+        for (final w in _workers) {
+          if (w.rule.keyword == item.fromKeyword) {
+            w.deliveredIds.add(key);
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  void _applyDiskBuffers(Map<String, List<BiliFeedVideoItemModel>> buffers) {
+    if (buffers.isEmpty) return;
+    for (final w in _workers) {
+      final saved = buffers[w.rule.id];
+      if (saved == null || saved.isEmpty) continue;
+      final existingKeys = {
+        for (final item in w.buffer)
+          if (_getItemFeedKey(item).isNotEmpty) _getItemFeedKey(item),
+      };
+      for (final item in saved) {
+        if (!_isValidCachedItem(item)) continue;
+        final key = _getItemFeedKey(item);
+        if (key.isNotEmpty &&
+            (_globalSeenIds.contains(key) || existingKeys.contains(key))) {
+          continue;
+        }
+        if (key.isNotEmpty) existingKeys.add(key);
+        w.buffer.add(item);
+      }
+    }
+    _refreshHasMore();
+  }
+
+  Future<void> _hydrateFromDiskCache({
+    required int initEpoch,
+    required bool hadHiveCache,
+  }) async {
+    final payload = await BiliFeedCacheStore.instance.load(channelId);
+    if (isClosed || initEpoch != _requestEpoch) return;
+
+    if (payload != null && !payload.isEmpty) {
+      final validItems = payload.items.where(_isValidCachedItem).toList();
+      if (validItems.isNotEmpty && !_isLoading) {
+        final existingKeys = items
+            .map(_getItemFeedKey)
+            .where((k) => k.isNotEmpty)
+            .toSet();
+        final extraItems = <BiliFeedVideoItemModel>[];
+        for (final item in validItems) {
+          final key = _getItemFeedKey(item);
+          if (key.isNotEmpty && existingKeys.contains(key)) continue;
+          if (key.isNotEmpty) existingKeys.add(key);
+          extraItems.add(item);
+        }
+        if (extraItems.isNotEmpty) {
+          final remaining = maxInMemoryItems - items.length;
+          if (remaining > 0) {
+            final toAdd = extraItems.length > remaining
+                ? extraItems.sublist(0, remaining)
+                : extraItems;
+            items.addAll(toAdd);
+            _registerLoadedItems(toAdd);
+            loadingState.value = Success(
+              List<BiliFeedVideoItemModel>.from(items),
+            );
+          }
+        }
+      }
+      _applyDiskBuffers(payload.buffers);
+      if (items.isNotEmpty) {
+        return;
+      }
+    }
+
+    if (!hadHiveCache && items.isEmpty && !_isLoading) {
+      unawaited(onLoadMore());
+    }
+  }
+
   @override
   void onInit() {
     super.onInit();
@@ -467,54 +605,25 @@ class BiliFeedController extends GetxController
     onlyCuratedQuality.value = ch?.curatedOnlyEnabled ?? false;
     _reloadWorkers();
 
-    // 优先读取本地缓存实现冷启动秒开；同时过滤掉历史缓存中可能残留的课堂/充电视频
+    // 优先同步读取 Hive 前 100 条实现第 0 帧冷启动秒开；随后异步水合独立文件中的完整列表与库存 buffer
     final cached = BiliFeedStorage.getLastFeedItems(channelId: channelId);
-    if (cached.isNotEmpty) {
-      final validCached = cached.where((item) {
-        if (BiliVideoBlacklistService.isBlacklisted(item.bvid)) {
-          return false;
-        }
-        if (BiliFilterEngine.isClassroomVideo(item)) {
-          return false;
-        }
-        final title = ChineseConverter.toSimplified(item.title.toLowerCase());
-        if (title.contains('充电专属') ||
-            title.contains('充电专享') ||
-            title.contains('包月充电')) {
-          return false;
-        }
-        return true;
-      }).toList();
+    final validCached = cached.where(_isValidCachedItem).toList();
+    if (validCached.isNotEmpty) {
       items.addAll(validCached);
-      for (final item in validCached) {
-        final key = (item.bvid != null && item.bvid!.isNotEmpty)
-            ? item.bvid!
-            : (item.aid != null && item.aid != 0)
-            ? item.aid.toString()
-            : '';
-        if (key.isNotEmpty) {
-          _addSeenId(key);
-          if (item.fromKeyword != null) {
-            for (final w in _workers) {
-              if (w.rule.keyword == item.fromKeyword) {
-                w.deliveredIds.add(key);
-                break;
-              }
-            }
-          }
-        }
-      }
+      _registerLoadedItems(validCached);
       loadingState.value = Success(List<BiliFeedVideoItemModel>.from(items));
-    } else {
-      // 无本地缓存时立即发起首屏拉取
-      onLoadMore();
     }
+    _diskHydrationFuture = _hydrateFromDiskCache(
+      initEpoch: _requestEpoch,
+      hadHiveCache: validCached.isNotEmpty,
+    );
   }
 
   @override
   void onClose() {
     _requestEpoch++;
     BiliFeedRequestScheduler.instance.cancelChannel(channelId);
+    unawaited(BiliFeedCacheStore.instance.flushChannel(channelId));
     isCapsuleRefreshing.value = false;
     _capsuleSnapshot = null;
     _disposeWorkers();
@@ -550,7 +659,7 @@ class BiliFeedController extends GetxController
             page: w.searchController.page,
             isEnd: w.searchController.isEnd,
             ruleCurrentPage: w.rule.currentPage,
-            buffer: List<SearchVideoItemModel>.from(w.buffer),
+            buffer: List<BiliFeedVideoItemModel>.from(w.buffer),
             deliveredIds: Set<String>.from(w.deliveredIds),
           ),
       },
@@ -653,15 +762,6 @@ class BiliFeedController extends GetxController
     _refreshHasMore();
   }
 
-  /// 提取视频唯一标识键（优先 bvid，其次 aid / id），用于全局去重
-  String _getIdKey(SearchVideoItemModel item) {
-    return (item.bvid != null && item.bvid!.isNotEmpty)
-        ? item.bvid!
-        : (item.aid != null && item.aid != 0)
-        ? item.aid.toString()
-        : item.id?.toString() ?? '';
-  }
-
   /// 调度多词条 Worker 拉取并组装一批新视频（单批上限 15 条）
   /// 统一经由 [BiliFeedRequestScheduler] 串行调度，避免多频道并发触发风控。
   Future<List<BiliFeedVideoItemModel>?> _fetchBatch({
@@ -741,8 +841,8 @@ class BiliFeedController extends GetxController
     int networkRequestsUsed = 0;
     bool riskControlTripped = false;
 
-    bool isSeenInGlobal(SearchVideoItemModel item) {
-      final key = _getIdKey(item);
+    bool isSeenInGlobal(BiliFeedVideoItemModel item) {
+      final key = _getItemFeedKey(item);
       return key.isNotEmpty && _globalSeenIds.contains(key);
     }
 
@@ -786,7 +886,7 @@ class BiliFeedController extends GetxController
     bool tryTakeOne(_KeywordWorker worker) {
       while (worker.buffer.isNotEmpty) {
         final item = worker.buffer.removeAt(0);
-        final idKey = _getIdKey(item);
+        final idKey = _getItemFeedKey(item);
 
         if (idKey.isNotEmpty) {
           if (batchIds.contains(idKey)) {
@@ -799,12 +899,7 @@ class BiliFeedController extends GetxController
           worker.deliveredIds.add(idKey);
           _addSeenId(idKey);
         }
-        batch.add(
-          BiliFeedVideoItemModel.fromSearchItem(
-            item,
-            worker.rule.keyword,
-          ),
-        );
+        batch.add(item);
         return true;
       }
       return false;
@@ -844,8 +939,8 @@ class BiliFeedController extends GetxController
     if (remainingSlots > 0 &&
         !riskControlTripped &&
         networkRequestsUsed < maxNetworkRequestsPerBatch) {
-      bool isSeenOrInBatch(SearchVideoItemModel item) {
-        final key = _getIdKey(item);
+      bool isSeenOrInBatch(BiliFeedVideoItemModel item) {
+        final key = _getItemFeedKey(item);
         return key.isNotEmpty &&
             (batchIds.contains(key) || _globalSeenIds.contains(key));
       }
@@ -984,12 +1079,13 @@ class BiliFeedController extends GetxController
         // 头插到索引 0，并将分隔卡片位置设为新插入的数量，标记新旧内容分界线
         items.insertAll(0, newBatch);
         lastRefreshAt = newBatch.length;
-        // 列表最多保留 200 条，超出部分从尾部裁剪
-        if (items.length > 200) {
-          items.removeRange(200, items.length);
+        // 列表保留上限与规则数动态上限对齐，不再强制截断为 200 条
+        final cap = maxInMemoryItems;
+        if (items.length > cap) {
+          items.removeRange(cap, items.length);
         }
-        // 更新本地冷启动缓存，并通知 Obx 重绘界面
-        BiliFeedStorage.saveLastFeedItems(items, channelId: channelId);
+        // 更新本地缓存（Hive 秒开快照 + 完整列表与库存 buffer 文件），并通知 Obx 重绘界面
+        _persistFeedCache();
         loadingState.value = Success(List<BiliFeedVideoItemModel>.from(items));
       } else {
         if (items.isEmpty) {
@@ -1085,10 +1181,8 @@ class BiliFeedController extends GetxController
           if (items.length >= cap) {
             hasMore.value = false;
           }
-          // 冷启动缓存仅保留前 100 条：仅当前 100 条可能发生变化时才落盘，跳过冗余写盘
-          if (prevLen < 100 || removedAny) {
-            BiliFeedStorage.saveLastFeedItems(items, channelId: channelId);
-          }
+          // Hive 冷启动快照仅保留前 100 条，跳过冗余写盘；完整列表与剩余库存 buffer 统一防抖落盘到独立文件
+          _persistFeedCache(saveHiveTop100: prevLen < 100 || removedAny);
           loadingState.value = Success(
             List<BiliFeedVideoItemModel>.from(items),
           );
@@ -1366,7 +1460,7 @@ class BiliFeedController extends GetxController
 
     // 3. 若没有新增/改词规则，或当前列表已空：直接更新视图或拉取首屏
     if (addedWorkers.isEmpty) {
-      BiliFeedStorage.saveLastFeedItems(items, channelId: channelId);
+      _persistFeedCache();
       loadingState.value = Success(List<BiliFeedVideoItemModel>.from(items));
       return;
     }
@@ -1394,20 +1488,25 @@ class BiliFeedController extends GetxController
             task: (isCancelled) async {
               bool cancelled() =>
                   isCancelled() || epoch != _requestEpoch || isClosed;
-              bool isSeenInGlobal(SearchVideoItemModel item) {
-                final key = _getIdKey(item);
+              bool isSeenInGlobal(BiliFeedVideoItemModel item) {
+                final key = _getItemFeedKey(item);
                 return key.isNotEmpty && _globalSeenIds.contains(key);
               }
 
               for (final worker in addedWorkers) {
                 if (cancelled()) return false;
-                await worker.replenish(
+                final used = await worker.replenish(
                   quota,
                   isCancelled: cancelled,
                   isAlreadySeen: isSeenInGlobal,
                 );
                 if (cancelled()) return false;
-                await Future.delayed(const Duration(milliseconds: 100));
+                if (_KeywordWorker.isRiskControlError(worker.lastErrorMsg)) {
+                  break;
+                }
+                if (used > 0) {
+                  await Future.delayed(_KeywordWorker._nextRequestDelay());
+                }
               }
               return !cancelled();
             },
@@ -1420,7 +1519,7 @@ class BiliFeedController extends GetxController
         int count = 0;
         while (worker.buffer.isNotEmpty && count < quota) {
           final item = worker.buffer.removeAt(0);
-          final idKey = _getIdKey(item);
+          final idKey = _getItemFeedKey(item);
           if (idKey.isNotEmpty) {
             if (batchIds.contains(idKey) || _globalSeenIds.contains(idKey)) {
               continue;
@@ -1429,9 +1528,7 @@ class BiliFeedController extends GetxController
             worker.deliveredIds.add(idKey);
             _addSeenId(idKey);
           }
-          freshBatch.add(
-            BiliFeedVideoItemModel.fromSearchItem(item, worker.rule.keyword),
-          );
+          freshBatch.add(item);
           count++;
         }
       }
@@ -1448,12 +1545,13 @@ class BiliFeedController extends GetxController
         _removeDuplicatesFromItems(freshBatch);
         items.insertAll(0, freshBatch);
         lastRefreshAt = freshBatch.length;
-        if (items.length > 200) {
-          items.removeRange(200, items.length);
+        final cap = maxInMemoryItems;
+        if (items.length > cap) {
+          items.removeRange(cap, items.length);
         }
       }
       _refreshHasMore();
-      BiliFeedStorage.saveLastFeedItems(items, channelId: channelId);
+      _persistFeedCache();
       loadingState.value = Success(List<BiliFeedVideoItemModel>.from(items));
     } finally {
       if (epoch == _requestEpoch) {
@@ -1470,7 +1568,7 @@ class BiliFeedController extends GetxController
         lastRefreshAt = lastRefreshAt! - 1;
       }
       items.removeAt(index);
-      BiliFeedStorage.saveLastFeedItems(items, channelId: channelId);
+      _persistFeedCache();
       loadingState.value = Success(List<BiliFeedVideoItemModel>.from(items));
     }
   }

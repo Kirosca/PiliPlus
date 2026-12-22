@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:PiliPlus/bili_feed/core/bili_feed_cache_store.dart';
 import 'package:PiliPlus/bili_feed/core/bili_history_progress_service.dart';
 import 'package:PiliPlus/bili_feed/core/bili_quality_rules_updater.dart';
 import 'package:PiliPlus/build_config.dart';
@@ -142,10 +143,14 @@ void main() async {
   Request.setCookie();
   RequestUtils.syncHistoryStatus();
   unawaited(BiliHistoryProgressService.instance.initAndSync());
+  void flushBackgroundCaches() {
+    BiliHistoryProgressService.instance.flushCache();
+    unawaited(BiliFeedCacheStore.instance.flushAll());
+  }
   _historyLifecycleListener ??= AppLifecycleListener(
-    onPause: BiliHistoryProgressService.instance.flushCache,
-    onHide: BiliHistoryProgressService.instance.flushCache,
-    onDetach: BiliHistoryProgressService.instance.flushCache,
+    onPause: flushBackgroundCaches,
+    onHide: flushBackgroundCaches,
+    onDetach: flushBackgroundCaches,
   );
 
   SmartDialog.config.toast = SmartConfigToast(displayType: .onlyRefresh);

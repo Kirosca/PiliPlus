@@ -1,3 +1,4 @@
+import 'package:PiliPlus/bili_feed/core/bili_feed_cache_store.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_channel.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_video_item.dart';
 import 'package:PiliPlus/pages/search_panel/video/widgets/video_search_filter_sheet.dart';
@@ -219,6 +220,7 @@ class BiliFeedStorage {
       await GStorage.setting.delete(_rulesKey(channelId));
       await GStorage.setting.delete(_lastDataKey(channelId));
       await GStorage.localCache.delete(_lastDataKey(channelId));
+      await BiliFeedCacheStore.instance.delete(channelId);
     } catch (_) {}
   }
 
@@ -486,7 +488,7 @@ class BiliFeedStorage {
     return [];
   }
 
-  /// 清空指定频道本地信息流缓存（规则变更后调用，避免旧规则视频残留）
+  /// 清空指定频道本地信息流缓存（含 Hive 快照与独立完整/库存文件）
   static Future<void> clearLastFeedItems({
     String channelId = defaultChannelId,
   }) async {
@@ -496,6 +498,7 @@ class BiliFeedStorage {
       if (GStorage.setting.containsKey(key)) {
         await GStorage.setting.delete(key);
       }
+      await BiliFeedCacheStore.instance.delete(channelId);
     } catch (_) {}
   }
 }
