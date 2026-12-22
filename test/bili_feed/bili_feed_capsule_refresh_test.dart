@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:PiliPlus/bili_feed/core/bili_feed_request_scheduler.dart';
+import 'package:PiliPlus/bili_feed/core/bili_history_progress_service.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_channel.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_video_item.dart';
@@ -33,9 +34,11 @@ void main() {
     GStorage.regAdapter();
     GStorage.setting = await Hive.openBox('setting');
     GStorage.localCache = await Hive.openBox('localCache');
+    BiliHistoryProgressService.instance.debugMidProvider = () => null;
   });
 
   tearDownAll(() async {
+    BiliHistoryProgressService.instance.resetForTest();
     await Hive.close();
     await tempDir.delete(recursive: true);
   });
