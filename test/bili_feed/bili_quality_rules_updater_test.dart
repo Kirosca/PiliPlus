@@ -338,5 +338,51 @@ void main() {
         contains('播放量 < 5000'),
       );
     });
+
+    test('evaluateVideoQuality 样本较少 desc 与冷门宝藏/弹幕密集门槛文案随热更新动态反映', () {
+      final customConfig = BiliQualityRulesConfig.tryParseWithFallback({
+        'schemaVersion': 1,
+        'rulesVersion': '2026.12.27.1',
+        'quadrants': {
+          'lowSampleMaxPlay': 5000,
+          'lowSampleGemMinNormLike': 0.12,
+          'entDmDensityMult': 0.9,
+        },
+      })!;
+
+      const lowSampleVideo = QualityVideoData(
+        play: 4000,
+        like: 100,
+        favorites: 30,
+        danmaku: 10,
+        review: 5,
+        duration: 300,
+      );
+      final evalRes = evaluateVideoQuality(
+        lowSampleVideo,
+        config: customConfig,
+      );
+      expect(evalRes, isNotNull);
+      expect(evalRes!.quadrant.className, 'q-low-sample');
+      expect(evalRes.quadrant.desc, contains('播放量 < 5000'));
+
+      final hiddenGemCriteria = formatQualityCriteria(
+        'q-hidden-gem',
+        config: customConfig,
+      );
+      expect(hiddenGemCriteria, contains('赞播比*权重 ≥ 12%'));
+      expect(hiddenGemCriteria, contains('赞播比*权重 ≥ 8%'));
+
+      final danmakuDefault = formatQualityCriteria('q-danmaku-carnival');
+      expect(danmakuDefault, contains('密度门槛调整 +15%'));
+      expect(danmakuDefault, isNot(contains('上调 +15%')));
+
+      final danmakuCustom = formatQualityCriteria(
+        'q-danmaku-carnival',
+        config: customConfig,
+      );
+      expect(danmakuCustom, contains('密度门槛调整 -10%'));
+      expect(danmakuCustom, isNot(contains('上调 -10%')));
+    });
   });
 }

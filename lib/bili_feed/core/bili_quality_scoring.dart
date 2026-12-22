@@ -547,11 +547,24 @@ String formatQualityCriteria(
           '藏播比*权重 ≥ ${_fmtPct(q.get('balancedMinNormFav'))}，赞 ≥ ${_fmtNum(q.get('balancedMinLike'))}，藏 ≥ ${_fmtNum(q.get('balancedMinFav'))}\n'
           '【特点】赞藏双优全面扎实，六边形无短板水准（时长/播放加权）';
     case 'q-hidden-gem':
-      return '((${_fmtNum(q.get('lowSampleGemMinPlay'))} ≤ 播放 < ${_fmtNum(q.get('lowSampleMaxPlay'))} 且 '
-          '(赞 ≥ ${_fmtNum(q.get('lowSampleGemMinLike'))} 或 藏 ≥ ${_fmtNum(q.get('lowSampleGemMinFav'))})) '
-          '或 (${_fmtNum(q.get('lowSampleMaxPlay'))} ≤ 播放 < ${_fmtNum(q.get('hiddenGemMaxPlay'))} 且 '
-          '赞 ≥ ${_fmtNum(q.get('hiddenGemMinLike'))}，藏 ≥ ${_fmtNum(q.get('hiddenGemMinFav'))}))，'
-          '且 (赞播比*权重 ≥ ${_fmtPct(q.get('hiddenGemMinNormLike'))} 或 藏播比*权重 ≥ ${_fmtPct(q.get('hiddenGemMinNormFav'))})\n'
+      final lowMinNormLike = q.get('lowSampleGemMinNormLike');
+      final lowMinNormFav = q.get('lowSampleGemMinNormFav');
+      final stdMinNormLike = q.get('hiddenGemMinNormLike');
+      final stdMinNormFav = q.get('hiddenGemMinNormFav');
+      final lowBranch =
+          '${_fmtNum(q.get('lowSampleGemMinPlay'))} ≤ 播放 < ${_fmtNum(q.get('lowSampleMaxPlay'))} 且 '
+          '(赞 ≥ ${_fmtNum(q.get('lowSampleGemMinLike'))} 或 藏 ≥ ${_fmtNum(q.get('lowSampleGemMinFav'))})';
+      final stdBranch =
+          '${_fmtNum(q.get('lowSampleMaxPlay'))} ≤ 播放 < ${_fmtNum(q.get('hiddenGemMaxPlay'))} 且 '
+          '赞 ≥ ${_fmtNum(q.get('hiddenGemMinLike'))}，藏 ≥ ${_fmtNum(q.get('hiddenGemMinFav'))}';
+      final sameRatioThresholds =
+          lowMinNormLike == stdMinNormLike && lowMinNormFav == stdMinNormFav;
+      final condition = sameRatioThresholds
+          ? '(($lowBranch) 或 ($stdBranch))，'
+                '且 (赞播比*权重 ≥ ${_fmtPct(stdMinNormLike)} 或 藏播比*权重 ≥ ${_fmtPct(stdMinNormFav)})'
+          : '($lowBranch 且 (赞播比*权重 ≥ ${_fmtPct(lowMinNormLike)} 或 藏播比*权重 ≥ ${_fmtPct(lowMinNormFav)})) '
+                '或 ($stdBranch 且 (赞播比*权重 ≥ ${_fmtPct(stdMinNormLike)} 或 藏播比*权重 ≥ ${_fmtPct(stdMinNormFav)}))';
+      return '$condition\n'
           '【特点】中小样本下的极高纯度遗珠，小众高分佳作（时长/播放加权）';
     case 'q-routine':
       return '播放 ≥ ${_fmtNum(q.get('lowSampleMaxPlay'))}，且未触碰避坑线 '
@@ -571,7 +584,7 @@ String formatQualityCriteria(
     case 'q-danmaku-carnival':
       return '弹幕密度 ≥ ${_fmtNum(q.get('danmakuHighDensity'))}条/分 且 弹幕 ≥ ${_fmtNum(q.get('danmakuHighCount'))}，'
           '或 弹幕总量 ≥ ${_fmtNum(q.get('danmakuUltraCount'))} 且密度 ≥ ${_fmtNum(q.get('danmakuUltraDensity'))}条/分'
-          '（娱乐分区密度门槛上调 ${_fmtDeltaPct(q.get('entDmDensityMult'))}）\n'
+          '（娱乐分区密度门槛调整 ${_fmtDeltaPct(q.get('entDmDensityMult'))}）\n'
           '【特点】弹幕高频如潮，高能互动、笑点或名场面聚集';
     case 'q-viral-short':
       return '时长 < ${_fmtSecFromMin(q.get('viralShortMaxDuration'))}，且 '
@@ -969,10 +982,10 @@ QualityQuadrant? getQualityQuadrant(
         desc: '小众高纯度佳品，播放虽少但互动扎实',
       );
     } else {
-      return const QualityQuadrant(
+      return QualityQuadrant(
         className: 'q-low-sample',
         tag: '🌱 样本较少',
-        desc: '数据样本量较少（播放量 < 3000），暂不作定性评级',
+        desc: '数据样本量较少（播放量 < ${_fmtNum(q.get('lowSampleMaxPlay'))}），暂不作定性评级',
       );
     }
   } else if (play >= q.get('lowSampleMaxPlay') &&
