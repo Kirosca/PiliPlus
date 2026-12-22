@@ -74,13 +74,24 @@ abstract final class BiliFilterEngine {
   }
 
   /// 顶层按 `|` 切分 OR 分支（例如 `A B | C` 会拆分为 `["A B", "C"]`）
+  /// 跳过单引号/双引号内部的 `|`，避免误切如 `"a|b" | c`
   static List<String> splitByTopLevelPipe(String str) {
     final branches = <String>[];
     final buffer = StringBuffer();
+    bool inQuote = false;
+    String quoteChar = '';
 
     for (int i = 0; i < str.length; i++) {
       final char = str[i];
-      if (char == '|') {
+      if (!inQuote && (char == '"' || char == "'")) {
+        inQuote = true;
+        quoteChar = char;
+        buffer.write(char);
+      } else if (inQuote && char == quoteChar) {
+        inQuote = false;
+        quoteChar = '';
+        buffer.write(char);
+      } else if (!inQuote && char == '|') {
         final segment = buffer.toString().trim();
         if (segment.isNotEmpty) branches.add(segment);
         buffer.clear();
@@ -291,13 +302,15 @@ abstract final class BiliFilterEngine {
     Set<String>? seenVideoIds,
   }) {
     final query = enableSyntax ? parseSearchQuery(keyword) : null;
+    final globalBlackMids = GlobalData().blackMids;
+    final prefBlackMids = Pref.blackMids;
 
     final filteredList = list.where((item) {
       // 0. 黑名单 UP 主与单视频黑名单一票否决（关闭筛选语法时依然生效）
       final authorMid = item.owner.mid;
       if (authorMid != null &&
-          (GlobalData().blackMids.contains(authorMid) ||
-              Pref.blackMids.contains(authorMid))) {
+          (globalBlackMids.contains(authorMid) ||
+              prefBlackMids.contains(authorMid))) {
         return false;
       }
       if (BiliVideoBlacklistService.isBlacklisted(item.bvid)) {
