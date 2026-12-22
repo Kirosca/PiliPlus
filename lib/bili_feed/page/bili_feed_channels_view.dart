@@ -342,8 +342,10 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                 channels.add(channel);
                 _channelRules[id] = initialRules;
                 await _saveChannels();
+                if (dialogCtx.mounted) {
+                  Navigator.of(dialogCtx).pop();
+                }
                 if (!mounted) return;
-                Navigator.of(dialogCtx).pop();
                 setState(() {});
                 _openChannelRules(channel);
               },
@@ -352,6 +354,11 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
           ],
         );
       },
+    ).whenComplete(
+      () => Future<void>.delayed(
+        const Duration(milliseconds: 300),
+        nameController.dispose,
+      ),
     );
   }
 
@@ -391,8 +398,10 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                 }
                 channel.name = newName;
                 await _saveChannels();
+                if (dialogCtx.mounted) {
+                  Navigator.of(dialogCtx).pop();
+                }
                 if (!mounted) return;
-                Navigator.of(dialogCtx).pop();
                 setState(() {});
               },
               child: const Text('保存'),
@@ -400,6 +409,11 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
           ],
         );
       },
+    ).whenComplete(
+      () => Future<void>.delayed(
+        const Duration(milliseconds: 300),
+        nameController.dispose,
+      ),
     );
   }
 

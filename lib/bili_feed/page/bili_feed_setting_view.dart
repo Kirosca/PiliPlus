@@ -588,6 +588,11 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
           ],
         );
       },
+    ).whenComplete(
+      () => Future<void>.delayed(
+        const Duration(milliseconds: 300),
+        textController.dispose,
+      ),
     );
   }
 
