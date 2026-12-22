@@ -12,7 +12,6 @@ import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
-import 'package:flutter/gestures.dart' show TapGestureRecognizer;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:material_ui/material_ui.dart';
@@ -30,13 +29,22 @@ abstract final class BiliUpdate {
           extra: {'account': const NoAccount()},
         ),
       );
-      if (res.data is Map || res.data.isEmpty) {
+      if (res.data is! List || (res.data as List).isEmpty) {
         if (!isAuto) {
           SmartDialog.showToast('检查更新失败，GitHub接口未返回数据，请检查网络');
         }
         return;
       }
-      final data = res.data[0];
+      final releases = (res.data as List).whereType<Map>().where(
+        (e) => e['draft'] != true && e['prerelease'] != true,
+      );
+      if (releases.isEmpty) {
+        if (!isAuto) {
+          SmartDialog.showToast('已是最新版本');
+        }
+        return;
+      }
+      final data = releases.first;
       final int latest =
           DateTime.parse(data['created_at']).millisecondsSinceEpoch ~/ 1000;
       if (BuildConfig.buildTime >= latest) {
@@ -48,6 +56,9 @@ abstract final class BiliUpdate {
       }
     } catch (e) {
       if (kDebugMode) debugPrint('failed to check update: $e');
+      if (!isAuto) {
+        SmartDialog.showToast('检查更新失败，请检查网络连接');
+      }
     }
   }
 
@@ -539,16 +550,21 @@ abstract final class BiliUpdate {
         final linkText = match.group(2)!;
         final linkUrl = match.group(3)!;
         spans.add(
-          TextSpan(
-            text: linkText,
-            style: TextStyle(
-              color: colorScheme.primary,
-              fontWeight: isBold ? FontWeight.bold : FontWeight.w600,
-              decoration: TextDecoration.underline,
-              decorationColor: colorScheme.primary,
+          WidgetSpan(
+            alignment: PlaceholderAlignment.baseline,
+            baseline: TextBaseline.alphabetic,
+            child: GestureDetector(
+              onTap: () => PageUtils.launchURL(linkUrl),
+              child: Text(
+                linkText,
+                style: TextStyle(
+                  color: colorScheme.primary,
+                  fontWeight: isBold ? FontWeight.bold : FontWeight.w600,
+                  decoration: TextDecoration.underline,
+                  decorationColor: colorScheme.primary,
+                ),
+              ),
             ),
-            recognizer: TapGestureRecognizer()
-              ..onTap = () => PageUtils.launchURL(linkUrl),
           ),
         );
       } else if (match.group(4) != null) {
