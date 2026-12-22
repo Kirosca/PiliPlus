@@ -1,5 +1,6 @@
 import 'package:PiliPlus/bili_feed/core/bili_feed_request_scheduler.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_channel.dart';
+import 'package:PiliPlus/bili_feed/model/bili_feed_preset_templates.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
 import 'package:PiliPlus/bili_feed/page/bili_feed_controller.dart';
 import 'package:PiliPlus/bili_feed/page/bili_feed_setting_view.dart';
@@ -113,6 +114,182 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
             setState(() {});
           }
         });
+  }
+
+  Future<void> _addPresetTemplate(BiliFeedPresetTemplate template) async {
+    final id = '${DateTime.now().millisecondsSinceEpoch}_${template.id}';
+    final channel = template.buildChannel(
+      id: id,
+      order: channels.length,
+    );
+    final initialRules = template.buildRules(id);
+    await BiliFeedStorage.saveRules(initialRules, channelId: id);
+    channels.add(channel);
+    _channelRules[id] = initialRules;
+    await _saveChannels();
+    if (mounted) {
+      setState(() {});
+    }
+    SmartDialog.showToast('已添加频道「${template.name}」');
+  }
+
+  void _showPresetTemplatesSheet() {
+    showModalBottomSheet(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      showDragHandle: true,
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+      ),
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            final colorScheme = ColorScheme.of(context);
+            final viewPadding = MediaQuery.viewPaddingOf(context);
+            final existingNames = channels.map((c) => c.name.trim()).toSet();
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        '预设频道模板库',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '一键添加开箱即用的精选选推频道，添加后可随时自由编辑规则或删除。',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1),
+                Expanded(
+                  child: ListView.separated(
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      12,
+                      16,
+                      16 + viewPadding.bottom,
+                    ),
+                    itemCount: biliFeedPresetTemplates.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemBuilder: (context, index) {
+                      final tpl = biliFeedPresetTemplates[index];
+                      final isAdded = existingNames.contains(tpl.name);
+                      final badges = tpl.filterBadges;
+                      return Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: colorScheme.surfaceContainerHighest.withValues(
+                            alpha: 0.35,
+                          ),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        tpl.name,
+                                        style: const TextStyle(
+                                          fontSize: 14.5,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        tpl.description,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: colorScheme.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                isAdded
+                                    ? OutlinedButton(
+                                        onPressed: () async {
+                                          await _addPresetTemplate(tpl);
+                                          if (sheetCtx.mounted) {
+                                            setSheetState(() {});
+                                          }
+                                        },
+                                        style: OutlinedButton.styleFrom(
+                                          visualDensity: VisualDensity.compact,
+                                        ),
+                                        child: const Text('已添加'),
+                                      )
+                                    : FilledButton.tonal(
+                                        onPressed: () async {
+                                          await _addPresetTemplate(tpl);
+                                          if (sheetCtx.mounted) {
+                                            setSheetState(() {});
+                                          }
+                                        },
+                                        style: FilledButton.styleFrom(
+                                          visualDensity: VisualDensity.compact,
+                                        ),
+                                        child: const Text('添加'),
+                                      ),
+                              ],
+                            ),
+                            if (badges.isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
+                                children: [
+                                  for (final b in badges)
+                                    _buildMetaBadge(
+                                      colorScheme,
+                                      label: b,
+                                      highlight: b == '仅精选',
+                                    ),
+                                ],
+                              ),
+                            ],
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                for (final kw in tpl.keywords)
+                                  _buildRuleChip(colorScheme, label: kw),
+                              ],
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
   }
 
   void _addChannel() {
@@ -335,6 +512,11 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
       appBar: AppBar(
         title: const Text('选推频道管理'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.auto_awesome_mosaic_outlined),
+            tooltip: '预设频道模板库',
+            onPressed: _showPresetTemplatesSheet,
+          ),
           IconButton(
             icon: const Icon(Icons.import_export_outlined),
             tooltip: '导入/导出全部频道文件',

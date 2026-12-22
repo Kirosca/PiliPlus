@@ -1,0 +1,81 @@
+import 'dart:io';
+
+import 'package:PiliPlus/bili_feed/model/bili_feed_channel.dart';
+import 'package:PiliPlus/bili_feed/model/bili_feed_preset_templates.dart';
+import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
+import 'package:PiliPlus/models/common/search/video_search_type.dart';
+import 'package:PiliPlus/utils/storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_ce/hive.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late Directory tempDir;
+
+  setUpAll(() async {
+    tempDir = await Directory.systemTemp.createTemp('bili_feed_presets_test_');
+    Hive.init(tempDir.path);
+    GStorage.setting = await Hive.openBox('setting');
+    GStorage.localCache = await Hive.openBox('localCache');
+  });
+
+  setUp(() async {
+    await GStorage.setting.clear();
+    await GStorage.localCache.clear();
+  });
+
+  tearDownAll(() async {
+    await Hive.close();
+    if (tempDir.existsSync()) {
+      await tempDir.delete(recursive: true);
+    }
+  });
+
+  group('选推预设频道模板库校验与持久化', () {
+    test('全部预设模板 ID 唯一、名称符合 5 字规范且规则均非空', () {
+      expect(biliFeedPresetTemplates.length, 8);
+      final ids = <String>{};
+      final names = <String>{};
+
+      for (final tpl in biliFeedPresetTemplates) {
+        expect(ids.add(tpl.id), isTrue, reason: '重复模板 ID: ${tpl.id}');
+        expect(names.add(tpl.name), isTrue, reason: '重复模板名称: ${tpl.name}');
+        expect(tpl.name.trim().isNotEmpty, isTrue);
+        expect(
+          tpl.name.length,
+          lessThanOrEqualTo(BiliFeedChannel.maxNameLength),
+          reason: '频道名超过 5 字上限: ${tpl.name}',
+        );
+        expect(tpl.description.trim().isNotEmpty, isTrue);
+        expect(tpl.keywords.length, greaterThanOrEqualTo(3));
+        for (final kw in tpl.keywords) {
+          expect(kw.trim().isNotEmpty, isTrue);
+        }
+      }
+    });
+
+    test('预设模板生成的频道与规则持久化往返完全一致', () async {
+      final aiTpl = biliFeedPresetTemplates.firstWhere(
+        (t) => t.id == 'ai_frontier',
+      );
+      final channel = aiTpl.buildChannel(id: 'ch_ai_test', order: 1);
+      final rules = aiTpl.buildRules(channel.id);
+
+      await BiliFeedStorage.saveChannels([channel]);
+      await BiliFeedStorage.saveRules(rules, channelId: channel.id);
+
+      final loadedChannel = BiliFeedStorage.getChannel('ch_ai_test');
+      expect(loadedChannel, isNotNull);
+      expect(loadedChannel!.name, 'AI前沿');
+      expect(loadedChannel.curatedOnlyEnabled, isTrue);
+      expect(loadedChannel.filterSyntaxEnabled, isTrue);
+      expect(loadedChannel.resolvedPubTimeType, VideoPubTimeType.halfYear);
+      expect(loadedChannel.resolvedZoneType, VideoZoneType.tech);
+      expect(loadedChannel.resolvedDurationType, VideoDurationType.all);
+
+      final loadedRules = BiliFeedStorage.getRules(channelId: 'ch_ai_test');
+      expect(loadedRules.map((r) => r.keyword).toList(), aiTpl.keywords);
+    });
+  });
+}
