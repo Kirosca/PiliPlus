@@ -282,6 +282,25 @@ abstract final class BiliFilterEngine {
     return ChineseConverter.toSimplified(stripped);
   }
 
+  static final RegExp _pureDigitsRe = RegExp(r'^\d+$');
+
+  /// 判断作者条件（`@UP主` 或 `@纯数字UID`）是否命中视频作者
+  static bool _matchesAuthorToken(
+    FilterToken token, {
+    required String videoAuthor,
+    required int? authorMid,
+  }) {
+    if (_pureDigitsRe.hasMatch(token.val) &&
+        authorMid != null &&
+        authorMid > 0 &&
+        authorMid.toString() == token.val) {
+      return true;
+    }
+    return token.isExact
+        ? (videoAuthor == token.val)
+        : videoAuthor.contains(token.val);
+  }
+
   /// 搜索视频列表的二级精确过滤（2.2 布尔引擎：NOT 优先 -> OR 分支 -> AND 分支内全匹配）
   static List<SearchVideoItemModel> filterSearchVideos(
     List<SearchVideoItemModel> list, {
@@ -322,9 +341,11 @@ abstract final class BiliFilterEngine {
             case FilterTarget.title:
               if (videoTitle.contains(ex.val)) return false;
             case FilterTarget.author:
-              if (ex.isExact
-                  ? (videoAuthor == ex.val)
-                  : videoAuthor.contains(ex.val)) {
+              if (_matchesAuthorToken(
+                ex,
+                videoAuthor: videoAuthor,
+                authorMid: authorMid,
+              )) {
                 return false;
               }
             case FilterTarget.tag:
@@ -369,9 +390,11 @@ abstract final class BiliFilterEngine {
             final authorMatch =
                 authorConds.isEmpty ||
                 authorConds.any(
-                  (c) => c.isExact
-                      ? videoAuthor == c.val
-                      : videoAuthor.contains(c.val),
+                  (c) => _matchesAuthorToken(
+                    c,
+                    videoAuthor: videoAuthor,
+                    authorMid: authorMid,
+                  ),
                 );
             return authorMatch;
           });
