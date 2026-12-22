@@ -294,93 +294,62 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
 
   void _addChannel() {
     final nameController = TextEditingController();
-    bool useDefaultTemplate = false;
 
     showDialog(
       context: context,
       builder: (dialogCtx) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              title: const Text('新建选推频道'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: nameController,
-                    autofocus: true,
-                    maxLength: BiliFeedChannel.maxNameLength,
-                    decoration: const InputDecoration(
-                      labelText: '频道名称（显示在首页顶部 Tab）',
-                      hintText: '示例：科技、摄影、学习',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: useDefaultTemplate,
-                    title: const Text(
-                      '默认模板',
-                      style: TextStyle(fontSize: 14),
-                    ),
-                    subtitle: const Text(
-                      '@影视飓风 / TED 演讲 / 斯坦福',
-                      style: TextStyle(fontSize: 12),
-                    ),
-                    onChanged: (val) {
-                      setDialogState(() {
-                        useDefaultTemplate = val ?? false;
-                      });
-                    },
-                  ),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(dialogCtx).pop(),
-                  child: const Text('取消'),
-                ),
-                FilledButton(
-                  onPressed: () async {
-                    final name = nameController.text.trim();
-                    if (name.isEmpty) {
-                      SmartDialog.showToast('请输入频道名称');
-                      return;
-                    }
-                    if (name.length > BiliFeedChannel.maxNameLength) {
-                      SmartDialog.showToast(
-                        '频道名称最多 ${BiliFeedChannel.maxNameLength} 个字',
-                      );
-                      return;
-                    }
-                    final id = DateTime.now().millisecondsSinceEpoch.toString();
-                    final channel = BiliFeedChannel(
-                      id: id,
-                      name: name,
-                      enabled: true,
-                      order: channels.length,
-                    );
-                    final initialRules = useDefaultTemplate
-                        ? BiliFeedStorage.buildDefaultRulesForChannel(id)
-                        : <BiliFeedRule>[];
-                    await BiliFeedStorage.saveRules(
-                      initialRules,
-                      channelId: id,
-                    );
-                    channels.add(channel);
-                    _channelRules[id] = initialRules;
-                    await _saveChannels();
-                    if (!mounted) return;
-                    Navigator.of(dialogCtx).pop();
-                    setState(() {});
-                    _openChannelRules(channel);
-                  },
-                  child: const Text('创建并配置规则'),
-                ),
-              ],
-            );
-          },
+        return AlertDialog(
+          title: const Text('新建选推频道'),
+          content: TextField(
+            controller: nameController,
+            autofocus: true,
+            maxLength: BiliFeedChannel.maxNameLength,
+            decoration: const InputDecoration(
+              labelText: '频道名称（显示在首页顶部 Tab）',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogCtx).pop(),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final name = nameController.text.trim();
+                if (name.isEmpty) {
+                  SmartDialog.showToast('请输入频道名称');
+                  return;
+                }
+                if (name.length > BiliFeedChannel.maxNameLength) {
+                  SmartDialog.showToast(
+                    '频道名称最多 ${BiliFeedChannel.maxNameLength} 个字',
+                  );
+                  return;
+                }
+                final id = DateTime.now().millisecondsSinceEpoch.toString();
+                final channel = BiliFeedChannel(
+                  id: id,
+                  name: name,
+                  enabled: true,
+                  order: channels.length,
+                );
+                final initialRules = <BiliFeedRule>[];
+                await BiliFeedStorage.saveRules(
+                  initialRules,
+                  channelId: id,
+                );
+                channels.add(channel);
+                _channelRules[id] = initialRules;
+                await _saveChannels();
+                if (!mounted) return;
+                Navigator.of(dialogCtx).pop();
+                setState(() {});
+                _openChannelRules(channel);
+              },
+              child: const Text('创建并配置规则'),
+            ),
+          ],
         );
       },
     );

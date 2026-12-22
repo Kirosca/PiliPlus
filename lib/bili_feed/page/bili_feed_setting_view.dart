@@ -827,6 +827,38 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
                   ),
                   onTap: () => _setUseFilterSyntax(!_useFilterSyntax),
                 ),
+                if (Pref.qualityBadgeEnabled) ...[
+                  const Divider(height: 1, indent: 22, endIndent: 22),
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 22),
+                    leading: Icon(
+                      _onlyCuratedQuality
+                          ? Icons.verified_rounded
+                          : Icons.verified_outlined,
+                      size: 20,
+                      color: _onlyCuratedQuality
+                          ? colorScheme.primary
+                          : colorScheme.onSurfaceVariant,
+                    ),
+                    title: const Text('仅精选'),
+                    subtitle: Text(
+                      '仅展示精选品级视频',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    trailing: Transform.scale(
+                      scale: 0.8,
+                      alignment: .centerRight,
+                      child: Switch(
+                        value: _onlyCuratedQuality,
+                        onChanged: _setOnlyCuratedQuality,
+                      ),
+                    ),
+                    onTap: () => _setOnlyCuratedQuality(!_onlyCuratedQuality),
+                  ),
+                ],
                 const Divider(height: 1, indent: 22, endIndent: 22),
                 ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 22),
@@ -860,38 +892,6 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
                   ),
                   onTap: _editSearchFilter,
                 ),
-                if (Pref.qualityBadgeEnabled) ...[
-                  const Divider(height: 1, indent: 22, endIndent: 22),
-                  ListTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 22),
-                    leading: Icon(
-                      _onlyCuratedQuality
-                          ? Icons.verified_rounded
-                          : Icons.verified_outlined,
-                      size: 20,
-                      color: _onlyCuratedQuality
-                          ? colorScheme.primary
-                          : colorScheme.onSurfaceVariant,
-                    ),
-                    title: const Text('仅精选'),
-                    subtitle: Text(
-                      '仅展示精选品级视频，自动过滤常规与低质预警内容',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    trailing: Transform.scale(
-                      scale: 0.8,
-                      alignment: .centerRight,
-                      child: Switch(
-                        value: _onlyCuratedQuality,
-                        onChanged: _setOnlyCuratedQuality,
-                      ),
-                    ),
-                    onTap: () => _setOnlyCuratedQuality(!_onlyCuratedQuality),
-                  ),
-                ],
                 const Divider(height: 1),
               ],
             ),

@@ -28,19 +28,6 @@ List<SettingsModel> get customSettings => [
     subtitle: '统一开关、标签可见范围与封面显性评分',
     leading: const Icon(Icons.workspace_premium_outlined),
   ),
-  SwitchModel(
-    title: '封面观看进度条',
-    subtitle: '在全站通用视频卡片封面底部展示已看进度（需登录）',
-    leading: const Icon(Icons.history_toggle_off_rounded),
-    setKey: SettingBoxKey.showHistoryProgress,
-    defaultVal: true,
-    onChanged: (value) {
-      if (value && !Accounts.history.isLogin) {
-        SmartDialog.showToast('当前未登录，登录后将自动同步观看历史进度');
-      }
-      BiliHistoryProgressService.instance.onToggleChanged(value);
-    },
-  ),
   GroupSwitchModel(
     title: '一键开关评论',
     subtitle: '视频/番剧/动态/专栏评论',
@@ -67,5 +54,18 @@ List<SettingsModel> get customSettings => [
       SettingBoxKey.showDanmakuControls,
       SettingBoxKey.enableShowLiveDanmaku,
     ],
+  ),
+  SwitchModel(
+    title: '封面观看进度条',
+    subtitle: '视频底部展示已看进度（需登录）',
+    leading: const Icon(Icons.history_toggle_off_rounded),
+    setKey: SettingBoxKey.showHistoryProgress,
+    defaultVal: true,
+    onChanged: (value) {
+      if (value && !Accounts.history.isLogin) {
+        SmartDialog.showToast('当前未登录，登录后将自动同步观看历史进度');
+      }
+      BiliHistoryProgressService.instance.onToggleChanged(value);
+    },
   ),
 ];
