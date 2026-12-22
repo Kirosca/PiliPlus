@@ -302,15 +302,15 @@ abstract final class BiliFilterEngine {
     Set<String>? seenVideoIds,
   }) {
     final query = enableSyntax ? parseSearchQuery(keyword) : null;
-    final globalBlackMids = GlobalData().blackMids;
-    final prefBlackMids = Pref.blackMids;
+    Set<int>? globalBlackMids;
+    Set<int>? prefBlackMids;
 
     final filteredList = list.where((item) {
       // 0. 黑名单 UP 主与单视频黑名单一票否决（关闭筛选语法时依然生效）
       final authorMid = item.owner.mid;
       if (authorMid != null &&
-          (globalBlackMids.contains(authorMid) ||
-              prefBlackMids.contains(authorMid))) {
+          ((globalBlackMids ??= GlobalData().blackMids).contains(authorMid) ||
+              (prefBlackMids ??= Pref.blackMids).contains(authorMid))) {
         return false;
       }
       if (BiliVideoBlacklistService.isBlacklisted(item.bvid)) {
