@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -190,6 +191,72 @@ void main() {
       BiliQualityRulesUpdater.init(triggerBackgroundFetch: false);
       expect(BiliQualityRulesUpdater.activeConfig.rulesVersion, '2026.12.25.1');
       expect(BiliQualityRulesUpdater.isUsingCachedRules, isTrue);
+    });
+
+    test('冷启动后台检查进行中手动点检查更新：复用在途请求并立即生效通知 UI', () async {
+      final gate = Completer<void>();
+      int fetchCallCount = 0;
+
+      BiliQualityRulesUpdater.debugFetcher = (
+        url, {
+        ifNoneMatch,
+        required cancelToken,
+        required timeout,
+      }) async {
+        fetchCallCount++;
+        await gate.future;
+        return QualityRulesFetchResponse(
+          statusCode: 200,
+          body: buildRulesJson('2026.12.26.1'),
+          etag: '"etag-26"',
+        );
+      };
+
+      final prevPrefsVer = BiliQualityPrefs.version.value;
+      final bgFuture = BiliQualityRulesUpdater.refreshInBackground();
+      final manualFuture = BiliQualityRulesUpdater.checkForUpdatesNow();
+
+      // 两者复用同一轮 3 源竞速，不应发起第二轮请求
+      expect(fetchCallCount, BiliQualityRulesUpdater.sources.length);
+
+      gate.complete();
+      final results = await Future.wait([bgFuture, manualFuture]);
+      final bgRes = results[0];
+      final manualRes = results[1];
+
+      expect(bgRes.status, QualityRulesCheckStatus.updated);
+      expect(manualRes.status, QualityRulesCheckStatus.updated);
+      expect(manualRes.version, '2026.12.26.1');
+      expect(BiliQualityRulesUpdater.activeConfig.rulesVersion, '2026.12.26.1');
+      expect(BiliQualityRulesUpdater.pendingNextLaunchVersion, isNull);
+      expect(BiliQualityRulesUpdater.isLatestConfirmed, isTrue);
+      expect(BiliQualityPrefs.version.value, prevPrefsVer + 1);
+    });
+
+    test('冷启动后台检查失败时并发的手动检查如实返回 failed', () async {
+      final gate = Completer<void>();
+      int fetchCallCount = 0;
+
+      BiliQualityRulesUpdater.debugFetcher = (
+        url, {
+        ifNoneMatch,
+        required cancelToken,
+        required timeout,
+      }) async {
+        fetchCallCount++;
+        await gate.future;
+        return const QualityRulesFetchResponse(statusCode: 500);
+      };
+
+      final bgFuture = BiliQualityRulesUpdater.refreshInBackground();
+      final manualFuture = BiliQualityRulesUpdater.checkForUpdatesNow();
+      expect(fetchCallCount, BiliQualityRulesUpdater.sources.length);
+
+      gate.complete();
+      final results = await Future.wait([bgFuture, manualFuture]);
+      expect(results[0].status, QualityRulesCheckStatus.failed);
+      expect(results[1].status, QualityRulesCheckStatus.failed);
+      expect(BiliQualityRulesUpdater.isLatestConfirmed, isFalse);
     });
 
     test('携带 If-None-Match 收到 304 返回 alreadyLatest 且零正文开销', () async {

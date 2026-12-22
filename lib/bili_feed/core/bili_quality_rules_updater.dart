@@ -122,7 +122,7 @@ abstract final class BiliQualityRulesUpdater {
   static final RxInt stateVersion = 0.obs;
 
   static bool _initialized = false;
-  static bool _checking = false;
+  static Future<QualityRulesCheckResult>? _inFlightCheck;
 
   /// 仅供单元测试覆盖网络请求与存储
   @visibleForTesting
@@ -137,7 +137,7 @@ abstract final class BiliQualityRulesUpdater {
     _isLatestConfirmed = false;
     _lastCheckAtMs = null;
     _initialized = false;
-    _checking = false;
+    _inFlightCheck = null;
     debugFetcher = null;
     stateVersion.value++;
   }
@@ -248,105 +248,75 @@ abstract final class BiliQualityRulesUpdater {
   static Future<QualityRulesCheckResult> checkForUpdatesNow() =>
       _performFetch(applyImmediately: true, useEtag: true);
 
+  static void _applyPendingUpdate() {
+    _loadFromCache();
+    _pendingNextLaunchVersion = null;
+    _isLatestConfirmed = true;
+    BiliQualityPrefs.notifyChanged();
+    stateVersion.value++;
+  }
+
   static Future<QualityRulesCheckResult> _performFetch({
     required bool applyImmediately,
     required bool useEtag,
   }) async {
-    if (_checking) {
-      return QualityRulesCheckResult(
-        status: QualityRulesCheckStatus.alreadyLatest,
-        version: activeConfig.rulesVersion,
-      );
-    }
-    _checking = true;
-    try {
-      final cachedEtag = useEtag ? _readCachedEtag() : null;
-      final raceResult = await _raceSources(ifNoneMatch: cachedEtag);
-      _recordCheckTime();
-
-      if (raceResult == null) {
-        _isLatestConfirmed = false;
-        stateVersion.value++;
-        return QualityRulesCheckResult(
-          status: QualityRulesCheckStatus.failed,
-          version: activeConfig.rulesVersion,
-          error: '所有规则源均请求超时或不可用',
-        );
-      }
-
-      if (raceResult.notModified) {
-        // 若后台之前已落盘过更新版本，手动检查时顺手激活
-        if (applyImmediately && _pendingNextLaunchVersion != null) {
-          _loadFromCache();
-          _pendingNextLaunchVersion = null;
-          _isLatestConfirmed = true;
-          BiliQualityPrefs.notifyChanged();
-          stateVersion.value++;
-          return QualityRulesCheckResult(
-            status: QualityRulesCheckStatus.updated,
-            version: activeConfig.rulesVersion,
-            sourceName: _activeSourceName ?? raceResult.sourceName,
-          );
-        }
-        _isLatestConfirmed = _pendingNextLaunchVersion == null;
-        stateVersion.value++;
-        return QualityRulesCheckResult(
-          status: QualityRulesCheckStatus.alreadyLatest,
-          version: activeConfig.rulesVersion,
-          sourceName: raceResult.sourceName,
-        );
-      }
-
-      final parsed = raceResult.config!;
-      final rawJson = raceResult.rawJson!;
-      final cmpBuiltin = compareQualityRulesVersion(
-        parsed.rulesVersion,
-        builtinQualityRulesVersion,
-      );
-      if (cmpBuiltin < 0) {
-        _isLatestConfirmed = true;
-        stateVersion.value++;
-        return QualityRulesCheckResult(
-          status: QualityRulesCheckStatus.alreadyLatest,
-          version: activeConfig.rulesVersion,
-          sourceName: raceResult.sourceName,
-        );
-      }
-
-      final cmpActive = compareQualityRulesVersion(
-        parsed.rulesVersion,
-        activeConfig.rulesVersion,
-      );
-
-      _saveCache(
-        rawJson: rawJson,
-        sourceName: raceResult.sourceName,
-        etag: raceResult.etag,
-      );
-
-      if (cmpActive > 0) {
-        if (applyImmediately) {
-          _setActiveConfig(parsed);
-          _isUsingCachedRules = true;
-          _activeSourceName = raceResult.sourceName;
-          _pendingNextLaunchVersion = null;
-          _isLatestConfirmed = true;
-          BiliQualityPrefs.notifyChanged();
-        } else {
-          _pendingNextLaunchVersion = parsed.rulesVersion;
-          _isLatestConfirmed = false;
-        }
-        stateVersion.value++;
+    final existing = _inFlightCheck;
+    if (existing != null) {
+      final result = await existing;
+      if (applyImmediately &&
+          result.status != QualityRulesCheckStatus.failed &&
+          _pendingNextLaunchVersion != null) {
+        _applyPendingUpdate();
         return QualityRulesCheckResult(
           status: QualityRulesCheckStatus.updated,
-          version: parsed.rulesVersion,
-          sourceName: raceResult.sourceName,
+          version: activeConfig.rulesVersion,
+          sourceName: _activeSourceName ?? result.sourceName,
         );
       }
+      return result;
+    }
 
-      // 版本号相等但可能更新了 ETag / 缓存，标记已是最新
+    final future = _runFetch(
+      applyImmediately: applyImmediately,
+      useEtag: useEtag,
+    );
+    _inFlightCheck = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_inFlightCheck, future)) {
+        _inFlightCheck = null;
+      }
+    }
+  }
+
+  static Future<QualityRulesCheckResult> _runFetch({
+    required bool applyImmediately,
+    required bool useEtag,
+  }) async {
+    final cachedEtag = useEtag ? _readCachedEtag() : null;
+    final raceResult = await _raceSources(ifNoneMatch: cachedEtag);
+    _recordCheckTime();
+
+    if (raceResult == null) {
+      _isLatestConfirmed = false;
+      stateVersion.value++;
+      return QualityRulesCheckResult(
+        status: QualityRulesCheckStatus.failed,
+        version: activeConfig.rulesVersion,
+        error: '所有规则源均请求超时或不可用',
+      );
+    }
+
+    if (raceResult.notModified) {
+      // 若后台之前已落盘过更新版本，手动检查时顺手激活
       if (applyImmediately && _pendingNextLaunchVersion != null) {
-        _pendingNextLaunchVersion = null;
+        _applyPendingUpdate();
+        return QualityRulesCheckResult(
+          status: QualityRulesCheckStatus.updated,
+          version: activeConfig.rulesVersion,
+          sourceName: _activeSourceName ?? raceResult.sourceName,
+        );
       }
       _isLatestConfirmed = _pendingNextLaunchVersion == null;
       stateVersion.value++;
@@ -355,9 +325,66 @@ abstract final class BiliQualityRulesUpdater {
         version: activeConfig.rulesVersion,
         sourceName: raceResult.sourceName,
       );
-    } finally {
-      _checking = false;
     }
+
+    final parsed = raceResult.config!;
+    final rawJson = raceResult.rawJson!;
+    final cmpBuiltin = compareQualityRulesVersion(
+      parsed.rulesVersion,
+      builtinQualityRulesVersion,
+    );
+    if (cmpBuiltin < 0) {
+      _isLatestConfirmed = true;
+      stateVersion.value++;
+      return QualityRulesCheckResult(
+        status: QualityRulesCheckStatus.alreadyLatest,
+        version: activeConfig.rulesVersion,
+        sourceName: raceResult.sourceName,
+      );
+    }
+
+    final cmpActive = compareQualityRulesVersion(
+      parsed.rulesVersion,
+      activeConfig.rulesVersion,
+    );
+
+    _saveCache(
+      rawJson: rawJson,
+      sourceName: raceResult.sourceName,
+      etag: raceResult.etag,
+    );
+
+    if (cmpActive > 0) {
+      if (applyImmediately) {
+        _setActiveConfig(parsed);
+        _isUsingCachedRules = true;
+        _activeSourceName = raceResult.sourceName;
+        _pendingNextLaunchVersion = null;
+        _isLatestConfirmed = true;
+        BiliQualityPrefs.notifyChanged();
+      } else {
+        _pendingNextLaunchVersion = parsed.rulesVersion;
+        _isLatestConfirmed = false;
+      }
+      stateVersion.value++;
+      return QualityRulesCheckResult(
+        status: QualityRulesCheckStatus.updated,
+        version: parsed.rulesVersion,
+        sourceName: raceResult.sourceName,
+      );
+    }
+
+    // 版本号相等但可能更新了 ETag / 缓存，标记已是最新
+    if (applyImmediately && _pendingNextLaunchVersion != null) {
+      _pendingNextLaunchVersion = null;
+    }
+    _isLatestConfirmed = _pendingNextLaunchVersion == null;
+    stateVersion.value++;
+    return QualityRulesCheckResult(
+      status: QualityRulesCheckStatus.alreadyLatest,
+      version: activeConfig.rulesVersion,
+      sourceName: raceResult.sourceName,
+    );
   }
 
   /// 3 源并发 3 秒竞速：首个返回合法 JSON（或 304）即胜出并取消其余慢请求
