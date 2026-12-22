@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 
+import 'package:PiliPlus/bili_feed/core/bili_history_progress_service.dart';
 import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/flutter/pop_scope.dart';
@@ -370,6 +371,33 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     removeObserverMobile(this);
 
     super.dispose();
+  }
+
+  @override
+  void didPop() {
+    super.didPop();
+    final ctr = plPlayerController ?? videoDetailController.plPlayerController;
+    final played = videoDetailController.playedTime;
+    if (!videoDetailController.isFileSource &&
+        !ctr.isLive &&
+        ctr.enableHeart &&
+        !ctr.playerStatus.isCompleted &&
+        played != null) {
+      final durationMs =
+          videoDetailController.data.timeLength ?? ctr.durationInMilliseconds;
+      final progress =
+          durationMs > 0 && (durationMs - played.inMilliseconds).abs() <= 1000
+          ? -1
+          : played.inSeconds;
+      if (progress != 0) {
+        BiliHistoryProgressService.instance.recordLocalProgress(
+          bvid: videoDetailController.bvid,
+          progress: progress,
+          duration: durationMs > 0 ? durationMs ~/ 1000 : null,
+          flushImmediately: true,
+        );
+      }
+    }
   }
 
   @override

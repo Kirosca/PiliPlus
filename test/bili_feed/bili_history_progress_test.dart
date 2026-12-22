@@ -314,5 +314,100 @@ void main() {
       expect(service.latestViewAt, 0);
       expect(service.progressRatioFor('BV1ACC2'), isNull);
     });
+
+    test('按 bvid 细粒度订阅隔离：更新 A 不触发 B 回调且不递增全局 version，release 归零自动清理', () {
+      final service = BiliHistoryProgressService.instance;
+      final notifierA = service.acquireBvidNotifier('BV1CARD_A')!;
+      final notifierA2 = service.acquireBvidNotifier('bv1card_a')!;
+      final notifierB = service.acquireBvidNotifier('BV1CARD_B')!;
+      expect(identical(notifierA, notifierA2), isTrue);
+      expect(service.activeBvidNotifierCount, 2);
+
+      int callsA = 0;
+      int callsB = 0;
+      void listenerA() => callsA++;
+      void listenerB() => callsB++;
+      notifierA.addListener(listenerA);
+      notifierB.addListener(listenerB);
+
+      final globalVersionBefore = BiliHistoryProgressService.version.value;
+      service.recordLocalProgress(
+        bvid: 'BV1CARD_A',
+        progress: 45,
+        duration: 100,
+      );
+
+      expect(callsA, 1);
+      expect(callsB, 0);
+      expect(BiliHistoryProgressService.version.value, globalVersionBefore);
+
+      notifierA.removeListener(listenerA);
+      notifierB.removeListener(listenerB);
+      service.releaseBvidNotifier('BV1CARD_A');
+      expect(service.activeBvidNotifierCount, 2);
+      service.releaseBvidNotifier('BV1CARD_A');
+      expect(service.activeBvidNotifierCount, 1);
+      service.releaseBvidNotifier('BV1CARD_B');
+      expect(service.activeBvidNotifierCount, 0);
+    });
+
+    test('写盘节流在窗口内延迟落盘，flushImmediately / progress==-1 / flushCache 立即落盘', () async {
+      final service = BiliHistoryProgressService.instance
+        ..debugSaveThrottle = const Duration(milliseconds: 60)
+        ..recordLocalProgress(
+          bvid: 'BV1THROTTLE',
+          progress: 20,
+          duration: 100,
+          flushImmediately: false,
+        );
+
+      // 节流窗口内尚未写盘
+      expect(GStorage.localCache.get('bili_history_progress_123456'), isNull);
+
+      // 等待节流 Timer 到期后自动落盘
+      await Future<void>.delayed(const Duration(milliseconds: 90));
+      final saved1 =
+          GStorage.localCache.get('bili_history_progress_123456') as String?;
+      expect(saved1, isNotNull);
+      expect(saved1, contains('bv1throttle'));
+
+      // 再次节流写入后调用 flushCache 立即落盘
+      service.recordLocalProgress(
+        bvid: 'BV1FLUSH',
+        progress: 30,
+        duration: 100,
+        flushImmediately: false,
+      );
+      final beforeFlush =
+          GStorage.localCache.get('bili_history_progress_123456') as String;
+      expect(beforeFlush, isNot(contains('bv1flush')));
+
+      service.flushCache();
+      final afterFlush =
+          GStorage.localCache.get('bili_history_progress_123456') as String;
+      expect(afterFlush, contains('bv1flush'));
+
+      // flushImmediately: true 立即落盘
+      service.recordLocalProgress(
+        bvid: 'BV1IMMEDIATE',
+        progress: 40,
+        duration: 100,
+        flushImmediately: true,
+      );
+      final afterImmediate =
+          GStorage.localCache.get('bili_history_progress_123456') as String;
+      expect(afterImmediate, contains('bv1immediate'));
+
+      // progress == -1 自动立即落盘
+      service.recordLocalProgress(
+        bvid: 'BV1DONE',
+        progress: -1,
+        duration: 100,
+        flushImmediately: false,
+      );
+      final afterDone =
+          GStorage.localCache.get('bili_history_progress_123456') as String;
+      expect(afterDone, contains('bv1done'));
+    });
   });
 }

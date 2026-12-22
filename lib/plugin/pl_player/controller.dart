@@ -152,6 +152,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   int? _pgcType;
   VideoType _videoType = VideoType.ugc;
   int _heartDuration = 0;
+  bool _localProgressPreheated = false;
   int? width;
   int? height;
 
@@ -941,6 +942,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   ) async {
     isBuffering.value = false;
     _heartDuration = 0;
+    _localProgressPreheated = false;
     danmakuController?.clear();
 
     var player = _videoPlayerController;
@@ -1127,6 +1129,11 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
           this.position.value = posInSeconds;
 
+          if (!_localProgressPreheated && posInSeconds >= 1) {
+            _localProgressPreheated = true;
+            _preheatLocalProgress(posInSeconds);
+          }
+
           makeHeartBeat(posInSeconds);
         }
 
@@ -1226,6 +1233,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     if (_playerCount == 0) return;
 
     _heartDuration = position.inSeconds;
+    if (position.inSeconds > 0 && enableHeart) {
+      _localProgressPreheated = true;
+      _preheatLocalProgress(position.inSeconds);
+    }
 
     danmakuController?.clear();
     try {
@@ -1594,6 +1605,21 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   void removeStatusLister(ValueChanged<PlayerStatus> listener) =>
       _statusListeners.remove(listener);
 
+  void _preheatLocalProgress(int progressSeconds) {
+    if (isLive || !enableHeart || progressSeconds <= 0) return;
+    final resolvedBvid = _bvid?.toString();
+    if (resolvedBvid == null || resolvedBvid.isEmpty) return;
+    final durationSec = durationInMilliseconds > 0
+        ? (durationInMilliseconds ~/ 1000)
+        : null;
+    BiliHistoryProgressService.instance.recordLocalProgress(
+      bvid: resolvedBvid,
+      progress: progressSeconds,
+      duration: durationSec,
+      flushImmediately: false,
+    );
+  }
+
   // 记录播放记录
   Future<void>? makeHeartBeat(
     int progress, {
@@ -1619,10 +1645,12 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       final durationSec = durationInMilliseconds > 0
           ? (durationInMilliseconds ~/ 1000)
           : null;
+      final flushImmediately = isManual || type != HeartBeatType.playing;
       BiliHistoryProgressService.instance.recordLocalProgress(
         bvid: resolvedBvid,
         progress: progress,
         duration: durationSec,
+        flushImmediately: flushImmediately,
       );
       return VideoHttp.heartBeat(
         aid: aid ?? _aid,
@@ -1699,6 +1727,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     if (!_isCloseAll && _playerCount > 1) {
       _playerCount -= 1;
       _heartDuration = 0;
+      _localProgressPreheated = false;
       return;
     }
 

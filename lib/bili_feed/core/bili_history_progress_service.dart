@@ -44,6 +44,11 @@ typedef HistoryPageFetcher =
       int ps,
     });
 
+class _BvidSubscription {
+  final ValueNotifier<int> notifier = ValueNotifier<int>(0);
+  int refCount = 0;
+}
+
 /// 全站通用视频卡片观看历史进度服务
 ///
 /// - 按账号 `mid` 隔离持久化本地缓存（最多保留最近 1500 条）
@@ -60,6 +65,7 @@ class BiliHistoryProgressService {
   static const int maxInitialSyncPages = 20;
   static const int pageSize = 30;
   static const Duration defaultPageDelay = Duration(milliseconds: 350);
+  static const Duration defaultSaveThrottle = Duration(seconds: 30);
   static const String _cacheKeyPrefix = 'bili_history_progress_';
 
   /// 供 `CoverHistoryProgressBar` 局部响应式监听
@@ -83,14 +89,17 @@ class BiliHistoryProgressService {
   }
 
   final Map<String, HistoryProgressEntry> _entries = {};
+  final Map<String, _BvidSubscription> _bvidSubscriptions = {};
   int? _loadedMid;
   int _latestViewAt = 0;
   bool _isSyncing = false;
   int? _syncingMid;
   int _syncGeneration = 0;
   bool _abortRequested = false;
+  Timer? _saveTimer;
+  int? _dirtyMid;
 
-  /// 仅供单元测试覆盖分页拉取、账号 mid 与翻页间隔
+  /// 仅供单元测试覆盖分页拉取、账号 mid、翻页间隔与写盘节流间隔
   @visibleForTesting
   HistoryPageFetcher? debugFetchPage;
 
@@ -101,6 +110,9 @@ class BiliHistoryProgressService {
   Duration? debugPageDelay;
 
   @visibleForTesting
+  Duration? debugSaveThrottle;
+
+  @visibleForTesting
   bool? debugEnabledOverride;
 
   bool get isEnabled => debugEnabledOverride ?? Pref.showHistoryProgress;
@@ -108,6 +120,51 @@ class BiliHistoryProgressService {
   int get cachedCount => _entries.length;
 
   int get latestViewAt => _latestViewAt;
+
+  @visibleForTesting
+  int get activeBvidNotifierCount => _bvidSubscriptions.length;
+
+  /// 为指定 `bvid` 获取细粒度进度监听（须与 [releaseBvidNotifier] 成对调用）
+  ValueNotifier<int>? acquireBvidNotifier(String? bvid) {
+    final key = _normalizeBvid(bvid);
+    if (key.isEmpty) return null;
+    final sub = _bvidSubscriptions.putIfAbsent(key, _BvidSubscription.new);
+    sub.refCount++;
+    return sub.notifier;
+  }
+
+  /// 释放指定 `bvid` 的细粒度进度监听，引用计数归零时销毁并移除
+  void releaseBvidNotifier(String? bvid) {
+    final key = _normalizeBvid(bvid);
+    if (key.isEmpty) return;
+    final sub = _bvidSubscriptions[key];
+    if (sub == null) return;
+    sub.refCount--;
+    if (sub.refCount <= 0) {
+      _bvidSubscriptions.remove(key);
+      sub.notifier.dispose();
+    }
+  }
+
+  void _notifyBvidChanged(String key) {
+    final sub = _bvidSubscriptions[key];
+    if (sub == null) return;
+    final notifier = sub.notifier;
+    try {
+      final binding = SchedulerBinding.instance;
+      if (binding.schedulerPhase != SchedulerPhase.idle) {
+        binding.addPostFrameCallback((_) {
+          if (_bvidSubscriptions[key]?.notifier == notifier) {
+            notifier.value++;
+          }
+        });
+        return;
+      }
+    } catch (_) {
+      // 纯 Dart 单测未初始化 SchedulerBinding 时直接同步递增
+    }
+    notifier.value++;
+  }
 
   static String _normalizeBvid(String? bvid) =>
       (bvid ?? '').trim().toLowerCase();
@@ -159,6 +216,9 @@ class BiliHistoryProgressService {
   }
 
   void _loadCacheForMid(int mid) {
+    if (_dirtyMid != null && _dirtyMid == _loadedMid && _loadedMid != mid) {
+      flushCache();
+    }
     _loadedMid = mid;
     _entries.clear();
     _latestViewAt = 0;
@@ -205,6 +265,36 @@ class BiliHistoryProgressService {
       });
       GStorage.localCache.put('$_cacheKeyPrefix$mid', payload);
     } catch (_) {}
+  }
+
+  void _cancelSaveTimer() {
+    _saveTimer?.cancel();
+    _saveTimer = null;
+  }
+
+  void _scheduleSaveForMid(int mid) {
+    _dirtyMid = mid;
+    if (_saveTimer?.isActive == true) return;
+    final throttle = debugSaveThrottle ?? defaultSaveThrottle;
+    if (throttle <= Duration.zero) {
+      flushCache();
+      return;
+    }
+    _saveTimer = Timer(throttle, () {
+      _saveTimer = null;
+      flushCache();
+    });
+  }
+
+  /// 立即将待落盘的本地进度缓存写入磁盘并取消节流 Timer
+  void flushCache() {
+    _cancelSaveTimer();
+    final mid = _dirtyMid;
+    if (mid == null) return;
+    _dirtyMid = null;
+    if (_loadedMid == mid) {
+      _saveCacheForMid(mid);
+    }
   }
 
   /// 启动或开启开关时加载本地缓存并温和执行增量同步
@@ -318,6 +408,8 @@ class BiliHistoryProgressService {
           _latestViewAt = newestSeenViewAt;
         }
         if (anyUpdated || newestSeenViewAt > prevLatestViewAt) {
+          _cancelSaveTimer();
+          _dirtyMid = null;
           _saveCacheForMid(mid);
           _notifyVersionChanged();
         }
@@ -330,11 +422,12 @@ class BiliHistoryProgressService {
     }
   }
 
-  /// 播放器上报心跳时即时写入本地观看进度，返回列表立刻可见
+  /// 播放器心跳/预热/退场时即时写入本地观看进度，仅刷新目标 `bvid` 卡片
   void recordLocalProgress({
     required String? bvid,
     required int progress,
     int? duration,
+    bool flushImmediately = false,
   }) {
     if (!isEnabled) return;
     final key = _normalizeBvid(bvid);
@@ -354,14 +447,26 @@ class BiliHistoryProgressService {
       duration: resolvedDuration,
       viewAt: nowSec,
     );
-    _saveCacheForMid(mid);
-    _notifyVersionChanged();
+    if (flushImmediately || progress == -1) {
+      _cancelSaveTimer();
+      _dirtyMid = null;
+      _saveCacheForMid(mid);
+    } else {
+      _scheduleSaveForMid(mid);
+    }
+    _notifyBvidChanged(key);
   }
 
   /// 响应账号登录、退出或心跳账号切换
   void onAccountChanged() {
     final mid = _currentMid();
     if (mid == _loadedMid) return;
+    if (_dirtyMid != null && _dirtyMid == _loadedMid) {
+      flushCache();
+    } else {
+      _cancelSaveTimer();
+      _dirtyMid = null;
+    }
     _abortRequested = true;
     _syncGeneration++;
     _isSyncing = false;
@@ -384,6 +489,7 @@ class BiliHistoryProgressService {
   void onToggleChanged(bool enabled) {
     if (!enabled) {
       _abortRequested = true;
+      flushCache();
       _notifyVersionChanged();
     } else {
       _notifyVersionChanged();
@@ -393,6 +499,12 @@ class BiliHistoryProgressService {
 
   @visibleForTesting
   void resetForTest() {
+    _cancelSaveTimer();
+    _dirtyMid = null;
+    for (final sub in _bvidSubscriptions.values) {
+      sub.notifier.dispose();
+    }
+    _bvidSubscriptions.clear();
     _entries.clear();
     _loadedMid = null;
     _latestViewAt = 0;
@@ -403,6 +515,7 @@ class BiliHistoryProgressService {
     debugFetchPage = null;
     debugMidProvider = null;
     debugPageDelay = null;
+    debugSaveThrottle = null;
     debugEnabledOverride = null;
     version.value++;
   }
