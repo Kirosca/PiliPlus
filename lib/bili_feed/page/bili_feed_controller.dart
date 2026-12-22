@@ -137,9 +137,8 @@ class _KeywordWorker {
     while (buffer.length < targetCount && attempts < maxAttempts) {
       if (isCancelled?.call() == true) break;
       if (searchController.isEnd) break;
-      // 达到通用搜索接口页数上限（空间 gRPC 直连不受 50 页限制）：该词条到底，不再回绕第 1 页
-      if (!searchController.isUsingSpaceArchive &&
-          searchController.page > maxValidPage) {
+      // 达到搜索接口页数上限：该词条到底，不再回绕第 1 页
+      if (searchController.page > maxValidPage) {
         searchController.isEnd = true;
         break;
       }

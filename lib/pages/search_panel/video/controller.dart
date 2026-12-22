@@ -8,7 +8,6 @@ import 'package:PiliPlus/pages/search_panel/controller.dart';
 import 'package:PiliPlus/pages/search_panel/video/widgets/video_search_filter_sheet.dart';
 import 'package:PiliPlus/bili_feed/bili_feed_hook.dart';
 import 'package:PiliPlus/bili_feed/core/bili_quality_scoring.dart';
-import 'package:PiliPlus/bili_feed/core/bili_space_archive_resolver.dart';
 import 'package:PiliPlus/bili_feed/page/bili_quality_setting_view.dart';
 import 'package:PiliPlus/utils/app_scheme.dart';
 import 'package:PiliPlus/utils/grid.dart';
@@ -137,25 +136,8 @@ class SearchVideoController
 
   final Set<String> _seenVideoIds = <String>{};
 
-  int? _resolvedSpaceMid;
-  bool _spaceFallbackToSearch = false;
-  bool _isUsingSpaceArchive = false;
-
-  /// 当前请求是否正处于空间 gRPC 直连模式（供选推解除 50 页搜索上限）
-  bool get isUsingSpaceArchive => _isUsingSpaceArchive;
-
-  /// 重置空间 gRPC 直连会话状态（刷新/重载时调用）
-  void resetSpaceArchiveState() {
-    _resolvedSpaceMid = null;
-    _spaceFallbackToSearch = false;
-    _isUsingSpaceArchive = false;
-  }
-
   /// 清空当前控制器的已看视频去重集合（供选推回绕第 1 页时调用）
-  void clearSeenVideoIds() {
-    _seenVideoIds.clear();
-    resetSpaceArchiveState();
-  }
+  void clearSeenVideoIds() => _seenVideoIds.clear();
 
   int _consecutiveEmptyCount = 0;
   int _requestEpoch = 0;
@@ -194,7 +176,6 @@ class SearchVideoController
       page = 1;
       isEnd = false;
       _seenVideoIds.clear();
-      resetSpaceArchiveState();
       dimmedVideoKeys.clear();
       _qualityEvalCache.clear();
       _consecutiveEmptyCount = 0;
@@ -314,107 +295,23 @@ class SearchVideoController
       ? BiliFeedHook.cleanKeyword(keyword)
       : BiliFeedHook.stripSyntax(keyword);
 
-  bool _canUseSpaceArchive() {
-    if (!titleMatchOnly.value || _spaceFallbackToSearch) return false;
-    // 用户指定了主分区或非默认/非最新排序时，走通用搜索 API 以尊重服务端参数
-    if (videoZoneType != null && videoZoneType != VideoZoneType.all) {
-      return false;
-    }
-    if (order.isNotEmpty && order != 'pubdate') {
-      return false;
-    }
-    return true;
-  }
-
   @override
-  Future<LoadingState<SearchVideoData>> customGetData() async {
-    if (_canUseSpaceArchive()) {
-      final target = BiliSpaceArchiveResolver.parseTarget(keyword);
-      if (target != null) {
-        final mid =
-            _resolvedSpaceMid ??
-            await BiliSpaceArchiveResolver.resolveMid(target);
-        if (mid != null && mid > 0) {
-          _resolvedSpaceMid = mid;
-          int skippedEmptyPages = 0;
-          while (true) {
-            final spaceRes = await BiliSpaceArchiveResolver.fetchPage(
-              mid: mid,
-              keyword: target.spaceKeyword,
-              pn: page,
-              pubBegin: pubBegin,
-              pubEnd: pubEnd,
-            );
-            if (spaceRes case Success(:final response)) {
-              // 若 @纯数字UID 第 1 页无任何投稿且无附加关键词，可能是无效 UID，静默降级通用搜索
-              if (target.isUidTarget &&
-                  page == 1 &&
-                  response.total == 0 &&
-                  response.rawCount == 0 &&
-                  target.spaceKeyword.isEmpty) {
-                _spaceFallbackToSearch = true;
-                _isUsingSpaceArchive = false;
-                break;
-              }
-              _isUsingSpaceArchive = true;
-              final bool reachedEnd =
-                  response.rawCount == 0 ||
-                  response.reachedPubBeginBoundary ||
-                  (response.total > 0 &&
-                      page * BiliSpaceArchiveResolver.defaultPageSize >=
-                          response.total);
-              if (reachedEnd) {
-                isEnd = true;
-              }
-              // 本页因 pubEnd 过滤为空但尚未触及 pubBegin/末页，顺延翻页（最多连续跳过 3 页）
-              if (response.items.isEmpty &&
-                  !reachedEnd &&
-                  skippedEmptyPages < 3) {
-                page++;
-                skippedEmptyPages++;
-                await Future<void>.delayed(const Duration(milliseconds: 100));
-                continue;
-              }
-              return Success(
-                SearchVideoData()
-                  ..numResults = response.total
-                  ..list = response.items,
-              );
-            } else {
-              // 第 1 页 gRPC 异常时静默降级至原通用搜索；后续翻页报错直接透传
-              if (page == 1) {
-                _spaceFallbackToSearch = true;
-                _isUsingSpaceArchive = false;
-                break;
-              }
-              return Error(spaceRes is Error ? spaceRes.errMsg : '空间投稿请求失败');
-            }
-          }
-        } else {
-          // 查无完全匹配 UP 主 -> 降级通用搜索
-          _spaceFallbackToSearch = true;
-          _isUsingSpaceArchive = false;
-        }
-      }
-    }
-
-    _isUsingSpaceArchive = false;
-    return SearchHttp.searchByType<SearchVideoData>(
-      searchType: searchType_,
-      keyword: cleanSearchKeyword,
-      page: page,
-      order: order,
-      duration: videoDurationType?.index,
-      tids: videoZoneType?.tids,
-      pubBegin: pubBegin,
-      pubEnd: pubEnd,
-      gaiaVtoken: gaiaVtoken,
-      onSuccess: (String gaiaVtoken) {
-        this.gaiaVtoken = gaiaVtoken;
-        queryData(page == 1);
-      },
-    );
-  }
+  Future<LoadingState<SearchVideoData>> customGetData() =>
+      SearchHttp.searchByType<SearchVideoData>(
+        searchType: searchType_,
+        keyword: cleanSearchKeyword,
+        page: page,
+        order: order,
+        duration: videoDurationType?.index,
+        tids: videoZoneType?.tids,
+        pubBegin: pubBegin,
+        pubEnd: pubEnd,
+        gaiaVtoken: gaiaVtoken,
+        onSuccess: (String gaiaVtoken) {
+          this.gaiaVtoken = gaiaVtoken;
+          queryData(page == 1);
+        },
+      );
 
   @override
   List<SearchVideoItemModel>? getDataList(SearchVideoData response) {

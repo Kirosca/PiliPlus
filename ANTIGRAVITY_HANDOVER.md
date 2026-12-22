@@ -55,8 +55,9 @@
 ### ✅ 备忘需求 1：单视频点踩/屏蔽黑名单机制（已完成）
 - **已落地（✅）**：`BiliVideoBlacklistService` 持久化至 `GStorage.setting`（`blacklistedBvids`，上限 2000），全站视频卡片 `VideoPopupMenu` 提供「拉黑此视频」，「隐私设置 -> 单视频黑名单」（`/videoBlacklist`）支持搜索与解除拉黑；过滤已覆盖选推、视频/综合搜索、首页 Web/Desktop/App 推荐、热门、排行榜与视频详情页相关推荐。
 
-### ✅ 备忘需求 2：`@UP主` 规则直连空间专属视频 API 替代通用搜索 API（已完成）
-- **已落地（✅）**：新增 `BiliSpaceArchiveResolver`，在选推页与视频搜索页统一接入 `SpaceGrpc.searchArchive`（`stat` 字段全齐，0 额外请求，完整支持品质评分与「仅精选」）；仅在单正向分支单 `@` 词元且为 `@"精确UP名"`（完全同名匹配 + 7 天 `localCache` 缓存）或 `@纯数字UID` 时触发，支持附带正向关键词、`-排除词` 与本地发布时间/时长筛选及 `pubBegin` 提前截断，查无完全匹配或 gRPC 异常时自动静默降级回原通用搜索；同步补齐 `BiliFilterEngine` 对 `@纯数字UID` 与 `-@纯数字UID` 的本地过滤。
+### 📌 备忘需求 2：`@UP主` 规则直连空间专属视频 API 替代通用搜索 API（⏸️ 待定）
+- **目标**：解决目前带有 `@UP主` 的规则走通用搜索算法召回率低、连翻多页的问题。
+- **调研结论（2026-12-13）**：不能直接切 Web `/x/space/wbi/arc/search`（缺 `like`/`favorites` 会导致品质评分与「仅精选」失效）；后续若实现，优先实测并采用现成 gRPC `SpaceGrpc.searchArchive`（`stat` 字段全齐、0 额外请求）配合 UP 名→`mid` 本地缓存与通用搜索降级。
 
 ### 📌 备忘需求 3：选推流“点踩”交互联动与动态规则反向生成
 - **目标**：在用户浏览选推流点踩时，支持一键追加屏蔽规则（如 `-@UP主` 或 `-#Tag`）并即时淡出。
