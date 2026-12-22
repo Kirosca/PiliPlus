@@ -254,6 +254,81 @@ void main() {
         Get.reset();
       });
     });
+
+    testWidgets('系统关闭动画/开启减少动态效果时，长按刷新仍需严格按满 1 秒而非提前触发', (tester) async {
+      const channelId = 'ch_hold_disable_anim';
+      late BiliFeedController controller;
+      int fetchCallCount = 0;
+
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+
+      await tester.runAsync(() async {
+        BiliFeedRequestScheduler.instance.cancelAll();
+        Get.reset();
+        await GStorage.setting.clear();
+        await GStorage.localCache.clear();
+        controller =
+            (await createSeededController(
+                channelId: channelId,
+                cachedItems: [buildVideo('BV_ANIM_1')],
+              ))
+              ..debugShowToast = (_) {}
+              ..debugFetchBatch =
+                  ({
+                    required requestType,
+                    required epoch,
+                    required isCancelled,
+                  }) async {
+                    fetchCallCount++;
+                    return const [];
+                  };
+        Get.put<BiliFeedController>(controller, tag: 'curated_$channelId');
+        controller.hasMore.value = false;
+      });
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: BiliFeedPage(channelId: channelId),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final refreshCenter = tester.getCenter(find.byIcon(Icons.refresh_rounded));
+      final indicatorFinder = find.byKey(
+        const ValueKey('capsule_reload_hold_indicator'),
+      );
+
+      final gesture = await tester.startGesture(refreshCenter);
+      // 按住 150ms + 300ms：蓄力中但绝不能提前触发重拉弹窗或请求
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(indicatorFinder, findsOneWidget);
+      expect(find.text('清空并重新加载'), findsNothing);
+      expect(fetchCallCount, 0);
+
+      // 补足剩余 550ms（合计满 1000ms）后才弹出确认框
+      await tester.pump(const Duration(milliseconds: 550));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('清空并重新加载'), findsOneWidget);
+
+      await gesture.up();
+      await tester.pump();
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+
+      await tester.pump(const Duration(seconds: 1));
+      await tester.runAsync(() async {
+        BiliFeedRequestScheduler.instance.cancelAll();
+        Get.reset();
+      });
+    });
   });
 
   group('BiliFeedController 胶囊刷新与取消状态机', () {

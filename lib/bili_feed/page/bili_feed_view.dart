@@ -74,6 +74,8 @@ class _BiliFeedPageState extends State<BiliFeedPage>
     vsync: this,
     duration: _kLongPressFillDuration,
     reverseDuration: _kLongPressReverseDuration,
+    // 防止系统开启「减少动态效果」/ 关闭动画缩放时 850ms 蓄力被 0ms 跳过
+    animationBehavior: AnimationBehavior.preserve,
   )..addStatusListener(_onReloadHoldStatusChanged);
 
   @override
@@ -360,6 +362,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
   }
 
   void _startReloadHold(int pointer) {
+    if (_holdPointer != null) return;
     _suppressNextTap = false;
     if (controller.isCapsuleRefreshing.value) return;
     _longPressDelayTimer?.cancel();
