@@ -1,4 +1,6 @@
+import 'package:PiliPlus/bili_feed/core/bili_quality_rules_config.dart';
 import 'package:PiliPlus/bili_feed/core/bili_quality_rules_updater.dart';
+import 'package:PiliPlus/bili_feed/core/bili_quality_scoring.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
@@ -34,10 +36,15 @@ class BiliQualitySettingPage extends StatefulWidget {
 class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
   void _showRulesUpdateSheet() {
     bool checking = false;
+    int selectedTab = 0; // 0: 更新记录, 1: 评分体系
     showModalBottomSheet<void>(
       context: context,
       useSafeArea: true,
+      isScrollControlled: true,
       showDragHandle: true,
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+      ),
       builder: (sheetContext) => StatefulBuilder(
         builder: (context, setSheetState) {
           final colorScheme = ColorScheme.of(context);
@@ -68,54 +75,91 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
           }
 
           return Padding(
-            padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
+            padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + bottomInset),
             child: Obx(() {
               BiliQualityRulesUpdater.stateVersion.value;
-              final version =
-                  BiliQualityRulesUpdater.activeConfig.rulesVersion;
+              final config = BiliQualityRulesUpdater.activeConfig;
+              final version = config.rulesVersion;
               final pending = BiliQualityRulesUpdater.pendingNextLaunchVersion;
               final isLatest = BiliQualityRulesUpdater.isLatestConfirmed;
-              final versionLine = pending != null
-                  ? '当前版本：v$version · 已有新版本 v$pending 待生效'
+              final ruleVerText = pending != null
+                  ? '规则 v$version（新版本 v$pending 待生效）'
                   : isLatest
-                  ? '当前版本：v$version（最新版）'
-                  : '当前版本：v$version';
+                  ? '规则 v$version（最新版）'
+                  : '规则 v$version';
+
               return Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text(
-                    '📐 评分规则热更新',
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              '📐 评分规则与体系',
+                              style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '引擎 v$qualityScoringVersion · $ruleVerText',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      FilledButton.tonalIcon(
+                        onPressed: checking ? null : onCheck,
+                        style: FilledButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                        ),
+                        icon: checking
+                            ? const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.refresh_rounded, size: 16),
+                        label: Text(checking ? '检查中' : '检查更新'),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    versionLine,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      color: colorScheme.onSurface,
+                  const SizedBox(height: 12),
+                  SegmentedButton<int>(
+                    segments: const [
+                      ButtonSegment<int>(
+                        value: 0,
+                        icon: Icon(Icons.history_rounded, size: 16),
+                        label: Text('更新记录'),
+                      ),
+                      ButtonSegment<int>(
+                        value: 1,
+                        icon: Icon(Icons.analytics_outlined, size: 16),
+                        label: Text('评分体系'),
+                      ),
+                    ],
+                    selected: {selectedTab},
+                    onSelectionChanged: (s) =>
+                        setSheetState(() => selectedTab = s.first),
+                  ),
+                  const SizedBox(height: 12),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: selectedTab == 0
+                          ? _buildChangelogSection(config, colorScheme)
+                          : _buildScoringSystemSection(config, colorScheme),
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '与油猴脚本共用远端规则表，每次冷启动后台静默同步；手动检查拉到新版本后立即生效。',
-                    style: TextStyle(
-                      fontSize: 12,
-                      height: 1.45,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  FilledButton.icon(
-                    onPressed: checking ? null : onCheck,
-                    icon: checking
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.refresh_rounded, size: 18),
-                    label: Text(checking ? '正在检查…' : '检查更新'),
                   ),
                 ],
               );
@@ -123,6 +167,205 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
           );
         },
       ),
+    );
+  }
+
+  Widget _buildChangelogSection(
+    BiliQualityRulesConfig config,
+    ColorScheme colorScheme,
+  ) {
+    final entries = config.changelog;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (int i = 0; i < entries.length; i++) ...[
+          if (i > 0) const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      'v${entries[i].version}',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: i == 0
+                            ? colorScheme.primary
+                            : colorScheme.onSurface,
+                      ),
+                    ),
+                    if (entries[i].date.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      Text(
+                        entries[i].date,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 6),
+                for (final change in entries[i].changes)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 3),
+                    child: Text(
+                      '• $change',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        height: 1.45,
+                        color: colorScheme.onSurface,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildScoringSystemSection(
+    BiliQualityRulesConfig config,
+    ColorScheme colorScheme,
+  ) {
+    final categories = qualityFilterOptions.where((o) => !o.isAll).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: colorScheme.secondaryContainer.withValues(alpha: 0.45),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '三层健康度评分模型（v$qualityScoringVersion）',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: colorScheme.onSecondaryContainer,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '综合分 = 品级稀有度底分 + 赛道表现浮动分 + 词条加减分（上限 +${config.scoreModel.maxBonusTotal}，最终锚定在各品级区间内）。\n'
+                '互动率经时长（基准 ${config.metrics.durBaseMinutes.toStringAsFixed(0)} 分钟）与高播放量稀释修正，并做贝叶斯平滑防止极小样本虚高。',
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.5,
+                  color: colorScheme.onSecondaryContainer,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        for (final opt in categories) ...[
+          Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.all(11),
+            decoration: BoxDecoration(
+              color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      opt.label,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const Spacer(),
+                    if (config.tierBands[opt.key] case final band?)
+                      Text(
+                        '${band.min}~${band.max} 分',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: colorScheme.primary,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  opt.criteria,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    height: 1.45,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '赛道权重：${formatTrackWeights(opt.key, config: config)}',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        Container(
+          padding: const EdgeInsets.all(11),
+          decoration: BoxDecoration(
+            color: colorScheme.errorContainer.withValues(alpha: 0.35),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Text(
+                    '⚠️ 谨慎观看',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                  const Spacer(),
+                  if (config.tierBands['q-warning'] case final band?)
+                    Text(
+                      '${band.min}~${band.max} 分',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: colorScheme.error,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '播放 ≥ 3000 但赞播比与藏播比同时低于避坑线，提示高播放低口碑、含金量偏低。',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  height: 1.45,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 

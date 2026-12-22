@@ -379,11 +379,25 @@ class QualityQuadrantsRule {
 BiliQualityRulesConfig activeQualityRulesConfig =
     BiliQualityRulesConfig.builtinDefault;
 
+/// 单条外部规则更新日志
+class QualityRulesChangelogEntry {
+  final String version;
+  final String date;
+  final List<String> changes;
+
+  const QualityRulesChangelogEntry({
+    required this.version,
+    required this.date,
+    required this.changes,
+  });
+}
+
 /// 品质评分完整热更新配置对象（不可变，支持字段级校验与兜底回退）
 class BiliQualityRulesConfig {
   final int schemaVersion;
   final String rulesVersion;
   final String updatedAt;
+  final List<QualityRulesChangelogEntry> changelog;
   final QualityMetricsRule metrics;
   final QualityTracksRule tracks;
   final QualityZonesRule zones;
@@ -396,6 +410,7 @@ class BiliQualityRulesConfig {
     required this.schemaVersion,
     required this.rulesVersion,
     required this.updatedAt,
+    required this.changelog,
     required this.metrics,
     required this.tracks,
     required this.zones,
@@ -405,10 +420,21 @@ class BiliQualityRulesConfig {
     required this.quadrants,
   });
 
+  static const List<QualityRulesChangelogEntry> builtinChangelog = [
+    QualityRulesChangelogEntry(
+      version: builtinQualityRulesVersion,
+      date: '2026-12-13',
+      changes: [
+        '初始化规则表',
+      ],
+    ),
+  ];
+
   static final BiliQualityRulesConfig builtinDefault = BiliQualityRulesConfig(
     schemaVersion: qualityRulesSchemaVersion,
     rulesVersion: builtinQualityRulesVersion,
     updatedAt: '2026-12-13T21:45:00+08:00',
+    changelog: builtinChangelog,
     metrics: QualityMetricsRule.builtin,
     tracks: QualityTracksRule.builtin,
     zones: QualityZonesRule.builtin,
@@ -440,6 +466,7 @@ class BiliQualityRulesConfig {
       schemaVersion: schema!,
       rulesVersion: rulesVersion,
       updatedAt: updatedAt,
+      changelog: _parseChangelog(raw['changelog']),
       metrics: _parseMetrics(_asMap(raw['metrics'])),
       tracks: _parseTracks(_asMap(raw['tracks'])),
       zones: _parseZones(_asMap(raw['zones'])),
@@ -448,6 +475,38 @@ class BiliQualityRulesConfig {
       bonuses: _parseBonuses(_asMap(raw['bonuses'])),
       quadrants: _parseQuadrants(_asMap(raw['quadrants'])),
     );
+  }
+
+  static List<QualityRulesChangelogEntry> _parseChangelog(Object? raw) {
+    if (raw is! List) return builtinChangelog;
+    final parsed = <QualityRulesChangelogEntry>[];
+    for (final item in raw) {
+      final map = _asMap(item);
+      if (map == null) continue;
+      final version = map['version'] is String
+          ? (map['version'] as String).trim()
+          : '';
+      if (version.isEmpty) continue;
+      final date = map['date'] is String ? (map['date'] as String).trim() : '';
+      final rawChanges = map['changes'];
+      final changes = <String>[];
+      if (rawChanges is List) {
+        for (final c in rawChanges) {
+          final text = c?.toString().trim() ?? '';
+          if (text.isNotEmpty) changes.add(text);
+        }
+      }
+      if (changes.isNotEmpty) {
+        parsed.add(
+          QualityRulesChangelogEntry(
+            version: version,
+            date: date,
+            changes: List.unmodifiable(changes),
+          ),
+        );
+      }
+    }
+    return parsed.isNotEmpty ? List.unmodifiable(parsed) : builtinChangelog;
   }
 
   static Map<String, dynamic>? _asMap(Object? val) {
