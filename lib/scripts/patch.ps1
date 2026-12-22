@@ -1,5 +1,6 @@
 param(
-    [string]$platform = ""
+    [string]$platform = "",
+    [switch]$Strict
 )
 
 if (-not $env:GITHUB_WORKSPACE) {
@@ -191,6 +192,11 @@ foreach ($revert in $reverts) {
 }
 
 foreach ($patch in $patches) {
+    git apply --reverse --check --ignore-whitespace "$env:GITHUB_WORKSPACE/$patch" 2>$null
+    if ($LASTEXITCODE -eq 0) {
+        Write-Host "$patch already applied, skipping"
+        continue
+    }
     git apply --ignore-space-change --ignore-whitespace --3way "$env:GITHUB_WORKSPACE/$patch" 2>$null
     if ($LASTEXITCODE -eq 0) {
         Write-Host "$patch applied"
@@ -199,7 +205,14 @@ foreach ($patch in $patches) {
         if ($LASTEXITCODE -eq 0) {
             Write-Host "$patch applied (whitespace ignored)"
         } else {
-            Write-Warning "Skipped already merged or non-applicable patch: $patch"
+            $msg = "Failed to apply Flutter SDK patch (may be already merged upstream or conflicted): $patch"
+            if ($Strict) {
+                throw $msg
+            } elseif ($env:GITHUB_ACTIONS -eq 'true') {
+                Write-Host "::error::$msg"
+            } else {
+                Write-Warning $msg
+            }
         }
     }
 }

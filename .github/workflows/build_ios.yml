@@ -27,13 +27,13 @@ jobs:
           flutter-version-file: pubspec.yaml
           cache: true
 
-      - name: 生成版本信息与编译配置文件
-        shell: pwsh
-        run: lib/scripts/build.ps1
-
       - name: 应用 PiliPlus 框架补丁
         shell: pwsh
         run: lib/scripts/patch.ps1 iOS
+
+      - name: 生成版本信息与编译配置文件
+        shell: pwsh
+        run: lib/scripts/build.ps1
 
       - name: 打包 release iOS
         run: flutter build ios --release --no-codesign --dart-define-from-file=pili_release.json --no-pub
