@@ -191,8 +191,9 @@ void main() {
       );
 
       // 取消排队任务与在途任务
-      scheduler.cancelChannel('ch_deleted');
-      scheduler.cancelChannel('ch_running');
+      scheduler
+        ..cancelChannel('ch_deleted')
+        ..cancelChannel('ch_running');
       inFlightGate.complete();
 
       final results = await Future.wait([fInFlight, fQueued]);
@@ -200,6 +201,67 @@ void main() {
       expect(results[1], isNull);
       expect(queuedRan, isFalse);
       expect(sawCancelledInFlight, isTrue);
+    });
+
+    test('cancelAll 也能取消首次执行的在途任务', () async {
+      final scheduler = BiliFeedRequestScheduler.forTest();
+      final started = Completer<void>();
+      final gate = Completer<void>();
+      bool sawCancelled = false;
+
+      final fInFlight = scheduler.schedule<String>(
+        channelId: 'ch_first_run',
+        channelOrder: 0,
+        type: BiliFeedRequestType.refresh,
+        task: (isCancelled) async {
+          started.complete();
+          await gate.future;
+          sawCancelled = isCancelled();
+          return 'stale';
+        },
+      );
+
+      await started.future;
+      scheduler.cancelAll();
+      gate.complete();
+
+      expect(await fInFlight, isNull);
+      expect(sawCancelled, isTrue);
+    });
+
+    test('同频道不同泛型排队覆写时先结束旧 Completer 避免永久挂起', () async {
+      final scheduler = BiliFeedRequestScheduler.forTest();
+      final blockerGate = Completer<void>();
+
+      final blocker = scheduler.schedule<void>(
+        channelId: 'ch_blocker',
+        channelOrder: 0,
+        type: BiliFeedRequestType.refresh,
+        task: (_) async {
+          await blockerGate.future;
+        },
+      );
+
+      final fFirst = scheduler.schedule<int>(
+        channelId: 'ch_same',
+        channelOrder: 1,
+        type: BiliFeedRequestType.loadMore,
+        task: (_) async => 42,
+      );
+
+      final fSecond = scheduler.schedule<String>(
+        channelId: 'ch_same',
+        channelOrder: 1,
+        type: BiliFeedRequestType.refresh,
+        task: (_) async => 'ok',
+      );
+
+      // 旧泛型任务应在覆写时立刻以 null 结束
+      expect(await fFirst, isNull);
+
+      blockerGate.complete();
+      await blocker;
+      expect(await fSecond, 'ok');
     });
   });
 }

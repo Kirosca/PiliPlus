@@ -66,6 +66,7 @@ class BiliFeedRequestScheduler {
 
   final Map<String, _ScheduledChannelTask<dynamic>> _pendingByChannel = {};
   final Map<String, int> _cancelGenerations = {};
+  String? _activeChannelId;
   bool _isRunning = false;
   int _seqCounter = 0;
 
@@ -94,16 +95,22 @@ class BiliFeedRequestScheduler {
     final completer = Completer<T?>();
     final existing = _pendingByChannel[channelId];
 
-    if (existing != null && existing is _ScheduledChannelTask<T>) {
-      // 同频道重复请求合并：刷新优先于加载更多
-      existing.channelOrder = channelOrder;
-      existing.completers.add(completer);
-      if (type == BiliFeedRequestType.refresh &&
-          existing.type != BiliFeedRequestType.refresh) {
-        existing.type = BiliFeedRequestType.refresh;
-        existing.runner = task;
+    if (existing != null) {
+      if (existing is _ScheduledChannelTask<T>) {
+        // 同频道重复请求合并：刷新优先于加载更多
+        existing
+          ..channelOrder = channelOrder
+          ..completers.add(completer);
+        if (type == BiliFeedRequestType.refresh &&
+            existing.type != BiliFeedRequestType.refresh) {
+          existing
+            ..type = BiliFeedRequestType.refresh
+            ..runner = task;
+        }
+        return completer.future;
       }
-      return completer.future;
+      // 跨泛型任务覆写前先以 null 结束旧任务的所有等待方，避免旧 Future 永久挂起
+      existing.completeAll(null);
     }
 
     final generation = _currentGeneration(channelId);
@@ -136,6 +143,7 @@ class BiliFeedRequestScheduler {
     final ids = <String>{
       ..._pendingByChannel.keys,
       ..._cancelGenerations.keys,
+      ?_activeChannelId,
     };
     for (final id in ids) {
       _cancelGenerations[id] = _currentGeneration(id) + 1;
@@ -193,6 +201,7 @@ class BiliFeedRequestScheduler {
         hasExecutedAny = true;
         final gen = next.cancelGeneration;
         final chId = next.channelId;
+        _activeChannelId = chId;
         bool checkCancelled() => isCancelled(chId, gen);
 
         try {
@@ -207,6 +216,10 @@ class BiliFeedRequestScheduler {
             next.completeAll(null);
           } else {
             next.completeErrorAll(e, st);
+          }
+        } finally {
+          if (_activeChannelId == chId) {
+            _activeChannelId = null;
           }
         }
       }
