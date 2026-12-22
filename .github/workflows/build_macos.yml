@@ -12,7 +12,7 @@ permissions:
 jobs:
   macos:
     name: 打包 macOS DMG
-    runs-on: macos-15
+    runs-on: macos-15-intel
 
     steps:
       - name: 代码迁出
