@@ -19,7 +19,10 @@ List<SettingsModel> get privacySettings => [
     leading: const Icon(Icons.block),
   ),
   NormalModel(
-    onTap: (context, setState) => Get.toNamed('/videoBlacklist'),
+    onTap: (context, setState) async {
+      await Get.toNamed('/videoBlacklist');
+      setState();
+    },
     title: '单视频黑名单',
     getSubtitle: () {
       final count = BiliVideoBlacklistService.count;
