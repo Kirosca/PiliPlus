@@ -92,10 +92,19 @@ class WebDav {
     }
     try {
       final path = '${config.directory}/$unifiedFileName';
+      final tmpPath = '$path.tmp';
+      final payload = utf8.encode(data);
+      // 先写临时文件再原子覆盖，避免「先删后写」在网络中断时清空云端唯一备份
       try {
-        await client.remove(path);
-      } catch (_) {}
-      await client.write(path, utf8.encode(data));
+        await client.write(tmpPath, payload);
+        await client.rename(tmpPath, path, true);
+      } catch (_) {
+        // 部分 WebDAV 服务端不支持覆盖 rename，回退为直接 PUT 覆盖原文件（绝不先删原文件）
+        try {
+          await client.remove(tmpPath);
+        } catch (_) {}
+        await client.write(path, payload);
+      }
       SmartDialog.showToast('备份成功');
     } catch (e) {
       SmartDialog.showToast('备份失败: $e');
