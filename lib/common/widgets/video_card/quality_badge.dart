@@ -200,23 +200,23 @@ class QualityBadge extends StatelessWidget {
   static Widget buildPill(
     String className,
     String label, {
-    double fontSize = 11.5,
+    double fontSize = 10.5,
   }) {
     final palette = _palettes[className] ?? _palettes['q-routine']!;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 2.5),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [palette.start, palette.end],
         ),
-        borderRadius: BorderRadius.circular(9),
+        borderRadius: BorderRadius.circular(999),
         border: Border.all(color: palette.border, width: 0.75),
         boxShadow: const [
           BoxShadow(
-            color: Color.fromRGBO(0, 0, 0, 0.22),
-            blurRadius: 5,
+            color: Color.fromRGBO(0, 0, 0, 0.28),
+            blurRadius: 6,
             offset: Offset(0, 1.5),
           ),
         ],

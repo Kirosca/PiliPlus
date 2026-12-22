@@ -277,7 +277,6 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
       required String keyName,
       required String label,
       required String criteria,
-      bool isWarning = false,
     }) {
       final tierTag = _tierLabels[keyName];
       final band = config.tierBands[keyName];
@@ -285,9 +284,7 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
         margin: const EdgeInsets.only(bottom: 8),
         padding: const EdgeInsets.all(11),
         decoration: BoxDecoration(
-          color: isWarning
-              ? colorScheme.errorContainer.withValues(alpha: 0.35)
-              : colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+          color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
           borderRadius: BorderRadius.circular(10),
         ),
         child: Column(
@@ -304,11 +301,9 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
                       vertical: 1.5,
                     ),
                     decoration: BoxDecoration(
-                      color: isWarning
-                          ? colorScheme.error.withValues(alpha: 0.14)
-                          : colorScheme.secondaryContainer.withValues(
-                              alpha: 0.75,
-                            ),
+                      color: colorScheme.secondaryContainer.withValues(
+                        alpha: 0.75,
+                      ),
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
@@ -316,9 +311,7 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
                       style: TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w600,
-                        color: isWarning
-                            ? colorScheme.error
-                            : colorScheme.onSecondaryContainer,
+                        color: colorScheme.onSecondaryContainer,
                       ),
                     ),
                   ),
@@ -329,9 +322,7 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
                     '${band.min}~${band.max} 分',
                     style: TextStyle(
                       fontSize: 11.5,
-                      color: isWarning
-                          ? colorScheme.error
-                          : colorScheme.primary,
+                      color: colorScheme.primary,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -346,7 +337,7 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
                 color: colorScheme.onSurfaceVariant,
               ),
             ),
-            if (!isWarning && keyName != 'q-low-sample') ...[
+            if (keyName != 'q-warning' && keyName != 'q-low-sample') ...[
               const SizedBox(height: 4),
               Text(
                 '赛道权重：${formatTrackWeights(keyName, config: config)}',
@@ -430,7 +421,6 @@ class _BiliQualitySettingPageState extends State<BiliQualitySettingPage> {
           keyName: 'q-warning',
           label: '⚠️ 谨慎观看',
           criteria: '播放 ≥ 3000 但赞播比与藏播比同时低于避坑线，提示高播放低口碑、含金量偏低。',
-          isWarning: true,
         ),
         if (optionByKey['q-low-sample'] case final lowSample?)
           buildTierCard(
