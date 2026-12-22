@@ -43,6 +43,9 @@ class CoverHistoryProgressBar extends StatelessWidget {
 
       if (entry != null && ratio != null) {
         final resolvedDuration = entry.duration > 0 ? entry.duration : duration;
+        final displayProgress = resolvedDuration > 0
+            ? entry.progress.clamp(0, resolvedDuration)
+            : entry.progress;
         return Stack(
           clipBehavior: Clip.none,
           children: [
@@ -50,7 +53,7 @@ class CoverHistoryProgressBar extends StatelessWidget {
               PBadge(
                 text: entry.progress == -1
                     ? '已看完'
-                    : '${DurationUtils.formatDuration(entry.progress)}/${DurationUtils.formatDuration(resolvedDuration)}',
+                    : '${DurationUtils.formatDuration(displayProgress)}/${DurationUtils.formatDuration(resolvedDuration)}',
                 right: badgeRight,
                 bottom: 8,
                 size: badgeSize,

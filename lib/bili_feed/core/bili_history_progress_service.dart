@@ -332,9 +332,6 @@ class BiliHistoryProgressService {
       duration: resolvedDuration,
       viewAt: nowSec,
     );
-    if (nowSec > _latestViewAt) {
-      _latestViewAt = nowSec;
-    }
     _saveCacheForMid(mid);
     _notifyVersionChanged();
   }

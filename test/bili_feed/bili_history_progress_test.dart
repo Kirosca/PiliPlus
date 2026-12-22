@@ -43,11 +43,11 @@ void main() {
 
   setUp(() async {
     await GStorage.localCache.clear();
-    final service = BiliHistoryProgressService.instance;
-    service.resetForTest();
-    service.debugEnabledOverride = true;
-    service.debugMidProvider = () => 123456;
-    service.debugPageDelay = Duration.zero;
+    BiliHistoryProgressService.instance
+      ..resetForTest()
+      ..debugEnabledOverride = true
+      ..debugPageDelay = Duration.zero
+      ..debugMidProvider = () => 123456;
   });
 
   group('BiliHistoryProgressService 进度归一化', () {
@@ -186,12 +186,12 @@ void main() {
     });
 
     test('recordLocalProgress 即时生效，且不同账号 mid 互相隔离，关闭开关即返回 null', () {
-      final service = BiliHistoryProgressService.instance;
-      service.recordLocalProgress(
-        bvid: 'BV1LOCAL',
-        progress: 90,
-        duration: 180,
-      );
+      final service = BiliHistoryProgressService.instance
+        ..recordLocalProgress(
+          bvid: 'BV1LOCAL',
+          progress: 90,
+          duration: 180,
+        );
       expect(service.progressRatioFor('bv1local'), closeTo(0.5, 0.0001));
 
       // 切换账号后不可见
@@ -205,6 +205,56 @@ void main() {
       // 关闭开关后隐藏
       service.debugEnabledOverride = false;
       expect(service.progressRatioFor('bv1local'), isNull);
+    });
+
+    test('recordLocalProgress 不推进 latestViewAt，冷同步失败后下次仍能完整回溯', () async {
+      final service = BiliHistoryProgressService.instance
+        // 首次冷同步前先有本地播放写入
+        ..recordLocalProgress(
+          bvid: 'BV1LOCAL_ONLY',
+          progress: 50,
+          duration: 100,
+        );
+      expect(service.latestViewAt, 0);
+
+      // 首次冷同步网络报错熔断
+      service.debugFetchPage = ({max, viewAt, ps = 30}) async {
+        return const Error('network error');
+      };
+      await service.initAndSync();
+      expect(service.latestViewAt, 0);
+
+      // 再次同步时 latestViewAt 仍为 0，应完整拉取服务端历史记录（含早于本地写入时间的旧记录）
+      int fetchCount = 0;
+      service.debugFetchPage = ({max, viewAt, ps = 30}) async {
+        fetchCount++;
+        return Success(
+          HistoryData(
+            list: [
+              _buildHistoryItem(
+                bvid: 'BV1OLD_SERVER',
+                oid: 5001,
+                progress: 120,
+                duration: 240,
+                viewAt: 1000,
+              ),
+            ],
+          ),
+        );
+      };
+      await service.initAndSync();
+      expect(fetchCount, 1);
+      expect(service.latestViewAt, 1000);
+      expect(service.progressRatioFor('BV1OLD_SERVER'), closeTo(0.5, 0.0001));
+      expect(service.progressRatioFor('BV1LOCAL_ONLY'), closeTo(0.5, 0.0001));
+
+      // 服务端同步之后再本地写入，也不得污染 latestViewAt
+      service.recordLocalProgress(
+        bvid: 'BV1LOCAL_AFTER',
+        progress: 30,
+        duration: 100,
+      );
+      expect(service.latestViewAt, 1000);
     });
   });
 }
