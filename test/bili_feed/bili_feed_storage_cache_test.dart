@@ -105,4 +105,34 @@ void main() {
       isFalse,
     );
   });
+
+  test('deleteChannelData 同步清理 localCache 中的孤儿视频缓存', () async {
+    const channelId = 'ch_orphan';
+    await BiliFeedStorage.saveRules(
+      [BiliFeedRule(id: 'r1', keyword: 'Flutter')],
+      channelId: channelId,
+    );
+    await BiliFeedStorage.saveLastFeedItems(
+      [item('孤儿视频', bvid: 'BV_ORPHAN')],
+      channelId: channelId,
+    );
+
+    expect(
+      BiliFeedStorage.getLastFeedItems(channelId: channelId),
+      hasLength(1),
+    );
+
+    await BiliFeedStorage.deleteChannelData(channelId);
+
+    expect(
+      BiliFeedStorage.getLastFeedItems(channelId: channelId),
+      isEmpty,
+    );
+    expect(
+      GStorage.localCache.containsKey(
+        '${SettingBoxKey.curatedFeedLastData}_$channelId',
+      ),
+      isFalse,
+    );
+  });
 }

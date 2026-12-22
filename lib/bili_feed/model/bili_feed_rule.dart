@@ -218,6 +218,7 @@ class BiliFeedStorage {
     try {
       await GStorage.setting.delete(_rulesKey(channelId));
       await GStorage.setting.delete(_lastDataKey(channelId));
+      await GStorage.localCache.delete(_lastDataKey(channelId));
     } catch (_) {}
   }
 
