@@ -318,6 +318,7 @@ class BiliHistoryProgressService {
     int newestSeenViewAt = prevLatestViewAt;
     bool anyUpdated = false;
 
+    bool abortedByError = false;
     try {
       for (int page = 0; page < maxInitialSyncPages; page++) {
         if (_abortRequested ||
@@ -399,15 +400,21 @@ class BiliHistoryProgressService {
           }
         } else {
           // 遇到 412 / 风控 / 网络异常立即熔断停止翻页
+          abortedByError = true;
           break;
         }
       }
 
       if (gen == _syncGeneration && _currentMid() == mid) {
-        if (newestSeenViewAt > _latestViewAt) {
+        // 首次冷同步（prevLatestViewAt == 0）中途遭遇风控/异常熔断时，不推进水位，
+        // 以便下次启动继续完成剩余历史回填，同时保留已拉取到的条目
+        final shouldAdvanceWatermark =
+            !(prevLatestViewAt == 0 && abortedByError);
+        if (shouldAdvanceWatermark && newestSeenViewAt > _latestViewAt) {
           _latestViewAt = newestSeenViewAt;
         }
-        if (anyUpdated || newestSeenViewAt > prevLatestViewAt) {
+        if (anyUpdated ||
+            (shouldAdvanceWatermark && newestSeenViewAt > prevLatestViewAt)) {
           _cancelSaveTimer();
           _dirtyMid = null;
           _saveCacheForMid(mid);

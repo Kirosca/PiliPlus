@@ -142,6 +142,11 @@ void main() async {
   Request.setCookie();
   RequestUtils.syncHistoryStatus();
   unawaited(BiliHistoryProgressService.instance.initAndSync());
+  _historyLifecycleListener ??= AppLifecycleListener(
+    onPause: BiliHistoryProgressService.instance.flushCache,
+    onHide: BiliHistoryProgressService.instance.flushCache,
+    onDetach: BiliHistoryProgressService.instance.flushCache,
+  );
 
   SmartDialog.config.toast = SmartConfigToast(displayType: .onlyRefresh);
 
@@ -231,6 +236,8 @@ void main() async {
     }
   }
 }
+
+AppLifecycleListener? _historyLifecycleListener;
 
 KeyEventResult _onKeyEvent(KeyEvent event) {
   if (event is KeyDownEvent && event.logicalKey == .escape) {

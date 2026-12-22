@@ -409,5 +409,38 @@ void main() {
           GStorage.localCache.get('bili_history_progress_123456') as String;
       expect(afterDone, contains('bv1done'));
     });
+
+    test('首次冷同步第 1 页遇 412 熔断时保留第 0 页条目但不推进水位', () async {
+      final service = BiliHistoryProgressService.instance;
+      int callCount = 0;
+      service.debugFetchPage = ({max, viewAt, ps = 30}) async {
+        callCount++;
+        if (callCount == 1) {
+          // 满页 30 条，触发继续翻下一页
+          return Success(
+            HistoryData(
+              list: List.generate(
+                30,
+                (i) => _buildHistoryItem(
+                  bvid: 'BV1COLD_$i',
+                  oid: 5000 + i,
+                  progress: 50,
+                  duration: 100,
+                  viewAt: 9000 - i,
+                ),
+              ),
+            ),
+          );
+        }
+        return const Error('412风控');
+      };
+
+      await service.initAndSync();
+      expect(callCount, 2);
+      expect(service.cachedCount, 30);
+      expect(service.progressRatioFor('BV1COLD_0'), closeTo(0.5, 0.0001));
+      // 水位未推进，下次启动可继续冷同步回填
+      expect(service.latestViewAt, 0);
+    });
   });
 }
