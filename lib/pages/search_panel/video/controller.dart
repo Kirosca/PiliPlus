@@ -7,6 +7,7 @@ import 'package:PiliPlus/models/search/result.dart';
 import 'package:PiliPlus/pages/search_panel/controller.dart';
 import 'package:PiliPlus/pages/search_panel/video/widgets/video_search_filter_sheet.dart';
 import 'package:PiliPlus/bili_feed/bili_feed_hook.dart';
+import 'package:PiliPlus/bili_feed/core/bili_quality_rules_updater.dart';
 import 'package:PiliPlus/bili_feed/core/bili_quality_scoring.dart';
 import 'package:PiliPlus/bili_feed/page/bili_quality_setting_view.dart';
 import 'package:PiliPlus/utils/app_scheme.dart';
@@ -88,6 +89,7 @@ class SearchVideoController
   /// 已加载视频的品质评估缓存，避免药丸计数与卡片渲染重复计算
   final Map<String, QualityEvaluationResult?> _qualityEvalCache =
       <String, QualityEvaluationResult?>{};
+  int _qualityEvalRulesVersion = BiliQualityRulesUpdater.stateVersion.value;
 
   static String videoUniqueKey(SearchVideoItemModel item) {
     final bvid = item.bvid?.trim();
@@ -102,6 +104,11 @@ class SearchVideoController
       dimmedVideoKeys.contains(videoUniqueKey(item));
 
   QualityEvaluationResult? evalQualityFor(SearchVideoItemModel item) {
+    final currentRulesVer = BiliQualityRulesUpdater.stateVersion.value;
+    if (_qualityEvalRulesVersion != currentRulesVer) {
+      _qualityEvalCache.clear();
+      _qualityEvalRulesVersion = currentRulesVer;
+    }
     final key = videoUniqueKey(item);
     if (_qualityEvalCache.containsKey(key)) {
       return _qualityEvalCache[key];

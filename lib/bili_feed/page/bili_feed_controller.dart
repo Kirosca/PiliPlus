@@ -969,6 +969,13 @@ class BiliFeedController extends GetxController
     }
   }
 
+  /// 每条启用规则对应的选推列表内存上限
+  static const int maxInMemoryItemsPerRule = 1000;
+
+  /// 当前频道列表内存上限（按启用规则数动态扩展：每条规则 1000 条）
+  int get maxInMemoryItems =>
+      math.max(1, _workers.length) * maxInMemoryItemsPerRule;
+
   /// 上滑触底触发：拉取新批次并追加到列表尾部
   /// 若本轮扫描窗口没有新视频但接口仍有后续页，会继续向后扫描（上限若干轮），
   /// 直到拉到内容或真正翻到底，避免「无数据又无提示」的悬空状态
@@ -977,6 +984,13 @@ class BiliFeedController extends GetxController
     bool fromCapsule = false,
   }) async {
     if (!force && (_isLoading || !hasMore.value)) return;
+    if (_workers.isEmpty) {
+      _reloadWorkers();
+    }
+    if (items.length >= maxInMemoryItems) {
+      hasMore.value = false;
+      return;
+    }
     _isLoading = true;
     loadingRx.value = true;
     final int epoch = _requestEpoch;
@@ -984,9 +998,6 @@ class BiliFeedController extends GetxController
     const int maxScanRounds = 3;
 
     try {
-      if (_workers.isEmpty) {
-        _reloadWorkers();
-      }
       while (true) {
         if (epoch != _requestEpoch || isClosed) return;
         final newBatch = await _fetchBatch(
@@ -997,12 +1008,29 @@ class BiliFeedController extends GetxController
         if (newBatch.isNotEmpty) {
           _lastEmptyErrorMsg = null;
           _emptyBatchCount = 0;
+          final prevLen = items.length;
           // 先去掉选推页中与新批次重复的旧视频
           _removeDuplicatesFromItems(newBatch);
+          final removedAny = items.length < prevLen;
           // 上拉加载只向尾部追加、不做头部裁剪，避免视口跳动与底部循环触发；
-          // 冷启动缓存由 saveLastFeedItems 自动截断保留前 100 条
-          items.addAll(newBatch);
-          BiliFeedStorage.saveLastFeedItems(items, channelId: channelId);
+          // 列表上限按启用规则数动态扩展（每条规则 1000 条）
+          final cap = maxInMemoryItems;
+          final remaining = cap - items.length;
+          if (remaining <= 0) {
+            hasMore.value = false;
+            break;
+          }
+          final toAppend = newBatch.length > remaining
+              ? newBatch.sublist(0, remaining)
+              : newBatch;
+          items.addAll(toAppend);
+          if (items.length >= cap) {
+            hasMore.value = false;
+          }
+          // 冷启动缓存仅保留前 100 条：仅当前 100 条可能发生变化时才落盘，跳过冗余写盘
+          if (prevLen < 100 || removedAny) {
+            BiliFeedStorage.saveLastFeedItems(items, channelId: channelId);
+          }
           loadingState.value = Success(
             List<BiliFeedVideoItemModel>.from(items),
           );
