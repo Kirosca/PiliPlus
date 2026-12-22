@@ -27,6 +27,15 @@ jobs:
           flutter-version-file: pubspec.yaml
           cache: true
 
+      - name: 选择 Xcode 26 工具链
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          XCODE_26=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1)
+          if [ -n "$XCODE_26" ]; then
+            sudo xcode-select -s "$XCODE_26/Contents/Developer"
+          fi
+          xcodebuild -version
+
       - name: 应用 PiliPlus 框架补丁
         shell: pwsh
         run: lib/scripts/patch.ps1 macOS

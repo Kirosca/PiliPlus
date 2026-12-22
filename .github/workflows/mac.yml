@@ -26,6 +26,15 @@ jobs:
           channel: stable
           flutter-version-file: pubspec.yaml
 
+      - name: Select Xcode 26
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          XCODE_26=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1)
+          if [ -n "$XCODE_26" ]; then
+            sudo xcode-select -s "$XCODE_26/Contents/Developer"
+          fi
+          xcodebuild -version
+
       - name: Set and Extract version
         shell: pwsh
         run: lib/scripts/build.ps1
