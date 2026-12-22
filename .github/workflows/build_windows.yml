@@ -1,0 +1,87 @@
+name: 云端打包 Windows
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    name: 打包 Windows x64
+    runs-on: windows-latest
+
+    steps:
+      - name: 代码迁出
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 安装 unzip
+        run: choco install unzip -y
+
+      - name: 安装对应版本的 Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version-file: pubspec.yaml
+          cache: true
+
+      - name: 安装 fastforge 与 Inno Setup
+        run: |
+          dart pub global activate fastforge
+          choco install innosetup -y
+
+      - name: 配置 Inno Setup 中文语言包
+        shell: pwsh
+        run: Copy-Item "windows/packaging/exe/ChineseSimplified.isl" "C:\Program Files (x86)\Inno Setup 6\Languages\ChineseSimplified.isl"
+
+      - name: 应用 PiliPlus 框架补丁
+        shell: pwsh
+        run: lib/scripts/patch.ps1 windows
+
+      - name: 生成版本信息与编译配置文件
+        shell: pwsh
+        run: lib/scripts/build.ps1
+
+      - name: 打包 release Windows
+        run: fastforge package --platform windows --targets exe --flutter-build-args="dart-define-from-file=pili_release.json,no-pub" --skip-clean
+
+      - name: 整理安装版与便携版产物
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "Release/PiliPlus-Win", "PiliPlus-Win-Setup" | Out-Null
+          Move-Item -Path "build/windows/x64/runner/Release/*" -Destination "Release/PiliPlus-Win/"
+          $setupExe = Get-ChildItem -Path "dist" -Filter "*.exe" -Recurse | Select-Object -First 1
+          Move-Item -Path $setupExe.FullName -Destination "PiliPlus-Win-Setup/PiliPlus_windows_${{ env.version }}_x64_setup.exe"
+
+      - name: 压缩便携版 Zip
+        shell: pwsh
+        run: Compress-Archive -Path "Release/PiliPlus-Win" -DestinationPath "PiliPlus_windows_${{ env.version }}_x64_portable.zip"
+
+      - name: 上传便携版测试包 (Artifacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: PiliPlus-Test-Windows-Portable
+          path: PiliPlus_windows_*.zip
+
+      - name: 上传安装版测试包 (Artifacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: PiliPlus-Test-Windows-Setup
+          path: PiliPlus-Win-Setup/PiliPlus_windows_*.exe
+
+      - name: 发布至 Releases 页面 (推标签时触发)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "${{ github.ref_name }}"
+          name: "PiliPlus ${{ github.ref_name }} 选推·品质·筛选定制版"
+          generate_release_notes: true
+          draft: false
+          files: |
+            PiliPlus_windows_*.zip
+            PiliPlus-Win-Setup/PiliPlus_windows_*.exe
