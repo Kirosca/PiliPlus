@@ -1,3 +1,4 @@
+import 'package:PiliPlus/bili_feed/core/bili_history_progress_service.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/models/common/account_type.dart';
 import 'package:PiliPlus/pages/mine/controller.dart';
@@ -55,6 +56,7 @@ abstract final class Accounts {
     }
     await AnonymousAccount().delete();
     Request.buvidActive(AnonymousAccount());
+    BiliHistoryProgressService.instance.onAccountChanged();
   }
 
   static Future<void> deleteAll(Set<Account> accounts) async {
@@ -68,6 +70,7 @@ abstract final class Accounts {
     if (isLoginMain && !Accounts.main.isLogin) {
       await LoginUtils.onLogoutMain();
     }
+    BiliHistoryProgressService.instance.onAccountChanged();
   }
 
   static Future<void> set(AccountType key, Account account) async {
@@ -80,9 +83,11 @@ abstract final class Accounts {
         await (account.isLogin
             ? LoginUtils.onLoginMain()
             : LoginUtils.onLogoutMain());
+        BiliHistoryProgressService.instance.onAccountChanged();
         break;
       case AccountType.heartbeat:
         MineController.anonymity.value = !account.isLogin;
+        BiliHistoryProgressService.instance.onAccountChanged();
         break;
       default:
         break;
@@ -104,5 +109,6 @@ abstract final class Accounts {
     if (Accounts.main.isLogin) {
       await LoginUtils.onLoginMain();
     }
+    BiliHistoryProgressService.instance.onAccountChanged();
   }
 }

@@ -256,5 +256,63 @@ void main() {
       );
       expect(service.latestViewAt, 1000);
     });
+
+    test('onAccountChanged 账号切换自动切换缓存并触发新账号同步，退出登录清空内存并刷新版本', () async {
+      final service = BiliHistoryProgressService.instance
+        ..recordLocalProgress(
+          bvid: 'BV1ACC1',
+          progress: 60,
+          duration: 120,
+        );
+      expect(service.cachedCount, 1);
+
+      // 切换到账号 2：自动切换并异步同步账号 2 的历史记录
+      int acc2SyncCount = 0;
+      service
+        ..debugFetchPage = ({max, viewAt, ps = 30}) async {
+          acc2SyncCount++;
+          return Success(
+            HistoryData(
+              list: [
+                _buildHistoryItem(
+                  bvid: 'BV1ACC2',
+                  oid: 8001,
+                  progress: 150,
+                  duration: 300,
+                  viewAt: 3000,
+                ),
+              ],
+            ),
+          );
+        }
+        ..debugMidProvider = () => 999999;
+
+      final versionBeforeSwitch = BiliHistoryProgressService.version.value;
+      service.onAccountChanged();
+      expect(
+        BiliHistoryProgressService.version.value,
+        greaterThan(versionBeforeSwitch),
+      );
+      expect(service.progressRatioFor('BV1ACC1'), isNull);
+
+      // 等待异步 initAndSync 完成
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(acc2SyncCount, 1);
+      expect(service.progressRatioFor('BV1ACC2'), closeTo(0.5, 0.0001));
+      expect(service.latestViewAt, 3000);
+
+      // 退出登录 (mid == null)：清空内存并广播 version，不触发网络同步
+      final versionBeforeLogout = BiliHistoryProgressService.version.value;
+      service
+        ..debugMidProvider = (() => null)
+        ..onAccountChanged();
+      expect(
+        BiliHistoryProgressService.version.value,
+        greaterThan(versionBeforeLogout),
+      );
+      expect(service.cachedCount, 0);
+      expect(service.latestViewAt, 0);
+      expect(service.progressRatioFor('BV1ACC2'), isNull);
+    });
   });
 }

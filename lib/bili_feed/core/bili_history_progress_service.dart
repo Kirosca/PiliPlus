@@ -86,6 +86,8 @@ class BiliHistoryProgressService {
   int? _loadedMid;
   int _latestViewAt = 0;
   bool _isSyncing = false;
+  int? _syncingMid;
+  int _syncGeneration = 0;
   bool _abortRequested = false;
 
   /// 仅供单元测试覆盖分页拉取、账号 mid 与翻页间隔
@@ -214,9 +216,11 @@ class BiliHistoryProgressService {
       _loadCacheForMid(mid);
       _notifyVersionChanged();
     }
-    if (_isSyncing) return;
+    if (_isSyncing && _syncingMid == mid) return;
 
+    final gen = ++_syncGeneration;
     _isSyncing = true;
+    _syncingMid = mid;
     _abortRequested = false;
     final prevLatestViewAt = _latestViewAt;
     int? cursorMax;
@@ -226,7 +230,10 @@ class BiliHistoryProgressService {
 
     try {
       for (int page = 0; page < maxInitialSyncPages; page++) {
-        if (_abortRequested || !isEnabled || _currentMid() != mid) {
+        if (_abortRequested ||
+            gen != _syncGeneration ||
+            !isEnabled ||
+            _currentMid() != mid) {
           break;
         }
         if (page > 0) {
@@ -234,7 +241,10 @@ class BiliHistoryProgressService {
           if (delay > Duration.zero) {
             await Future<void>.delayed(delay);
           }
-          if (_abortRequested || !isEnabled || _currentMid() != mid) {
+          if (_abortRequested ||
+              gen != _syncGeneration ||
+              !isEnabled ||
+              _currentMid() != mid) {
             break;
           }
         }
@@ -251,6 +261,13 @@ class BiliHistoryProgressService {
                 viewAt: cursorViewAt,
                 ps: pageSize,
               );
+
+        if (_abortRequested ||
+            gen != _syncGeneration ||
+            !isEnabled ||
+            _currentMid() != mid) {
+          break;
+        }
 
         if (res case Success(:final response)) {
           final list = response.list;
@@ -296,15 +313,20 @@ class BiliHistoryProgressService {
         }
       }
 
-      if (newestSeenViewAt > _latestViewAt) {
-        _latestViewAt = newestSeenViewAt;
-      }
-      if (anyUpdated || newestSeenViewAt > prevLatestViewAt) {
-        _saveCacheForMid(mid);
-        _notifyVersionChanged();
+      if (gen == _syncGeneration && _currentMid() == mid) {
+        if (newestSeenViewAt > _latestViewAt) {
+          _latestViewAt = newestSeenViewAt;
+        }
+        if (anyUpdated || newestSeenViewAt > prevLatestViewAt) {
+          _saveCacheForMid(mid);
+          _notifyVersionChanged();
+        }
       }
     } finally {
-      _isSyncing = false;
+      if (gen == _syncGeneration) {
+        _isSyncing = false;
+        _syncingMid = null;
+      }
     }
   }
 
@@ -336,6 +358,28 @@ class BiliHistoryProgressService {
     _notifyVersionChanged();
   }
 
+  /// 响应账号登录、退出或心跳账号切换
+  void onAccountChanged() {
+    final mid = _currentMid();
+    if (mid == _loadedMid) return;
+    _abortRequested = true;
+    _syncGeneration++;
+    _isSyncing = false;
+    _syncingMid = null;
+    if (mid == null) {
+      _loadedMid = null;
+      _entries.clear();
+      _latestViewAt = 0;
+      _notifyVersionChanged();
+      return;
+    }
+    _loadCacheForMid(mid);
+    _notifyVersionChanged();
+    if (isEnabled) {
+      unawaited(initAndSync());
+    }
+  }
+
   /// 响应「定制设置」内开关变化
   void onToggleChanged(bool enabled) {
     if (!enabled) {
@@ -353,6 +397,8 @@ class BiliHistoryProgressService {
     _loadedMid = null;
     _latestViewAt = 0;
     _isSyncing = false;
+    _syncingMid = null;
+    _syncGeneration = 0;
     _abortRequested = false;
     debugFetchPage = null;
     debugMidProvider = null;
