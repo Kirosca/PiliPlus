@@ -1,10 +1,15 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:PiliPlus/bili_feed/core/bili_custom_sync.dart';
 import 'package:PiliPlus/bili_feed/core/bili_video_blacklist_service.dart';
+import 'package:PiliPlus/bili_feed/model/bili_feed_channel.dart';
+import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
+import 'package:PiliPlus/bili_feed/page/bili_feed_controller.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
 
 void main() {
@@ -86,6 +91,26 @@ void main() {
       expect(GStorage.setting.get(SettingBoxKey.defaultTextScale), 1.15);
       expect(GStorage.video.get(VideoBoxKey.playSpeedDefault), 1.5);
       expect(BiliVideoBlacklistService.isBlacklisted('BV1LEGACY999'), isTrue);
+    });
+
+    test('reloadRuntimeState 标记已注册选推频道控制器需要重载', () async {
+      Get.reset();
+      await BiliFeedStorage.saveChannels([
+        BiliFeedChannel(
+          id: 'ch_sync',
+          name: '同步频道',
+          enabled: true,
+          order: 0,
+        ),
+      ]);
+      final controller = BiliFeedController(channelId: 'ch_sync');
+      Get.put<BiliFeedController>(controller, tag: 'curated_ch_sync');
+      expect(controller.needReload, isFalse);
+
+      BiliCustomSync.reloadRuntimeState();
+      expect(controller.needReload, isTrue);
+
+      Get.reset();
     });
   });
 }

@@ -1,7 +1,12 @@
+import 'package:PiliPlus/bili_feed/core/bili_feed_request_scheduler.dart';
 import 'package:PiliPlus/bili_feed/core/bili_history_progress_service.dart';
 import 'package:PiliPlus/bili_feed/core/bili_video_blacklist_service.dart';
+import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
+import 'package:PiliPlus/bili_feed/page/bili_feed_controller.dart';
 import 'package:PiliPlus/bili_feed/page/bili_quality_setting_view.dart';
+import 'package:PiliPlus/pages/home/controller.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:get/get.dart';
 
 /// 备份恢复后的定制模块运行时状态重载器
 ///
@@ -20,6 +25,22 @@ abstract final class BiliCustomSync {
       BiliHistoryProgressService.instance.onToggleChanged(
         Pref.showHistoryProgress,
       );
+    } catch (_) {}
+    try {
+      BiliFeedRequestScheduler.instance.cancelAll();
+    } catch (_) {}
+    try {
+      for (final ch in BiliFeedStorage.getChannels()) {
+        final tag = 'curated_${ch.id}';
+        if (Get.isRegistered<BiliFeedController>(tag: tag)) {
+          Get.find<BiliFeedController>(tag: tag).markNeedReload();
+        }
+      }
+    } catch (_) {}
+    try {
+      if (Get.isRegistered<HomeController>()) {
+        Get.find<HomeController>().reloadTabs();
+      }
     } catch (_) {}
   }
 }
