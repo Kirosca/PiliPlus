@@ -23,6 +23,13 @@ class WebDav {
   static final WebDav _instance = WebDav._internal();
   factory WebDav() => _instance;
 
+  /// 跨端统一全量备份文件名（包含原版设置与全部定制配置）
+  static const String unifiedFileName = 'piliplus_settings.json';
+
+  /// 旧版按平台区分的备份文件名（恢复时自动向下兼容回退）
+  static String legacyPlatformFileName() =>
+      'piliplus_settings_${DeviceUtils.platformName}.json';
+
   _WebDavConfig _getConfig() {
     String directory = Pref.webdavDirectory;
     if (!directory.endsWith('/')) {
@@ -72,10 +79,6 @@ class WebDav {
     }
   }
 
-  String _getFileName() {
-    return 'piliplus_settings_${DeviceUtils.platformName}.json';
-  }
-
   Future<void> backup() async {
     // Keep the payload bound to the same settings snapshot as the connection.
     final config = _getConfig();
@@ -88,7 +91,7 @@ class WebDav {
       return;
     }
     try {
-      final path = '${config.directory}/${_getFileName()}';
+      final path = '${config.directory}/$unifiedFileName';
       try {
         await client.remove(path);
       } catch (_) {}
@@ -109,8 +112,15 @@ class WebDav {
       return;
     }
     try {
-      final path = '${config.directory}/${_getFileName()}';
-      final data = await client.read(path);
+      final unifiedPath = '${config.directory}/$unifiedFileName';
+      List<int> data;
+      try {
+        data = await client.read(unifiedPath);
+      } catch (_) {
+        // 向下兼容：若云端尚未生成统一跨端备份，则自动回退读取旧版平台备份文件
+        final legacyPath = '${config.directory}/${legacyPlatformFileName()}';
+        data = await client.read(legacyPath);
+      }
       await GStorage.importAllSettings(utf8.decode(data));
       SmartDialog.showToast('恢复成功');
     } catch (e) {

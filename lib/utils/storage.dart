@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:PiliPlus/bili_feed/core/bili_custom_sync.dart';
 import 'package:PiliPlus/models/model_owner.dart';
 import 'package:PiliPlus/models/user/danmaku_rule_adapter.dart';
 import 'package:PiliPlus/models/user/info.dart';
@@ -89,11 +90,16 @@ abstract final class GStorage {
 
   static Future<List<void>> importAllJsonSettings(
     Map<String, dynamic> map,
-  ) {
-    return Future.wait([
-      setting.clear().then((_) => setting.putAll(map[setting.name])),
-      video.clear().then((_) => video.putAll(map[video.name])),
+  ) async {
+    final settingData = map[setting.name];
+    final videoData = map[video.name];
+    final results = await Future.wait([
+      if (settingData is Map)
+        setting.clear().then((_) => setting.putAll(settingData)),
+      if (videoData is Map) video.clear().then((_) => video.putAll(videoData)),
     ]);
+    BiliCustomSync.reloadRuntimeState();
+    return results;
   }
 
   static void regAdapter() {

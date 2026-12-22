@@ -51,6 +51,13 @@ abstract final class BiliVideoBlacklistService {
 
   static String _normalize(String? bvid) => (bvid ?? '').trim().toLowerCase();
 
+  /// 从 `GStorage.setting` 强制重新加载内存缓存并通知监听者（用于 WebDAV / 备份恢复）
+  static void reload() {
+    _loaded = false;
+    _ensureLoaded();
+    version.value++;
+  }
+
   static void _ensureLoaded() {
     if (_loaded) return;
     _loaded = true;

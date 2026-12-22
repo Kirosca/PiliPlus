@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:PiliPlus/bili_feed/core/bili_video_blacklist_service.dart';
 import 'package:PiliPlus/common/constants.dart';
 import 'package:PiliPlus/grpc/bilibili/main/community/reply/v1.pb.dart'
     show ReplyInfo;
@@ -107,6 +108,9 @@ abstract final class VideoHttp {
 
   static bool _filterWebRcmd(dynamic i) {
     if (i['goto'] != 'av') return true;
+    if (BiliVideoBlacklistService.isBlacklisted(i['bvid']?.toString())) {
+      return true;
+    }
     if (i['owner'] != null &&
         GlobalData().blackMids.contains(i['owner']['mid'])) {
       return true;
@@ -191,6 +195,7 @@ abstract final class VideoHttp {
         // 屏蔽推广和拉黑用户
         if (_filterAppRcmd(i)) continue;
         final videoItem = RcmdVideoItemAppModel.fromJson(i);
+        if (BiliVideoBlacklistService.isBlacklisted(videoItem.bvid)) continue;
         if (!RecommendFilter.filterWithExempt(videoItem)) {
           list.add(videoItem);
         }
@@ -202,6 +207,9 @@ abstract final class VideoHttp {
   }
 
   static bool _filterHotAndRank(dynamic i) {
+    if (BiliVideoBlacklistService.isBlacklisted(i['bvid']?.toString())) {
+      return false;
+    }
     if (GlobalData().blackMids.contains(i['owner']['mid'])) return false;
     if (RecommendFilter.filterTitle(i['title'])) return false;
     if (RecommendFilter.filterLikeRatio(i['stat']['like'], i['stat']['view'])) {
@@ -411,7 +419,8 @@ abstract final class VideoHttp {
     if (res.data['code'] == 0) {
       final items = (res.data['data'] as List?)
           ?.whereNotBlocked((e) => e['owner']?['mid'])
-          .map((i) => HotVideoItemModel.fromJson(i));
+          .map((i) => HotVideoItemModel.fromJson(i))
+          .where((i) => !BiliVideoBlacklistService.isBlacklisted(i.bvid));
       final list = RecommendFilter.applyFilterToRelatedVideos
           ? items?.where((i) => !RecommendFilter.filterAll(i)).toList()
           : items?.toList();
