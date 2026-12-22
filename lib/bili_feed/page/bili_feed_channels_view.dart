@@ -347,7 +347,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                 setState(() {});
                 _openChannelRules(channel);
               },
-              child: const Text('创建并配置规则'),
+              child: const Text('创建'),
             ),
           ],
         );
