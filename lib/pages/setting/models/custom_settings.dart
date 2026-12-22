@@ -56,7 +56,7 @@ List<SettingsModel> get customSettings => [
     ],
   ),
   SwitchModel(
-    title: '封面观看进度条',
+    title: '视频观看进度',
     subtitle: '视频底部展示已看进度（需登录）',
     leading: const Icon(Icons.history_toggle_off_rounded),
     setKey: SettingBoxKey.showHistoryProgress,
