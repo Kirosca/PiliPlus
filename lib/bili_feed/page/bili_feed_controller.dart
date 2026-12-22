@@ -110,12 +110,34 @@ class _KeywordWorker {
     } catch (_) {}
   }
 
+  /// 识别 B 站搜索接口风控类错误，用于单批立即熔断止损
+  static bool isRiskControlError(String? errMsg) {
+    if (errMsg == null || errMsg.isEmpty) return false;
+    final lower = errMsg.toLowerCase();
+    return lower.contains('风控') ||
+        lower.contains('412') ||
+        lower.contains('-352') ||
+        lower.contains('v_voucher') ||
+        lower.contains('校验失败') ||
+        lower.contains('过于频繁') ||
+        lower.contains('频率') ||
+        lower.contains('too many requests');
+  }
+
+  static final math.Random _throttleRandom = math.Random();
+
+  /// 人类化随机节流间隔（300ms ~ 480ms），降低连续搜索触发 B 站风控的概率
+  static Duration _nextRequestDelay() =>
+      Duration(milliseconds: 300 + _throttleRandom.nextInt(181));
+
   /// 向接口补充拉取视频，直到缓冲区有效数量达到 [targetCount]、达到单次最大翻页次数,
   /// 或该词条真正翻到底（接口返回空列表/报错）为止。
   /// 一旦到底即置 [SearchVideoController.isEnd]，此后不再补仓，也不会回绕第 1 页。
-  Future<void> replenish(
+  ///
+  /// 返回本次补仓实际发起的网络请求次数。
+  Future<int> replenish(
     int targetCount, {
-    int maxAttempts = 4,
+    int maxAttempts = 2,
     bool Function()? isCancelled,
     bool Function(SearchVideoItemModel item)? isAlreadySeen,
   }) async {
@@ -202,12 +224,12 @@ class _KeywordWorker {
               break;
             }
           } else {
-            // 本页全被过滤或已看过，短暂休眠 100ms 后继续翻下一页
-            await Future.delayed(const Duration(milliseconds: 100));
+            // 本页全被过滤或已看过，随机节流休眠后继续翻下一页，避免高频连续请求触发风控
+            await Future.delayed(_nextRequestDelay());
           }
         } else {
-          // 本页全被过滤或已全部看过，间隔 100ms 防止高频连续请求触发风控
-          await Future.delayed(const Duration(milliseconds: 100));
+          // 本页全被过滤或已全部看过，随机节流休眠防止高频连续请求触发风控
+          await Future.delayed(_nextRequestDelay());
         }
       } else {
         // 请求报错（网络/412/风控等）：保留当前页码供下次重试，不回绕也不标记到底
@@ -215,6 +237,7 @@ class _KeywordWorker {
         break;
       }
     }
+    return attempts;
   }
 }
 
@@ -698,29 +721,38 @@ class BiliFeedController extends GetxController
       w.lastErrorMsg = null;
     }
 
-    // 2. 计算单批配额：每批最多 15 条，按启用规则数均分并将余数 (15 % n) 轮转分摊进配额，
-    //    避免规则数不能整除 15 时在补仓阶段产生结构性缺货
+    // 2. 计算单批配额：每批最多 15 条，且单批最多轮转激活 5 条规则，
+    //    避免频道内规则过多（如 10~30 条）时单批连续轰炸搜索接口触发风控
     const int maxTotal = 15;
+    const int maxActiveRulesPerBatch = 5;
+    const int maxNetworkRequestsPerBatch = 8;
     final int n = _workers.length;
     final quotaPlan = allocateFeedQuotas(
       n: n,
       maxTotal: maxTotal,
       remainderOffset: _remainderOffset,
+      maxActiveRules: maxActiveRulesPerBatch,
     );
     final List<int> quotas = quotaPlan.quotas;
     _remainderOffset = quotaPlan.nextOffset;
 
     final List<BiliFeedVideoItemModel> batch = [];
     final Set<String> batchIds = {};
+    int networkRequestsUsed = 0;
+    bool riskControlTripped = false;
 
     bool isSeenInGlobal(SearchVideoItemModel item) {
       final key = _getIdKey(item);
       return key.isNotEmpty && _globalSeenIds.contains(key);
     }
 
-    // 3. 串行遍历本轮分配到配额的 Worker 补仓
+    // 3. 串行遍历本轮分配到配额的 Worker 补仓（受单批请求预算与风控熔断保护）
     for (int i = 0; i < n; i++) {
       if (isCancelled()) return [];
+      if (riskControlTripped ||
+          networkRequestsUsed >= maxNetworkRequestsPerBatch) {
+        break;
+      }
       final target = quotas[i];
       if (target <= 0) continue;
       final worker = _workers[i];
@@ -728,13 +760,23 @@ class BiliFeedController extends GetxController
         worker.buffer.removeWhere(isSeenInGlobal);
       }
       if (worker.buffer.length < target) {
-        await worker.replenish(
+        final remainingBudget =
+            maxNetworkRequestsPerBatch - networkRequestsUsed;
+        final used = await worker.replenish(
           target,
+          maxAttempts: math.min(2, remainingBudget),
           isCancelled: isCancelled,
           isAlreadySeen: isSeenInGlobal,
         );
+        networkRequestsUsed += used;
         if (isCancelled()) return [];
-        await Future.delayed(const Duration(milliseconds: 100));
+        if (_KeywordWorker.isRiskControlError(worker.lastErrorMsg)) {
+          riskControlTripped = true;
+          break;
+        }
+        if (used > 0 && networkRequestsUsed < maxNetworkRequestsPerBatch) {
+          await Future.delayed(_KeywordWorker._nextRequestDelay());
+        }
       }
     }
 
@@ -797,9 +839,11 @@ class BiliFeedController extends GetxController
       }
     }
 
-    // 5b. 二次按需补仓：若现有缓冲区已耗尽但仍不足 15 条，
-    //     向本轮未报错且未枯竭的 Worker 追加最多 2 页补拉，尽量凑满单批 15 条
-    if (remainingSlots > 0) {
+    // 5b. 二次按需补仓：仅在未触发风控且单批网络预算仍有富余时，
+    //     向未报错且未枯竭的 Worker 追加补拉，避免规则多时继续撞风控
+    if (remainingSlots > 0 &&
+        !riskControlTripped &&
+        networkRequestsUsed < maxNetworkRequestsPerBatch) {
       bool isSeenOrInBatch(SearchVideoItemModel item) {
         final key = _getIdKey(item);
         return key.isNotEmpty &&
@@ -807,22 +851,36 @@ class BiliFeedController extends GetxController
       }
 
       for (final worker in _workers) {
-        if (remainingSlots <= 0 || isCancelled()) break;
+        if (remainingSlots <= 0 ||
+            isCancelled() ||
+            riskControlTripped ||
+            networkRequestsUsed >= maxNetworkRequestsPerBatch) {
+          break;
+        }
         if (worker.lastErrorMsg != null || worker.searchController.isEnd) {
           continue;
         }
-        await worker.replenish(
+        final remainingBudget =
+            maxNetworkRequestsPerBatch - networkRequestsUsed;
+        final used = await worker.replenish(
           remainingSlots,
-          maxAttempts: 2,
+          maxAttempts: math.min(2, remainingBudget),
           isCancelled: isCancelled,
           isAlreadySeen: isSeenOrInBatch,
         );
+        networkRequestsUsed += used;
         if (isCancelled()) return [];
+        if (_KeywordWorker.isRiskControlError(worker.lastErrorMsg)) {
+          riskControlTripped = true;
+          break;
+        }
         while (remainingSlots > 0 && tryTakeOne(worker)) {
           remainingSlots--;
         }
-        if (remainingSlots > 0) {
-          await Future.delayed(const Duration(milliseconds: 100));
+        if (remainingSlots > 0 &&
+            used > 0 &&
+            networkRequestsUsed < maxNetworkRequestsPerBatch) {
+          await Future.delayed(_KeywordWorker._nextRequestDelay());
         }
       }
     }

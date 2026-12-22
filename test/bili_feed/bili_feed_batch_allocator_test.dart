@@ -94,5 +94,37 @@ void main() {
       expect(invalid.quotas, [0, 0, 0]);
       expect(invalid.nextOffset, 2);
     });
+
+    test('指定 maxActiveRules=5 时，20 条规则每批仅激活 5 条各分 3 条且 4 批均匀覆盖全部规则', () {
+      final counts = List<int>.filled(20, 0);
+      var offset = 0;
+      for (var batch = 0; batch < 4; batch++) {
+        final plan = allocateFeedQuotas(
+          n: 20,
+          maxTotal: 15,
+          remainderOffset: offset,
+          maxActiveRules: 5,
+        );
+        expect(plan.quotas.where((e) => e > 0), hasLength(5));
+        expect(plan.quotas.reduce((a, b) => a + b), 15);
+        for (var i = 0; i < 20; i++) {
+          counts[i] += plan.quotas[i];
+        }
+        offset = plan.nextOffset;
+      }
+      expect(offset, 0);
+      expect(counts, List<int>.filled(20, 3));
+    });
+
+    test('指定 maxActiveRules=5 时，规则数不超过 5 条仍按原逻辑全部均分', () {
+      final plan = allocateFeedQuotas(
+        n: 4,
+        maxTotal: 15,
+        remainderOffset: 0,
+        maxActiveRules: 5,
+      );
+      expect(plan.quotas, [4, 4, 4, 3]);
+      expect(plan.nextOffset, 3);
+    });
   });
 }

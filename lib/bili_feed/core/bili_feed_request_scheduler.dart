@@ -57,7 +57,7 @@ class BiliFeedRequestScheduler {
   final Duration betweenChannelsDelay;
 
   BiliFeedRequestScheduler._()
-      : betweenChannelsDelay = const Duration(milliseconds: 180);
+      : betweenChannelsDelay = const Duration(milliseconds: 400);
 
   /// 供单元测试创建独立调度器实例
   BiliFeedRequestScheduler.forTest({
