@@ -120,3 +120,22 @@
   1. **数据层**：`BiliFeedChannel` 新增可空 `sortOrderName`（复用 `ArchiveFilterType`：`totalrank` 默认排序 / `click` 播放多 / `pubdate` 新发布 / `dm` 弹幕多 / `stow` 收藏多 / `scores` 评论多），缺省/非法值向下兼容回退 `totalrank`，同步纳入频道配置指纹、单频道/全频道导入导出与 WebDAV 全量同步。
   2. **拉取与批内排序**：每个 Worker 将排序参数写入 `searchController.order`（`totalrank` 传 `''`，其余传枚举名）；单批 15 条抽取后，`totalrank` 维持随机打散，非默认排序改为**批内按对应指标降序排序**（`click`→`stat.view`、`pubdate`→`pubdate`、`dm`→`stat.danmu`、`stow`→`favorite`、`scores`→`reply`）。
   3. **UI 联动**：规则管理页在「仅精选」与「内容筛选」之间直接内嵌一行横向滚动 `ChoiceChip` 胶囊栏（免弹窗一键切换）；频道管理页卡片标题旁在非默认排序时展示小徽标（如 `播放多`）；重置默认规则时一并重置回「默认排序」并支持 5 秒撤回；现有 8 套预设模板暂保持不变。
+
+### 📌 备忘需求 16：v5 圣诞版（目标 2026-12-25 晚）发布冲刺与 `PiliPick` 独立品牌迁仓方案
+- **已拍板品牌与包名（2026-12-24）**：
+  - **正式名称**：**`PiliPick`**（突出「挑选 / 严选」，顺口好记）。
+  - **全平台独立包名**：**`com.kirosca.pilipick`**（替代上游 `com.example.piliplus`，覆盖 Android `applicationId` / `FileProvider`、iOS `PRODUCT_BUNDLE_IDENTIFIER`、macOS `PRODUCT_BUNDLE_IDENTIFIER` & `PRODUCT_NAME`、Linux `APPLICATION_ID` & `BINARY_NAME`、Windows 窗口/安装配置），**实现与上游原版 `PiliPlus` 双开共存**，扫除原版用户尝鲜签名冲突障碍。
+  - **WebDAV 兼容性**：保持 `piliplus_settings.json` 备份文件名不变，确保原版 `PiliPlus` 用户与老 `v4` 用户均可直接通过 WebDAV 无损迁移配置。
+- **GitHub 仓库独立与老用户导流方案**：
+  - 因 `Kirosca/PiliPlus` 已有子 Fork 导致无法自助离开分叉网络，采用**新建独立非 Fork 仓库 `Kirosca/PiliPick`**（零等待、立刻可被 GitHub 默认搜索收录、提交正常计入绿格子、默认分支展示新版代码与 README）。
+  - 代码内 `Api.latestApp`、`Constants.sourceCodeUrl`、5 端云端打包 workflow 文件名与 Release 标题统一更新指向 `Kirosca/PiliPick`（核对 `bili_update.dart` 按扩展名/ABI 匹配，不依赖 `PiliPlus` 文件名前缀）。
+  - 发布 `v2.2.1-v5` 时，**老仓库 `Kirosca/PiliPlus` 同步发最后一版 `v2.2.1-v5` Release 导流**，顶部注明更名迁仓与独立包名共存迁移提示，引导 v4 用户备份后迁至 `PiliPick`（后续更新全部指向新仓库）；老仓库保留作指路牌及日后临时向上游提 PR 用。
+- **发版前剩余 4 项功能改动**：
+  1. **`@UP主` 请求空间视频接口**（见备忘需求 2：先排查 `SpaceGrpc.searchArchive` 无请求根因并加失败回退通用搜索兜底）；
+  2. **选推频道级 `order` 排序筛选**（见备忘需求 15）；
+  3. **首页选推 Tab 与频道规则配置页来回跳转**；
+  4. **（可选）品质参与计算过滤但不显示封面品质徽章**。
+- **发版前收尾基建**：
+  - **赞赏码接入**：App 内「定制设置」底部低打扰赞赏入口（微信/支付宝保存 + 爱发电 `afdian.com/a/Kirosca`）+ `README.md` 底部 + `.github/FUNDING.yml` Sponsor 按钮。
+  - **新版 `README.md`**：顶部 Hero（注明基于 `PiliPlus` 二次开发与 GPL-3.0 协议）+ 5 大定制模块 + 5 平台表 + `<details>` 折叠上游原版功能列表 + 赞赏区。
+  - **Release 更新说明**：基于 `docs/2026-12-23_2338_v2.2.1-v5版本更新说明.md` 补充更名 `PiliPick`、独立包名共存迁移提示及最终合入的新功能。
