@@ -229,7 +229,7 @@ String _networkCdnCacheSubtitle() {
   final status = !Pref.autoSwitchCdn
       ? '已关闭自动切换'
       : (hit != null ? hit.desc : '暂未记忆，跟随默认');
-  return '当前 $label：$status · 共记忆 $count 个网络';
+  return '当前 $label：$status · 共记忆 $count 个网络（仅本地存储）';
 }
 
 Future<void> _showNetworkCdnCacheDialog(
