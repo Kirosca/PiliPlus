@@ -8,6 +8,7 @@ import 'package:PiliPlus/pages/setting/widgets/ordered_multi_select_dialog.dart'
 import 'package:PiliPlus/pages/setting/widgets/select_dialog.dart';
 import 'package:PiliPlus/plugin/pl_player/models/audio_output_type.dart';
 import 'package:PiliPlus/plugin/pl_player/models/hwdec_type.dart';
+import 'package:PiliPlus/utils/cdn_fallback_service.dart';
 import 'package:PiliPlus/utils/filtering_text.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
@@ -59,6 +60,19 @@ List<SettingsModel> get videoSettings => [
     getSubtitle: () =>
         '当前使用：${VideoUtils.cdnService.desc}，部分 CDN 可能失效，如无法播放请尝试切换',
     onTap: _showCDNDialog,
+  ),
+  const SwitchModel(
+    title: '异常自动切换 CDN',
+    leading: Icon(Icons.auto_fix_high_outlined),
+    subtitle: '起播异常或断流时自动探测可用线路，并按网络环境自动记忆',
+    setKey: SettingBoxKey.autoSwitchCdn,
+    defaultVal: true,
+  ),
+  const NormalModel(
+    title: '网络 CDN 记忆',
+    leading: Icon(Icons.wifi_find_outlined),
+    getSubtitle: _networkCdnCacheSubtitle,
+    onTap: _showNetworkCdnCacheDialog,
   ),
   NormalModel(
     title: '直播 CDN 设置',
@@ -199,8 +213,101 @@ Future<void> _showCDNDialog(BuildContext context, VoidCallback setState) async {
   if (res != null) {
     VideoUtils.cdnService = res;
     await GStorage.setting.put(SettingBoxKey.CDNService, res.name);
+    await CdnFallbackService.instance.recordSuccessForCurrentNetwork(
+      res,
+      overwrite: true,
+    );
     setState();
   }
+}
+
+String _networkCdnCacheSubtitle() {
+  final svc = CdnFallbackService.instance;
+  final label = svc.currentFingerprintLabel;
+  final count = svc.cachedNetworkCount;
+  final hit = svc.getPreferredCdnForCurrentNetwork();
+  final status = !Pref.autoSwitchCdn
+      ? '已关闭自动切换'
+      : (hit != null ? hit.desc : '暂未记忆，跟随默认');
+  return '当前 $label：$status · 共记忆 $count 个网络';
+}
+
+Future<void> _showNetworkCdnCacheDialog(
+  BuildContext context,
+  VoidCallback setState,
+) async {
+  final svc = CdnFallbackService.instance;
+  await svc.refreshNetworkFingerprint();
+  if (!context.mounted) return;
+  await showDialog<void>(
+    context: context,
+    builder: (dialogContext) {
+      return StatefulBuilder(
+        builder: (context, setDialogState) {
+          final entries = svc.getAllCachedEntries();
+          final currentFp = svc.currentFingerprint;
+          return AlertDialog(
+            title: const Text('网络 CDN 记忆'),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: entries.isEmpty
+                  ? const Text(
+                      '暂无已记忆的网络环境。开启「异常自动切换 CDN」后，视频成功起播或自动换线时会自动记录。',
+                    )
+                  : ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 360),
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: entries.length,
+                        separatorBuilder: (_, _) => const Divider(height: 1),
+                        itemBuilder: (context, index) {
+                          final entry = entries[index];
+                          final isCurrent = entry.fingerprint == currentFp;
+                          final netLabel =
+                              CdnFallbackService.formatFingerprintLabel(
+                                entry.fingerprint,
+                              );
+                          return ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
+                              isCurrent ? '$netLabel（当前）' : netLabel,
+                            ),
+                            subtitle: Text(entry.cdn.desc),
+                            trailing: IconButton(
+                              tooltip: '删除此条记忆',
+                              icon: const Icon(Icons.delete_outline, size: 20),
+                              onPressed: () async {
+                                await svc.removeCacheEntry(entry.fingerprint);
+                                setDialogState(() {});
+                              },
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+            ),
+            actions: [
+              if (entries.isNotEmpty)
+                TextButton(
+                  onPressed: () async {
+                    await svc.clearAllCache();
+                    SmartDialog.showToast('已清空全部网络 CDN 记忆');
+                    setDialogState(() {});
+                  },
+                  child: const Text('清空全部'),
+                ),
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text('关闭'),
+              ),
+            ],
+          );
+        },
+      );
+    },
+  );
+  setState();
 }
 
 Future<void> _showLiveCDNDialog(

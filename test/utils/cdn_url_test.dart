@@ -75,4 +75,32 @@ void main() {
     expect(VideoUtils.getCdnUrl([cosov, lookalike, akamai]), akamai);
     expect(VideoUtils.getCdnUrl([cosov, lookalike]), cosov);
   });
+
+  test('mcdn upgcxcode with custom port 4483 resets port to 443 on mirror rewrite', () {
+    const mcdnUpgcxcode4483 =
+        'https://xy123.mcdn.bilivideo.cn:4483/upgcxcode/87/14/video.m4s?os=mcdn&mcdnid=1';
+    final aliUrl = VideoUtils.getCdnUrl(
+      [mcdnUpgcxcode4483],
+      defaultCDNService: CDNService.ali,
+    );
+    final backupUrl = VideoUtils.getCdnUrl(
+      [mcdnUpgcxcode4483],
+      defaultCDNService: CDNService.backupUrl,
+    );
+    final baseUrl = VideoUtils.getCdnUrl(
+      [mcdnUpgcxcode4483],
+      defaultCDNService: CDNService.baseUrl,
+    );
+
+    expect(aliUrl, isNot(contains(':4483')));
+    expect(Uri.parse(aliUrl).host, CDNService.ali.host);
+    expect(Uri.parse(aliUrl).port, 443);
+
+    expect(backupUrl, isNot(contains(':4483')));
+    expect(Uri.parse(backupUrl).host, CDNService.ali.host);
+    expect(Uri.parse(backupUrl).port, 443);
+
+    // baseUrl 保留原始 mcdn 域名和 4483 端口不动
+    expect(baseUrl, mcdnUpgcxcode4483);
+  });
 }

@@ -22,6 +22,7 @@ import 'package:PiliPlus/models/common/sponsor_block/post_segment_model.dart';
 import 'package:PiliPlus/models/common/sponsor_block/segment_model.dart';
 import 'package:PiliPlus/models/common/sponsor_block/segment_type.dart';
 import 'package:PiliPlus/models/common/video/base_quality.dart';
+import 'package:PiliPlus/models/common/video/cdn_type.dart';
 import 'package:PiliPlus/models/common/video/source_type.dart';
 import 'package:PiliPlus/models/common/video/video_decode_type.dart';
 import 'package:PiliPlus/models/common/video/video_type.dart';
@@ -52,6 +53,7 @@ import 'package:PiliPlus/plugin/pl_player/models/heart_beat_type.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
 import 'package:PiliPlus/services/download/download_service.dart';
 import 'package:PiliPlus/utils/accounts.dart';
+import 'package:PiliPlus/utils/cdn_fallback_service.dart';
 import 'package:PiliPlus/utils/connectivity_utils.dart';
 import 'package:PiliPlus/utils/extension/nested_scroll_ext.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
@@ -66,7 +68,7 @@ import 'package:PiliPlus/utils/theme_utils.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:PiliPlus/utils/video_utils.dart';
 import 'package:collection/collection.dart';
-import 'package:dio/dio.dart' show Options;
+import 'package:dio/dio.dart' show CancelToken, Options;
 import 'package:extended_nested_scroll_view/extended_nested_scroll_view.dart'
     show ExtendedNestedScrollViewState;
 import 'package:flutter/foundation.dart' show kDebugMode, compute;
@@ -136,6 +138,27 @@ class VideoDetailController extends GetxController
   double get uiScale => plPlayerController.uiScale;
 
   late VideoItem firstVideo;
+  AudioItem? firstAudio;
+  CDNService _activeCdnService = VideoUtils.cdnService;
+  final Set<String> _failedVideoUrls = <String>{};
+  final Set<String> _failedHosts = <String>{};
+  bool _hasRefreshedSignature = false;
+  int _cdnRecoverySession = 0;
+  CancelToken? _cdnProbeCancelToken;
+
+  CDNService get activeCdnService => _activeCdnService;
+
+  void resetCdnRecoveryState({bool resetSignatureFlag = true}) {
+    _cdnRecoverySession++;
+    _cdnProbeCancelToken?.cancel('reset');
+    _cdnProbeCancelToken = null;
+    _failedVideoUrls.clear();
+    _failedHosts.clear();
+    if (resetSignatureFlag) {
+      _hasRefreshedSignature = false;
+    }
+  }
+
   String? videoUrl;
   String? audioUrl;
   Duration? defaultST;
@@ -703,16 +726,25 @@ class VideoDetailController extends GetxController
       ..isBuffering.value = false
       ..buffered.value = 0;
 
+    resetCdnRecoveryState();
+    _activeCdnService = CdnFallbackService.instance.resolveEffectiveCdn();
     firstVideo = findVideoByQa(currentVideoQa.code, setCodecs: true);
-    videoUrl = VideoUtils.getCdnUrl(firstVideo.playUrls);
+    videoUrl = VideoUtils.getCdnUrl(
+      firstVideo.playUrls,
+      defaultCDNService: _activeCdnService,
+    );
 
     /// 根据currentAudioQa 重新设置audioUrl
     if (currentAudioQa != null) {
-      final firstAudio = data.dash!.audio!.firstWhere(
+      firstAudio = data.dash!.audio!.firstWhere(
         (i) => i.id == currentAudioQa!.code,
         orElse: () => data.dash!.audio!.first,
       );
-      audioUrl = VideoUtils.getCdnUrl(firstAudio.playUrls, isAudio: true);
+      audioUrl = VideoUtils.getCdnUrl(
+        firstAudio!.playUrls,
+        defaultCDNService: _activeCdnService,
+        isAudio: true,
+      );
     }
 
     playerInit();
@@ -767,6 +799,9 @@ class VideoDetailController extends GetxController
         videoState.value = true;
         setSubtitle(vttSubtitlesIndex.value);
       },
+      onPlaybackSourceFailed: isFileSource ? null : _handlePlaybackSourceFailed,
+      onPlaybackEstablished: isFileSource ? null : _handlePlaybackEstablished,
+      onManualRetryFromError: isFileSource ? null : _handleManualRetryFromError,
       width: firstVideo.width,
       height: firstVideo.height,
       volume: volume,
@@ -791,6 +826,208 @@ class VideoDetailController extends GetxController
     }
 
     defaultST = null;
+  }
+
+  void _handlePlaybackEstablished() {
+    _cdnProbeCancelToken?.cancel('playback_established');
+    _cdnProbeCancelToken = null;
+    if (!isClosed && !isFileSource && Pref.autoSwitchCdn) {
+      unawaited(
+        CdnFallbackService.instance.recordSuccessForCurrentNetwork(
+          _activeCdnService,
+          overwrite: false,
+        ),
+      );
+    }
+  }
+
+  void _handleManualRetryFromError() {
+    if (isClosed || isFileSource) return;
+    resetCdnRecoveryState();
+    playedTime = plPlayerController.videoPlayerController?.state.position;
+    queryVideoUrl(fromReset: true);
+  }
+
+  Future<bool> _handlePlaybackSourceFailed(
+    CdnFailureReason reason,
+    String? failedUrl,
+  ) async {
+    if (isClosed || isFileSource || !Pref.autoSwitchCdn) {
+      return false;
+    }
+
+    final session = _cdnRecoverySession;
+    final playerGen = plPlayerController.sourceGeneration;
+
+    final isAudioFailure =
+        firstAudio != null &&
+        firstAudio!.playUrls.isNotEmpty &&
+        (plPlayerController.onlyPlayAudio.value ||
+            (failedUrl != null &&
+                audioUrl != null &&
+                audioUrl!.isNotEmpty &&
+                failedUrl == audioUrl &&
+                failedUrl != videoUrl));
+
+    void recordFailureUrl(String? u) {
+      if (u == null || !u.startsWith('http')) return;
+      _failedVideoUrls.add(u);
+      final host = Uri.tryParse(u)?.host.toLowerCase();
+      if (host != null && host.isNotEmpty) {
+        _failedHosts.add(host);
+      }
+    }
+
+    if (failedUrl != null) {
+      recordFailureUrl(failedUrl);
+    } else if (isAudioFailure) {
+      recordFailureUrl(audioUrl);
+    } else {
+      recordFailureUrl(videoUrl);
+    }
+    if (_activeCdnService.host case final activeHost?) {
+      _failedHosts.add(activeHost.toLowerCase());
+    }
+
+    final Iterable<String> probeUrls;
+    if (isAudioFailure) {
+      probeUrls = firstAudio!.playUrls;
+    } else if (data.dash != null) {
+      probeUrls = firstVideo.playUrls;
+    } else if (data.durl != null && data.durl!.isNotEmpty) {
+      probeUrls = data.durl!.first.playUrls;
+    } else {
+      const msg = '视频地址无效，请点击重试';
+      SmartDialog.showToast(msg);
+      plPlayerController.markPlaybackError(msg);
+      return false;
+    }
+
+    _cdnProbeCancelToken?.cancel('new_probe');
+    final cancelToken = CancelToken();
+    _cdnProbeCancelToken = cancelToken;
+
+    final probeStartAt = DateTime.now();
+    final outcome = await CdnFallbackService.instance.probeAvailableLine(
+      playUrls: probeUrls,
+      failedCdn: _activeCdnService,
+      failedUrls: Set<String>.of(_failedVideoUrls),
+      failedHosts: Set<String>.of(_failedHosts),
+      cancelToken: cancelToken,
+      onStage2Start: () {
+        if (isClosed ||
+            session != _cdnRecoverySession ||
+            playerGen != plPlayerController.sourceGeneration ||
+            plPlayerController.hasEstablishedPlayback) {
+          return;
+        }
+        SmartDialog.showToast('常用线路异常，正在尝试备用线路...');
+      },
+    );
+
+    if (isClosed ||
+        session != _cdnRecoverySession ||
+        playerGen != plPlayerController.sourceGeneration) {
+      return false;
+    }
+
+    if (reason == CdnFailureReason.startupStall) {
+      if (plPlayerController.hasEstablishedPlayback) {
+        return false;
+      }
+      if (outcome is CdnProbeSuccess) {
+        // 起播 3s 启动后台探活，为慢速正常线路预留至 4.5s 的缓冲窗口再切换
+        const graceWindow = Duration(milliseconds: 1500);
+        final elapsed = DateTime.now().difference(probeStartAt);
+        if (elapsed < graceWindow) {
+          await Future<void>.delayed(graceWindow - elapsed);
+        }
+        if (isClosed ||
+            session != _cdnRecoverySession ||
+            playerGen != plPlayerController.sourceGeneration ||
+            plPlayerController.hasEstablishedPlayback) {
+          return false;
+        }
+      }
+    }
+
+    switch (outcome) {
+      case CdnProbeCancelled():
+        return false;
+      case CdnProbeOffline():
+        const msg = '当前无网络连接，请检查网络';
+        SmartDialog.showToast(msg);
+        plPlayerController.markPlaybackError(msg);
+        return false;
+      case CdnProbeAuthExpired():
+        if (!_hasRefreshedSignature) {
+          _hasRefreshedSignature = true;
+          playedTime = plPlayerController.videoPlayerController?.state.position;
+          await queryVideoUrl(fromReset: true);
+          return true;
+        }
+        const msg = '全部 CDN 线路均无法连接，请检查网络';
+        SmartDialog.showToast(msg);
+        plPlayerController.markPlaybackError(msg);
+        return false;
+      case CdnProbeAllFailed(:final sawAuthRejected):
+        if (sawAuthRejected && !_hasRefreshedSignature) {
+          _hasRefreshedSignature = true;
+          playedTime = plPlayerController.videoPlayerController?.state.position;
+          await queryVideoUrl(fromReset: true);
+          return true;
+        }
+        const msg = '全部 CDN 线路均无法连接，请检查网络';
+        SmartDialog.showToast(msg);
+        plPlayerController.markPlaybackError(msg);
+        return false;
+      case CdnProbeSuccess(:final candidate):
+        if (isAudioFailure) {
+          audioUrl = candidate.url;
+          if (plPlayerController.onlyPlayAudio.value) {
+            _activeCdnService = candidate.cdn;
+          }
+        } else {
+          _activeCdnService = candidate.cdn;
+          if (data.dash != null) {
+            videoUrl = candidate.url;
+            if (firstAudio != null) {
+              audioUrl = VideoUtils.getCdnUrl(
+                firstAudio!.playUrls,
+                defaultCDNService: candidate.cdn,
+                isAudio: true,
+              );
+            }
+          } else if (data.durl case final durl? when durl.isNotEmpty) {
+            if (durl.length > 1) {
+              final sb = StringBuffer('edl://!no_chapters;');
+              for (final i in durl) {
+                final segUrl = VideoUtils.getCdnUrl(
+                  i.playUrls,
+                  defaultCDNService: candidate.cdn,
+                );
+                sb.write(
+                  '%${segUrl.length}%$segUrl,length=${i.length! / 1000};',
+                );
+              }
+              videoUrl = sb.toString();
+            } else {
+              videoUrl = candidate.url;
+            }
+          }
+        }
+
+        unawaited(
+          CdnFallbackService.instance.recordSuccessForCurrentNetwork(
+            candidate.cdn,
+            overwrite: true,
+          ),
+        );
+        playedTime = plPlayerController.videoPlayerController?.state.position;
+        SmartDialog.showToast('已自动切换至 ${candidate.label}');
+        await playerInit(autoplay: true);
+        return true;
+    }
   }
 
   bool isQuerying = false;
@@ -904,6 +1141,9 @@ class VideoDetailController extends GetxController
           displayTime: const Duration(seconds: 3),
         );
       }
+      resetCdnRecoveryState(resetSignatureFlag: !fromReset);
+      _activeCdnService = CdnFallbackService.instance.resolveEffectiveCdn();
+
       final dash = data.dash;
       if (dash == null) {
         if (data.durl case final durl?) {
@@ -912,14 +1152,21 @@ class VideoDetailController extends GetxController
             // TODO: refa
             final sb = StringBuffer('edl://!no_chapters;');
             for (var i in durl) {
-              final video = VideoUtils.getCdnUrl(i.playUrls);
+              final video = VideoUtils.getCdnUrl(
+                i.playUrls,
+                defaultCDNService: _activeCdnService,
+              );
               sb.write('%${video.length}%$video,length=${i.length! / 1000};');
             }
             videoUrl = sb.toString();
           } else {
-            videoUrl = VideoUtils.getCdnUrl(durl.single.playUrls);
+            videoUrl = VideoUtils.getCdnUrl(
+              durl.single.playUrls,
+              defaultCDNService: _activeCdnService,
+            );
           }
 
+          firstAudio = null;
           audioUrl = '';
 
           // 实际为FLV/MP4格式，但已被淘汰，这里仅做兜底处理
@@ -975,18 +1222,25 @@ class VideoDetailController extends GetxController
       currentDecodeFormats = targetDecode;
       currentVideoQa.value = VideoQuality.fromCode(targetQuality);
       _setVideoHeight();
-      videoUrl = VideoUtils.getCdnUrl(firstVideo.playUrls);
+      videoUrl = VideoUtils.getCdnUrl(
+        firstVideo.playUrls,
+        defaultCDNService: _activeCdnService,
+      );
 
-      AudioItem? firstAudio;
       final audioList = dash.audio;
       if (audioList != null && audioList.isNotEmpty) {
         firstAudio = VideoUtils.findTargetAudio(
           audioList,
           plPlayerController.cacheAudioQa,
         );
-        audioUrl = VideoUtils.getCdnUrl(firstAudio.playUrls, isAudio: true);
-        currentAudioQa = AudioQuality.fromCode(firstAudio.id);
+        audioUrl = VideoUtils.getCdnUrl(
+          firstAudio!.playUrls,
+          defaultCDNService: _activeCdnService,
+          isAudio: true,
+        );
+        currentAudioQa = AudioQuality.fromCode(firstAudio!.id);
       } else {
+        firstAudio = null;
         audioUrl = '';
       }
       await initPlayerIfNeeded(autoFullScreenFlag);
@@ -1281,6 +1535,7 @@ class VideoDetailController extends GetxController
     _toolbarAnimCtr?.dispose();
     _toolbarAnimCtr = null;
     onShowSettingSheet = null;
+    resetCdnRecoveryState();
     super.onClose();
   }
 
@@ -1289,8 +1544,10 @@ class VideoDetailController extends GetxController
       cacheLocalProgress();
     }
 
+    resetCdnRecoveryState();
     playedTime = null;
     defaultST = null;
+    firstAudio = null;
     videoUrl = null;
     audioUrl = null;
 
