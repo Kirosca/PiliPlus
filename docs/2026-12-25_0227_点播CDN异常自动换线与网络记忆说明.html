@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>点播 CDN 异常自动换线与网络记忆改动说明（2026-12-25）</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-sub: #475569;
+      --text-muted: #64748b;
+      --accent: #0284c7;
+      --accent-bg: #e0f2fe;
+      --accent-border: #bae6fd;
+      --ok: #15803d;
+      --ok-bg: #dcfce7;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
+      --err: #b91c1c;
+      --err-bg: #fee2e2;
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .wrap {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 54px;
+      border-bottom: 1px solid #f1f5f9;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 16px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--accent-bg);
+      color: var(--accent);
+      border: 1px solid var(--accent-border);
+      white-space: nowrap;
+    }
+
+    .branch {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--text-sub);
+      background: var(--surface-alt);
+      padding: 2px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+
+    nav {
+      display: flex;
+      gap: 20px;
+      overflow-x: auto;
+      padding: 10px 0;
+      white-space: nowrap;
+      font-size: 13px;
+    }
+
+    nav a {
+      color: var(--text-sub);
+      text-decoration: none;
+      font-weight: 500;
+    }
+
+    nav a:hover { color: var(--accent); }
+
+    main {
+      padding: 28px 0 56px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px 24px;
+    }
+
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: 22px;
+      line-height: 1.35;
+    }
+
+    .hero p {
+      margin: 0 0 16px;
+      color: var(--text-sub);
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 10px;
+    }
+
+    .meta-item {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+
+    .meta-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 2px;
+    }
+
+    .meta-value {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      font-family: var(--mono);
+      word-break: break-all;
+    }
+
+    section.card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 24px;
+    }
+
+    h2 {
+      margin: 0 0 14px;
+      font-size: 17px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    h3 {
+      margin: 18px 0 8px;
+      font-size: 14.5px;
+      color: var(--text);
+    }
+
+    p { margin: 0 0 10px; }
+    ul, ol { margin: 6px 0 12px; padding-left: 20px; }
+    li { margin: 4px 0; }
+
+    code {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      background: var(--surface-alt);
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid #e2e8f0;
+    }
+
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin: 10px 0 4px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 680px;
+      font-size: 13.5px;
+    }
+
+    thead th {
+      background: var(--surface-alt);
+      color: var(--text);
+      font-weight: 600;
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    tbody td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:nth-child(even) { background: #fafcff; }
+
+    .col-dim { width: 17%; font-weight: 600; color: var(--text); }
+    .col-before { width: 39%; color: var(--text-sub); }
+    .col-after { width: 44%; color: var(--text); }
+
+    .tag {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 11.5px;
+      font-weight: 600;
+      margin-right: 4px;
+    }
+
+    .tag-ok { background: var(--ok-bg); color: var(--ok); }
+    .tag-warn { background: var(--warn-bg); color: var(--warn); }
+    .tag-err { background: var(--err-bg); color: var(--err); }
+    .tag-info { background: var(--accent-bg); color: var(--accent); }
+
+    .flow-box {
+      background: #fcfdff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+      overflow-x: auto;
+      margin: 10px 0 14px;
+    }
+
+    .flow-box svg {
+      display: block;
+      margin: 0 auto;
+      max-width: 100%;
+      height: auto;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 12px;
+      margin-top: 8px;
+    }
+
+    .subcard {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+    }
+
+    .subcard-title {
+      font-weight: 600;
+      font-size: 13.5px;
+      margin-bottom: 6px;
+      color: var(--text);
+    }
+
+    .subcard p, .subcard ul {
+      margin: 0;
+      font-size: 13px;
+      color: var(--text-sub);
+    }
+
+    .subcard ul { padding-left: 18px; }
+
+    footer {
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 12px;
+      padding-top: 8px;
+    }
+
+    @media (max-width: 640px) {
+      .wrap { padding: 0 12px; }
+      section.card, .hero { padding: 16px; }
+      .hero h1 { font-size: 18px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <div class="topbar">
+        <div class="brand">
+          <span>PiliPlus 定制版</span>
+          <span class="badge">点播 CDN 改动说明</span>
+        </div>
+        <span class="branch">dev-sync-2.2.1</span>
+      </div>
+      <nav>
+        <a href="#overview">工作概览</a>
+        <a href="#changes">改动内容</a>
+        <a href="#flow">改动后流程</a>
+        <a href="#compare-tech">机制对比表</a>
+        <a href="#compare-ux">场景体感对比表</a>
+        <a href="#files">文件与验证</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- 概览 -->
+    <section id="overview" class="hero">
+      <h1>点播 CDN 异常自动换线、网络环境本地记忆与 4483 端口修复</h1>
+      <p>记录时间：2026-12-25 00:34 – 02:22（总用时约 1 小时 48 分钟，其中方案对齐 1 小时 14 分钟，编码、日志排错、单测与推送 34 分钟）。</p>
+      <div class="meta-grid">
+        <div class="meta-item">
+          <div class="meta-label">分支与提交</div>
+          <div class="meta-value">dev-sync-2.2.1<br>9771d4e59 / f63b9125e</div>
+        </div>
+        <div class="meta-item">
+          <div class="meta-label">涉及范围</div>
+          <div class="meta-value">点播 UGC / PGC（含音轨与 durl）<br>不含直播间</div>
+        </div>
+        <div class="meta-item">
+          <div class="meta-label">存储边界</div>
+          <div class="meta-value">GStorage.localCache<br>仅本地存储，不进 WebDAV</div>
+        </div>
+        <div class="meta-item">
+          <div class="meta-label">自动化验证</div>
+          <div class="meta-value">flutter test: 25/25 通过<br>flutter analyze: 0 问题</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 改动内容 -->
+    <section id="changes" class="card">
+      <h2>一、本次 CDN 相关改动</h2>
+      <div class="grid-2">
+        <div class="subcard">
+          <div class="subcard-title">1. 修复 mcdn 改写残留 :4483 端口</div>
+          <p>上游 <code>VideoUtils.getCdnUrl</code> 将带 <code>:4483</code> 端口的 <code>mcdn</code> 链接替换 host 为标准镜像域名（如 <code>upos-sz-mirrorali.bilivideo.com</code>）时未重置端口，触发 TLS 握手失败 <code>error:0A000126</code>。现统一指定 <code>scheme: 'https', port: 443</code>；<code>baseUrl</code> 保持原始地址和端口。</p>
+        </div>
+        <div class="subcard">
+          <div class="subcard-title">2. 零权限网络指纹与本地记忆</div>
+          <p>使用 <code>connectivity_plus</code> 连接类型（含 VPN）+ Wi-Fi/有线局域网 IPv4 <code>/24</code> 网段生成指纹（跳过 VPN 虚拟网卡、回环与链路本地 IP；蜂窝不绑定基站 IP）。记忆写入 <code>GStorage.localCache</code>，不设过期时间，上限 100 条 LRU，不覆写全局 <code>CDNService</code>。</p>
+        </div>
+        <div class="subcard">
+          <div class="subcard-title">3. 两阶段并发 1KB Range 探活</div>
+          <p><code>Range: bytes=0-1023</code> 探活，读到 200/206 首个有效数据包即取消同批其余请求。Stage 1 测 <code>playUrls</code> 其余原始地址 + 5 条主流线（<code>backupUrl/ali/cos/hw/cosov</code>）；Stage 1 全挂后进入 Stage 2，按 5 并发分批测 <code>CDNService</code> 剩余线路（无原始域名时跳过 <code>akamai</code>）。</p>
+        </div>
+        <div class="subcard">
+          <div class="subcard-title">4. 播放器状态机与错误态覆盖层</div>
+          <p>补齐 <code>EDL: Could not open source file</code> 等报错匹配；以 <code>_initialSeekSeconds</code> 区分续播初始值与真实缓冲；增加单例代际号防跨页串台；过滤播放中已有缓冲时的 <code>tcp: ffurl_read</code> 与 500ms 重试窗内重复报错；全挂后停机并居中显示「点击重试」。</p>
+        </div>
+        <div class="subcard">
+          <div class="subcard-title">5. 设置项与手动切线联动</div>
+          <p>音视频设置新增「异常自动切换 CDN」开关（默认开启）和「网络 CDN 记忆」管理弹窗（显示当前命中线路与「仅本地存储」，支持单条删除与清空）。在设置页或播放器内手动切 CDN 时，同步覆写当前网络记忆。</p>
+        </div>
+        <div class="subcard">
+          <div class="subcard-title">6. 特殊边界处理</div>
+          <ul>
+            <li>Stage 1 全返回 403/404 时识别为签名过期，静默重拉 1 次 <code>queryVideoUrl</code>；</li>
+            <li><code>onlyPlayAudio</code> 或单音轨报错时对音频流独立探活回退；</li>
+            <li>多段 <code>durl</code> 仅探测首段 HTTP 地址，命中后统一套用到各分段；</li>
+            <li>关闭自动播放未点播放前、或视频 <code>completed</code> 后不触发卡死探活。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 改动后流程 -->
+    <section id="flow" class="card">
+      <h2>二、改动后的 CDN 处理流程</h2>
+      <div class="flow-box">
+        <svg viewBox="0 0 920 430" width="920" height="430" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+            </marker>
+          </defs>
+
+          <!-- Row 1: Entry -->
+          <rect x="20" y="20" width="160" height="46" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+          <text x="100" y="40" text-anchor="middle" font-size="12.5" font-weight="600" fill="#0c4a6e">点播起播</text>
+          <text x="100" y="56" text-anchor="middle" font-size="11" fill="#0369a1">queryVideoUrl</text>
+
+          <line x1="180" y1="43" x2="230" y2="43" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+          <rect x="230" y="16" width="210" height="54" rx="8" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+          <text x="335" y="38" text-anchor="middle" font-size="12.5" font-weight="600" fill="#0f172a">查询当前网络本地记忆</text>
+          <text x="335" y="56" text-anchor="middle" font-size="11" fill="#475569">命中→记忆 CDN；未命中→默认 CDN</text>
+
+          <line x1="440" y1="43" x2="495" y2="43" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+          <rect x="495" y="16" width="175" height="54" rx="8" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+          <text x="582" y="38" text-anchor="middle" font-size="12.5" font-weight="600" fill="#0f172a">开始加载播放</text>
+          <text x="582" y="56" text-anchor="middle" font-size="11" fill="#475569">检测真实缓冲 / 进度推进</text>
+
+          <!-- Normal branch -->
+          <line x1="670" y1="43" x2="725" y2="43" stroke="#15803d" stroke-width="1.5" marker-end="url(#arrow)"/>
+          <text x="697" y="35" text-anchor="middle" font-size="11" fill="#15803d">正常</text>
+
+          <rect x="725" y="16" width="175" height="54" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
+          <text x="812" y="38" text-anchor="middle" font-size="12.5" font-weight="600" fill="#14532d">直接播放（零探活）</text>
+          <text x="812" y="56" text-anchor="middle" font-size="11" fill="#166534">无记忆时静默写入当前网络</text>
+
+          <!-- Down to Fault Triggers -->
+          <line x1="582" y1="70" x2="582" y2="112" stroke="#64748b" stroke-width="1.5"/>
+          <line x1="175" y1="112" x2="760" y2="112" stroke="#64748b" stroke-width="1.5"/>
+          <line x1="175" y1="112" x2="175" y2="134" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+          <line x1="465" y1="112" x2="465" y2="134" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+          <line x1="760" y1="112" x2="760" y2="134" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+          <!-- Trigger 1 -->
+          <rect x="40" y="134" width="270" height="58" rx="8" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+          <text x="175" y="156" text-anchor="middle" font-size="12.5" font-weight="600" fill="#78350f">硬报错（Failed to open / EDL / 断流）</text>
+          <text x="175" y="175" text-anchor="middle" font-size="11" fill="#92400e">500ms 静默原地重试 1 次，仍败则探活</text>
+
+          <!-- Trigger 2 -->
+          <rect x="330" y="134" width="270" height="58" rx="8" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+          <text x="465" y="156" text-anchor="middle" font-size="12.5" font-weight="600" fill="#78350f">起播 3s 零真实缓冲（黑洞卡死）</text>
+          <text x="465" y="175" text-anchor="middle" font-size="11" fill="#92400e">不打断播放，后台探活；4.5s 仍零缓冲才切</text>
+
+          <!-- Trigger 3 -->
+          <rect x="620" y="134" width="280" height="58" rx="8" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+          <text x="760" y="156" text-anchor="middle" font-size="12.5" font-weight="600" fill="#78350f">中途连续 12s 缓冲零增长</text>
+          <text x="760" y="175" text-anchor="middle" font-size="11" fill="#92400e">若缓冲缓慢增长则不触发（避免误切弱网）</text>
+
+          <!-- Merge into Stage 1 -->
+          <line x1="175" y1="192" x2="175" y2="220" stroke="#64748b" stroke-width="1.5"/>
+          <line x1="465" y1="192" x2="465" y2="220" stroke="#64748b" stroke-width="1.5"/>
+          <line x1="760" y1="192" x2="760" y2="220" stroke="#64748b" stroke-width="1.5"/>
+          <line x1="175" y1="220" x2="760" y2="220" stroke="#64748b" stroke-width="1.5"/>
+          <line x1="465" y1="220" x2="465" y2="242" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+          <!-- Stage 1 -->
+          <rect x="245" y="242" width="440" height="54" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+          <text x="465" y="264" text-anchor="middle" font-size="12.5" font-weight="600" fill="#0c4a6e">Stage 1：跳过失败线路，并发 1KB 探活精选池</text>
+          <text x="465" y="282" text-anchor="middle" font-size="11" fill="#0369a1">playUrls 其余原始地址 + backupUrl / ali / cos / hw / cosov（先判离线与全 403 签名过期）</text>
+
+          <!-- Stage 1 -> Success -->
+          <line x1="245" y1="269" x2="195" y2="269" stroke="#15803d" stroke-width="1.5" marker-end="url(#arrow)"/>
+          <text x="220" y="261" text-anchor="middle" font-size="11" fill="#15803d">命中</text>
+          <rect x="20" y="242" width="175" height="54" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
+          <text x="107" y="264" text-anchor="middle" font-size="12" font-weight="600" fill="#14532d">取消其余探针并切线续播</text>
+          <text x="107" y="282" text-anchor="middle" font-size="11" fill="#166534">覆写当前网络记忆 + 轻 Toast</text>
+
+          <!-- Stage 1 -> Auth refresh -->
+          <line x1="685" y1="269" x2="735" y2="269" stroke="#0284c7" stroke-width="1.5" marker-end="url(#arrow)"/>
+          <text x="710" y="261" text-anchor="middle" font-size="11" fill="#0284c7">全403</text>
+          <rect x="735" y="242" width="165" height="54" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5"/>
+          <text x="817" y="264" text-anchor="middle" font-size="12" font-weight="600" fill="#0f172a">补拉 1 次播放链接</text>
+          <text x="817" y="282" text-anchor="middle" font-size="11" fill="#475569">刷新过期签名并续播</text>
+
+          <!-- Stage 1 -> Stage 2 -->
+          <line x1="465" y1="296" x2="465" y2="334" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+          <text x="530" y="319" text-anchor="middle" font-size="11" fill="#b45309">Stage 1 全挂（弹提示）</text>
+
+          <!-- Stage 2 -->
+          <rect x="245" y="334" width="440" height="54" rx="8" fill="#ffffff" stroke="#0284c7" stroke-width="1.5"/>
+          <text x="465" y="356" text-anchor="middle" font-size="12.5" font-weight="600" fill="#0f172a">Stage 2：5 并发分批 1KB 探活剩余全部 CDNService</text>
+          <text x="465" y="374" text-anchor="middle" font-size="11" fill="#475569">不重测 Stage 1 线路，无原始域名时跳过 akamai；任一通即停探切线</text>
+
+          <!-- Stage 2 -> Success -->
+          <line x1="245" y1="361" x2="107" y2="361" stroke="#15803d" stroke-width="1.5"/>
+          <line x1="107" y1="361" x2="107" y2="296" stroke="#15803d" stroke-width="1.5" marker-end="url(#arrow)"/>
+          <text x="176" y="353" text-anchor="middle" font-size="11" fill="#15803d">任一命中</text>
+
+          <!-- Stage 2 -> All Failed -->
+          <line x1="685" y1="361" x2="735" y2="361" stroke="#b91c1c" stroke-width="1.5" marker-end="url(#arrow)"/>
+          <text x="710" y="353" text-anchor="middle" font-size="11" fill="#b91c1c">全挂</text>
+          <rect x="735" y="334" width="165" height="54" rx="8" fill="#fee2e2" stroke="#dc2626" stroke-width="1.5"/>
+          <text x="817" y="356" text-anchor="middle" font-size="12" font-weight="600" fill="#7f1d1d">停机 + Toast 提示</text>
+          <text x="817" y="374" text-anchor="middle" font-size="11" fill="#991b1b">播放器居中「点击重试」</text>
+        </svg>
+      </div>
+      <ol>
+        <li><strong>起播选线</strong>：开启自动换线且当前网络指纹命中本地缓存时，直接使用缓存 CDN；未命中或关闭开关时使用全局设置 <code>VideoUtils.cdnService</code>。</li>
+        <li><strong>正常播放</strong>：真实缓冲或播放进度超过初始 <code>seekTo</code> 后判定起播成功，若当前网络尚无记录则静默写入缓存，不发探活请求。</li>
+        <li><strong>异常恢复</strong>：硬报错经 500ms 原地快试 1 次仍失败，或起播 3s 零真实缓冲（4.5s 仍零缓冲）、中途 12s 零缓冲增长时，触发两阶段并发 1KB 探活。</li>
+        <li><strong>切线与停机</strong>：任一阶段命中即取消其余探针、保留当前进度续播并覆写当前网络缓存；断网或全表均失败时停止重试，弹 Toast 并在播放器居中显示「点击重试」。</li>
+      </ol>
+    </section>
+
+    <!-- 对比表 1：机制层面 -->
+    <section id="compare-tech" class="card">
+      <h2>三、CDN 改动前后对比（机制与技术行为）</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th class="col-dim">对比项</th>
+              <th class="col-before">改动前</th>
+              <th class="col-after">改动后</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="col-dim"><code>mcdn</code> 镜像改写端口</td>
+              <td class="col-before">仅调用 <code>uri.replace(host: ...)</code>，保留 <code>:4483</code> 等非标端口，连接标准镜像 443 端口时 TLS 握手失败。</td>
+              <td class="col-after"><span class="tag tag-ok">已修复</span>改写标准镜像域名时固定 <code>scheme: 'https', port: 443</code>；<code>baseUrl</code> 保留原始域名与端口。</td>
+            </tr>
+            <tr>
+              <td class="col-dim">错误事件监听范围</td>
+              <td class="col-before">仅监听 <code>Failed to open https://</code>、<code>Can not open external file https://</code>、<code>tcp: ffurl_read</code>；且要求 <code>isBuffering &amp;&amp; buffered == 0</code>，漏掉 <code>EDL: Could not open source file</code> 及退出缓冲后的纯黑屏。</td>
+              <td class="col-after">补全 <code>EDL: Could not open source file</code>、<code>Could not open source file</code>、<code>Failed to open edl://</code>；不再死卡 <code>isBuffering</code>；同时忽略已有余量缓冲时的无害 <code>tcp: ffurl_read</code>。</td>
+            </tr>
+            <tr>
+              <td class="col-dim">失败重试策略</td>
+              <td class="col-before">10 秒节流 + 3 秒延迟，无限调用 <code>refreshPlayer()</code> 重开同一条失效 URL，无次数上限，不换线。</td>
+              <td class="col-after">500ms 静默原地快试 1 次（合并窗内重复报错）→ 仍败进入两阶段 1KB 并发探活（跳过失败项，不漏前置线路）→ 全挂停机。</td>
+            </tr>
+            <tr>
+              <td class="col-dim">黑洞卡死处理</td>
+              <td class="col-before">不触发 <code>stream.error</code> 时无超时兜底，持续停在加载中。</td>
+              <td class="col-after">起播 3s 无真实缓冲推进时后台静默探活，4.5s 仍零缓冲则切线；中途连续 12s 缓冲零增长才兜底，缓冲缓慢增长时不切。</td>
+            </tr>
+            <tr>
+              <td class="col-dim">签名过期处理</td>
+              <td class="col-before">只原地重开旧 URL，不会重新请求 <code>playurl</code> 接口。</td>
+              <td class="col-after">Stage 1 全返回 403/404（或全挂且出现 403/404）时，最多静默补拉 1 次 <code>queryVideoUrl(fromReset: true)</code> 刷新签名。</td>
+            </tr>
+            <tr>
+              <td class="col-dim">多网络环境适配</td>
+              <td class="col-before">仅有单一全局 <code>SettingBoxKey.CDNService</code>，切换网络后需手动修改全局设置。</td>
+              <td class="col-after">按零权限网络指纹在 <code>GStorage.localCache</code> 独立记忆（无过期、100 条 LRU、不进 WebDAV），不覆写全局设置；手动切 CDN 同步更新当前网络记忆。</td>
+            </tr>
+            <tr>
+              <td class="col-dim">播放器错误态 UI</td>
+              <td class="col-before">定义了 <code>DataStatus.error</code> 但视图层未渲染，失败后要么持续转圈要么纯黑屏。</td>
+              <td class="col-after">渲染居中错误提示卡片与「点击重试」按钮，点击后重置失败状态并重新拉取播放。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 对比表 2：场景与体感 -->
+    <section id="compare-ux" class="card">
+      <h2>四、CDN 改动前后对比（典型场景与界面体感）</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th class="col-dim">使用场景</th>
+              <th class="col-before">改动前表现</th>
+              <th class="col-after">改动后表现</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="col-dim">正常网络看视频</td>
+              <td class="col-before">直接起播。</td>
+              <td class="col-after">命中网络记忆直接起播，无额外探活请求、无弹窗，首播自动记入本机缓存。</td>
+            </tr>
+            <tr>
+              <td class="col-dim">弱网 / 加载偏慢</td>
+              <td class="col-before">等待缓冲完成后播放。</td>
+              <td class="col-after">只要缓冲在增长即不触发换线；起播 3s 后台探活期间若 4.5s 内自行出缓冲则取消探活、不打断播放。</td>
+            </tr>
+            <tr>
+              <td class="col-dim">偶发单次网络抖动</td>
+              <td class="col-before">等待 3s 弹「视频链接打开失败，重试中」，再次失败需等待 10s + 3s。</td>
+              <td class="col-after">500ms 静默原地快试 1 次，恢复后继续播放，不切换 CDN。</td>
+            </tr>
+            <tr>
+              <td class="col-dim">命中失效 CDN 节点（报错）</td>
+              <td class="col-before">黑屏转圈并每隔 13s 闪 0.5s 重试 Toast，或直接黑屏停滞；需手动进设置测速换线。</td>
+              <td class="col-after">约 1–1.5s 后台探活命中可用线并切入续播，弹轻提示「已自动切换至 xxx」；同网络后续视频直接走新线秒开。</td>
+            </tr>
+            <tr>
+              <td class="col-dim">命中黑洞节点（不报错死转圈）</td>
+              <td class="col-before">一直显示「加载中...」，无任何恢复动作。</td>
+              <td class="col-after">第 3s 后台探活，第 4.5s 仍零缓冲自动切入可用线并记忆，后续视频不再踩坑。</td>
+            </tr>
+            <tr>
+              <td class="col-dim">常用主流线全挂（如特殊网络/海外）</td>
+              <td class="col-before">需手动进设置等待全表 8MB 串行测速逐条排查。</td>
+              <td class="col-after">弹「常用线路异常，正在尝试备用线路...」，自动分批 1KB 并发探测剩余全表，首条通即切入。</td>
+            </tr>
+            <tr>
+              <td class="col-dim">彻底断网 / 代理异常全挂</td>
+              <td class="col-before">死循环重试或纯黑屏无提示。</td>
+              <td class="col-after">停止重试，弹「当前无网络连接，请检查网络」或「全部 CDN 线路均无法连接，请检查网络」，画面居中显示「点击重试」。</td>
+            </tr>
+            <tr>
+              <td class="col-dim">在家里 / 公司 / 5G / VPN 间切换</td>
+              <td class="col-before">共用一个全局 CDN，不同网络环境冲突时需反复手动改设置。</td>
+              <td class="col-after">各网络指纹独立记忆互不干扰，回到常用网络直接命中上次可用线起播。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 文件与验证 -->
+    <section id="files" class="card">
+      <h2>五、修改文件清单与验证记录</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 10%;">类型</th>
+              <th style="width: 40%;">文件路径</th>
+              <th style="width: 50%;">职责说明</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="tag tag-info">新增</span></td>
+              <td><code>lib/utils/cdn_fallback_service.dart</code></td>
+              <td>网络指纹计算与监听、本地 LRU 缓存（<code>localCache</code>）、两阶段并发 1KB 探活、错误 URL 提取。</td>
+            </tr>
+            <tr>
+              <td><span class="tag tag-info">新增</span></td>
+              <td><code>test/utils/cdn_fallback_service_test.dart</code></td>
+              <td>15 项单元测试：网络指纹、无过期 LRU、候选去重、Stage 1/2 竞速取消、403 签名过期、离线短路、外部取消。</td>
+            </tr>
+            <tr>
+              <td><span class="tag tag-warn">修改</span></td>
+              <td><code>lib/utils/video_utils.dart</code></td>
+              <td>改写标准镜像域名时固定 <code>https</code> 与端口 <code>443</code>，修复 <code>mcdn :4483</code> 端口残留。</td>
+            </tr>
+            <tr>
+              <td><span class="tag tag-warn">修改</span></td>
+              <td><code>lib/plugin/pl_player/controller.dart</code></td>
+              <td>点播恢复回调、代际号、真实缓冲判定、<code>EDL</code> 报错匹配、500ms 快试、3s/12s 卡死检测、<code>markPlaybackError</code>。</td>
+            </tr>
+            <tr>
+              <td><span class="tag tag-warn">修改</span></td>
+              <td><code>lib/plugin/pl_player/view/view.dart</code></td>
+              <td>新增 <code>DataStatus.error</code> 居中错误卡片与「点击重试」按钮。</td>
+            </tr>
+            <tr>
+              <td><span class="tag tag-warn">修改</span></td>
+              <td><code>lib/pages/video/controller.dart</code></td>
+              <td>起播优先网络记忆、两阶段探活编排、4.5s 慢网保护窗、音轨/durl 处理、签名刷新与 Toast 提示。</td>
+            </tr>
+            <tr>
+              <td><span class="tag tag-warn">修改</span></td>
+              <td><code>lib/pages/video/widgets/header_control.dart</code></td>
+              <td>展示实际生效线路（含网络记忆标注），播放器内手动切 CDN 同步覆写当前网络记忆。</td>
+            </tr>
+            <tr>
+              <td><span class="tag tag-warn">修改</span></td>
+              <td><code>lib/pages/setting/models/video_settings.dart</code></td>
+              <td>新增「异常自动切换 CDN」开关、「网络 CDN 记忆（仅本地存储）」管理弹窗，手动切线同步记忆。</td>
+            </tr>
+            <tr>
+              <td><span class="tag tag-warn">修改</span></td>
+              <td><code>lib/utils/storage_key.dart</code> / <code>storage_pref.dart</code> / <code>main.dart</code></td>
+              <td>新增 <code>autoSwitchCdn</code> / <code>networkCdnCache</code> 键与默认读取，启动时初始化监听服务。</td>
+            </tr>
+            <tr>
+              <td><span class="tag tag-warn">修改</span></td>
+              <td><code>test/utils/cdn_url_test.dart</code></td>
+              <td>新增 <code>mcdn:4483/upgcxcode</code> 镜像改写重置 443 端口回归测试。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>验证命令与结果</h3>
+      <ul>
+        <li><code>flutter test test/utils/cdn_fallback_service_test.dart test/utils/cdn_url_test.dart</code> → <span class="tag tag-ok">25 / 25 通过</span></li>
+        <li><code>flutter analyze</code>（检查全部 10 个核心与测试文件）→ <span class="tag tag-ok">No issues found</span></li>
+      </ul>
+    </section>
+
+    <footer>
+      生成时间：2026-12-25 02:27 · 分支 dev-sync-2.2.1 · 基线提交 f63b9125e
+    </footer>
+  </main>
+</body>
+</html>
