@@ -548,6 +548,31 @@ void main() {
         expect(params.order, '');
       }
     });
+
+    test('resetRulePages 可将未激活频道各规则页码统一归 1', () async {
+      const channelId = 'ch_unregistered_reset';
+      await BiliFeedStorage.saveChannels([
+        BiliFeedChannel(id: channelId, name: '未激活', enabled: true, order: 0),
+      ]);
+      await BiliFeedStorage.saveRules(
+        [
+          BiliFeedRule(id: 'r1', keyword: 'A', currentPage: 10, order: 0),
+          BiliFeedRule(
+            id: 'r2',
+            keyword: 'B',
+            enabled: false,
+            currentPage: 7,
+            order: 1,
+          ),
+        ],
+        channelId: channelId,
+      );
+
+      await BiliFeedStorage.resetRulePages(channelId: channelId);
+
+      final reloaded = BiliFeedStorage.getRules(channelId: channelId);
+      expect(reloaded.map((r) => r.currentPage).toList(), [1, 1]);
+    });
   });
 
   group('sortFeedBatch 单批视频排序纯函数', () {

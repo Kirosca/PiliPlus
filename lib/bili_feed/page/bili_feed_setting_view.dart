@@ -419,6 +419,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
     if (shouldNotify) {
       if (fullReload) {
         BiliFeedStorage.clearLastFeedItems(channelId: widget.channelId);
+        BiliFeedStorage.resetRulePages(channelId: widget.channelId);
       }
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (Get.isRegistered<BiliFeedController>(tag: _controllerTag)) {

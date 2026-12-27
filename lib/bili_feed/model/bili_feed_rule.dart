@@ -504,6 +504,24 @@ class BiliFeedStorage {
     }
   }
 
+  /// 将指定频道全部规则的分页游标重置为 1（供排序/筛选/语法等全量配置变更时使用，
+  /// 避免未注册或被回收的频道控制器再次打开时沿用旧排序遗留页码跳过顶部内容）
+  static Future<void> resetRulePages({
+    String channelId = defaultChannelId,
+  }) async {
+    final rules = getRules(channelId: channelId);
+    bool changed = false;
+    for (final rule in rules) {
+      if (rule.currentPage != 1) {
+        rule.currentPage = 1;
+        changed = true;
+      }
+    }
+    if (changed) {
+      await saveRules(rules, channelId: channelId);
+    }
+  }
+
   /// 缓存指定频道最近一批信息流视频（最多保留前 100 条），用于冷启动秒开展示
   static Future<void> saveLastFeedItems(
     List<BiliFeedVideoItemModel> items, {
