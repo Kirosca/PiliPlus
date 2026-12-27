@@ -581,9 +581,12 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   // 弹幕相关配置
-  late final enableTapDm = PlatformUtils.isMobile && Pref.enableTapDm;
+  late final enableTapDm =
+      PlatformUtils.isMobile && showDanmakuControls && Pref.enableTapDm;
   late final enableTwoFingerDoubleTapDm =
-      PlatformUtils.isMobile && Pref.enableTwoFingerDoubleTapDm;
+      PlatformUtils.isMobile &&
+      showDanmakuControls &&
+      Pref.enableTwoFingerDoubleTapDm;
   late RuleFilter filters = Pref.danmakuFilterRule;
   // 关联弹幕控制器
   DanmakuController<DanmakuExtra>? danmakuController;
@@ -1677,6 +1680,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       durationInMilliseconds - positionInMilliseconds <= 50;
 
   void toggleDanmaku() {
+    if (!showDanmakuControls || !Pref.showDanmakuControls) return;
     final newVal = !enableShowDanmakuAdaptive.value;
     enableShowDanmakuAdaptive.value = newVal;
     if (!tempPlayerConf) {

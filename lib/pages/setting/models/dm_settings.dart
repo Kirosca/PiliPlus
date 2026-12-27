@@ -48,7 +48,7 @@ List<SettingsModel> get dmSettings => [
     ),
     const SwitchModel(
       title: '双指双击开关弹幕',
-      subtitle: '播放页双指双击屏幕快捷开启或关闭弹幕',
+      subtitle: '播放页双指双击屏幕快捷开启或关闭弹幕（关闭弹幕相关控件时不生效）',
       leading: Icon(CustomIcons.dm_settings),
       setKey: SettingBoxKey.enableTwoFingerDoubleTapDm,
       defaultVal: true,
