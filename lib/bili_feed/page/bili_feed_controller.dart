@@ -789,7 +789,7 @@ class BiliFeedController extends GetxController
     required int epoch,
   }) {
     return BiliFeedRequestScheduler.instance
-        .schedule<List<BiliFeedVideoItemModel>>(
+        .schedule<List<BiliFeedVideoItemModel>?>(
           channelId: channelId,
           channelOrder: _resolveChannelOrder(),
           type: requestType,
@@ -811,22 +811,36 @@ class BiliFeedController extends GetxController
 
   /// 实际执行单频道批次拉取
   /// 流程：检测规则指纹 -> 串行补仓 -> 均分配额抽取 -> 余数按存量降序补位 -> 落盘页码 -> 按频道排序方式整理批次
-  Future<List<BiliFeedVideoItemModel>> _executeFetchBatch({
+  Future<List<BiliFeedVideoItemModel>?> _executeFetchBatch({
     required bool Function() isCancelled,
   }) async {
-    if (isCancelled()) return [];
+    if (isCancelled()) return null;
 
-    // 1. 每次拉取前比对规则与频道筛选/排序指纹，若设置页外围修改了规则、筛选或排序则自动重建 Worker 池
+    // 1. 每次拉取前比对规则与频道筛选/排序指纹
     final currentRules = BiliFeedStorage.getRules(channelId: channelId)
         .where((r) => r.enabled)
         .toList();
     final currentChannel = BiliFeedStorage.getChannel(channelId);
+    final currentUseSyntax = currentChannel?.filterSyntaxEnabled ?? true;
+    final currentFilterFp = currentChannel?.searchFilterFingerprint ?? '';
     final currentSortOrder =
         currentChannel?.resolvedSortOrder ?? ArchiveFilterType.totalrank;
+    final newChannelConfigFp = _calcChannelConfigFingerprint(
+      useFilterSyntax: currentUseSyntax,
+      searchFilterFingerprint: currentFilterFp,
+      sortOrder: currentSortOrder,
+    );
+    if (newChannelConfigFp != _channelConfigFingerprint) {
+      // 频道级配置（排序/筛选/语法）已在外部变更：禁止把新排序/新筛选结果静默混入旧列表，
+      // 标记需重载并中止本批，交由退出设置页或下次激活时统一清缓存并重拉。
+      needReload = true;
+      return null;
+    }
+
     final newFingerprint = _calcRulesFingerprint(
       currentRules,
-      useFilterSyntax: currentChannel?.filterSyntaxEnabled ?? true,
-      searchFilterFingerprint: currentChannel?.searchFilterFingerprint ?? '',
+      useFilterSyntax: currentUseSyntax,
+      searchFilterFingerprint: currentFilterFp,
       sortOrder: currentSortOrder,
     );
     if (newFingerprint != _rulesFingerprint) {

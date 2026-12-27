@@ -1,3 +1,4 @@
+import 'package:PiliPlus/bili_feed/core/bili_feed_request_scheduler.dart';
 import 'package:PiliPlus/bili_feed/core/bili_filter_engine.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_channel.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
@@ -451,6 +452,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
 
   /// 切换本频道是否应用筛选语法
   Future<void> _setUseFilterSyntax(bool value) async {
+    BiliFeedRequestScheduler.instance.cancelChannel(widget.channelId);
     final channels = BiliFeedStorage.getChannels();
     for (final channel in channels) {
       if (channel.id == widget.channelId) {
@@ -488,6 +490,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
   /// 切换本频道视频搜索排序方式（立即更新状态并持久化，退出设置页时仅在最终排序变化时触发重载）
   Future<void> _setSortOrder(ArchiveFilterType value) async {
     if (value == _sortOrder) return;
+    BiliFeedRequestScheduler.instance.cancelChannel(widget.channelId);
     setState(() => _sortOrder = value);
     await BiliFeedStorage.updateChannelSortOrder(widget.channelId, value);
   }
@@ -509,6 +512,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
             .searchFilterFingerprint;
     if (prevFingerprint == nextFingerprint) return;
 
+    BiliFeedRequestScheduler.instance.cancelChannel(widget.channelId);
     await BiliFeedStorage.updateChannelSearchFilter(widget.channelId, result);
     _hasChanged = true;
     _needFullReload = true;
@@ -671,6 +675,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
     final backupSortOrder = _sortOrder;
 
     // 生成默认规则并同步重置频道排序方式与内容筛选
+    BiliFeedRequestScheduler.instance.cancelChannel(widget.channelId);
     _hasChanged = true;
     _needFullReload = true;
     rules = BiliFeedStorage.buildDefaultRulesForChannel(widget.channelId);
@@ -793,6 +798,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
         ),
       ),
       onImport: (dynamic json) async {
+        BiliFeedRequestScheduler.instance.cancelChannel(widget.channelId);
         final parsed = await BiliFeedStorage.importSingleChannelData(
           json,
           channelId: widget.channelId,

@@ -573,6 +573,42 @@ void main() {
       final reloaded = BiliFeedStorage.getRules(channelId: channelId);
       expect(reloaded.map((r) => r.currentPage).toList(), [1, 1]);
     });
+
+    test('外部修改频道排序时，在途 _executeFetchBatch 中止拉取不混榜并标记 needReload', () async {
+      const channelId = 'ch_race_guard';
+      await BiliFeedStorage.saveChannels([
+        BiliFeedChannel(id: channelId, name: '防竞态', enabled: true, order: 0),
+      ]);
+      await BiliFeedStorage.saveRules(
+        [BiliFeedRule(id: 'r1', keyword: 'AI', enabled: true, order: 0)],
+        channelId: channelId,
+      );
+      await BiliFeedStorage.saveLastFeedItems(
+        [_buildItem(bvid: 'BV_OLD', pubdate: 1000, view: 100)],
+        channelId: channelId,
+      );
+
+      final controller = BiliFeedController(channelId: channelId)..onInit();
+      addTearDown(controller.onClose);
+      expect(controller.items.map((e) => e.bvid).toList(), ['BV_OLD']);
+      expect(controller.needReload, isFalse);
+
+      // 模拟用户在设置页点击排序胶囊立即落盘，但尚未退出触发 onReload
+      await BiliFeedStorage.updateChannelSortOrder(
+        channelId,
+        ArchiveFilterType.click,
+      );
+
+      // 此时若有排队中的 onLoadMore 落到真实 _executeFetchBatch，应直接中止、不发网络请求、不篡改旧列表/旧 Worker
+      await controller.onLoadMore();
+      expect(controller.needReload, isTrue);
+      expect(controller.items.map((e) => e.bvid).toList(), ['BV_OLD']);
+      expect(controller.hasMore.value, isTrue);
+      expect(
+        controller.debugWorkerFilterParams.single.sortOrder,
+        ArchiveFilterType.totalrank,
+      );
+    });
   });
 
   group('sortFeedBatch 单批视频排序纯函数', () {
