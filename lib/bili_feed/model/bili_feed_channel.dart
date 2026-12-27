@@ -48,6 +48,9 @@ class BiliFeedChannel {
   /// 频道级内容筛选：内容分区枚举名（对应 [VideoZoneType.name]）
   String? zoneTypeName;
 
+  /// 频道级排序方式枚举名（对应 [ArchiveFilterType.name]，默认排序时为 `null`）
+  String? sortOrderName;
+
   BiliFeedChannel({
     required this.id,
     required this.name,
@@ -60,7 +63,32 @@ class BiliFeedChannel {
     this.customPubEndMs,
     this.durationTypeName,
     this.zoneTypeName,
+    this.sortOrderName,
   });
+
+  /// 解析频道排序方式枚举名（缺省、空白或非法值回退为 [ArchiveFilterType.totalrank]）
+  static ArchiveFilterType parseSortOrder(String? raw) {
+    final normalized = raw?.trim();
+    if (normalized == null || normalized.isEmpty) {
+      return ArchiveFilterType.totalrank;
+    }
+    for (final value in ArchiveFilterType.values) {
+      if (value.name == normalized) return value;
+    }
+    return ArchiveFilterType.totalrank;
+  }
+
+  /// 解析后的频道排序方式（缺省或非法值回退为 [ArchiveFilterType.totalrank]）
+  ArchiveFilterType get resolvedSortOrder => parseSortOrder(sortOrderName);
+
+  /// 当前频道是否配置了非默认排序方式
+  bool get hasCustomSortOrder =>
+      resolvedSortOrder != ArchiveFilterType.totalrank;
+
+  /// 传给搜索接口的 `order` 参数（默认综合排序返回空字符串）
+  String get searchOrderParam => resolvedSortOrder == ArchiveFilterType.totalrank
+      ? ''
+      : resolvedSortOrder.name;
 
   /// 解析后的发布时间预设；自定义日期模式返回 `null`，缺省或非法枚举名回退为 [VideoPubTimeType.all]
   VideoPubTimeType? get resolvedPubTimeType {
@@ -184,6 +212,18 @@ class BiliFeedChannel {
     zoneTypeName = null;
   }
 
+  /// 应用新的排序方式至当前频道实例
+  void applySortOrder(ArchiveFilterType sortOrder) {
+    sortOrderName = sortOrder == ArchiveFilterType.totalrank
+        ? null
+        : sortOrder.name;
+  }
+
+  /// 重置当前频道排序方式为默认排序（综合排序）
+  void resetSortOrder() {
+    sortOrderName = null;
+  }
+
   BiliFeedChannel copyWith({
     String? id,
     String? name,
@@ -196,7 +236,9 @@ class BiliFeedChannel {
     Object? customPubEndMs = _unset,
     Object? durationTypeName = _unset,
     Object? zoneTypeName = _unset,
+    Object? sortOrderName = _unset,
     bool clearSearchFilter = false,
+    bool clearSortOrder = false,
   }) {
     return BiliFeedChannel(
       id: id ?? this.id,
@@ -234,6 +276,11 @@ class BiliFeedChannel {
           : identical(zoneTypeName, _unset)
           ? this.zoneTypeName
           : zoneTypeName as String?,
+      sortOrderName: clearSortOrder
+          ? null
+          : identical(sortOrderName, _unset)
+          ? this.sortOrderName
+          : sortOrderName as String?,
     );
   }
 
@@ -249,6 +296,7 @@ class BiliFeedChannel {
     if (customPubEndMs != null) 'customPubEndMs': customPubEndMs,
     if (durationTypeName != null) 'durationTypeName': durationTypeName,
     if (zoneTypeName != null) 'zoneTypeName': zoneTypeName,
+    if (sortOrderName != null) 'sortOrderName': sortOrderName,
   };
 
   factory BiliFeedChannel.fromJson(Map<String, dynamic> json) =>
@@ -266,6 +314,7 @@ class BiliFeedChannel {
         customPubEndMs: (json['customPubEndMs'] as num?)?.toInt(),
         durationTypeName: json['durationTypeName'] as String?,
         zoneTypeName: json['zoneTypeName'] as String?,
+        sortOrderName: json['sortOrderName'] as String?,
       );
 
   /// 规范化频道名称：去除首尾空白、空值回退为「选推」并截断至 [maxNameLength]

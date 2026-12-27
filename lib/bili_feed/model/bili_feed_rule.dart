@@ -1,6 +1,7 @@
 import 'package:PiliPlus/bili_feed/core/bili_feed_cache_store.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_channel.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_video_item.dart';
+import 'package:PiliPlus/models/common/search/video_search_type.dart';
 import 'package:PiliPlus/pages/search_panel/video/widgets/video_search_filter_sheet.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
@@ -136,7 +137,31 @@ class BiliFeedStorage {
   static Future<BiliFeedChannel?> resetChannelSearchFilter(String channelId) =>
       updateChannelSearchFilter(channelId, VideoSearchFilterSelection.empty);
 
-  /// 导出单频道规则与筛选配置（打包为 `{rules: [...], filter: {...}}`）
+  /// 更新指定频道的排序方式并持久化
+  static Future<BiliFeedChannel?> updateChannelSortOrder(
+    String channelId,
+    ArchiveFilterType sortOrder,
+  ) async {
+    final channels = getChannels();
+    BiliFeedChannel? target;
+    for (final channel in channels) {
+      if (channel.id == channelId) {
+        channel.applySortOrder(sortOrder);
+        target = channel;
+        break;
+      }
+    }
+    if (target != null) {
+      await saveChannels(channels);
+    }
+    return target;
+  }
+
+  /// 重置指定频道的排序方式为默认排序并持久化
+  static Future<BiliFeedChannel?> resetChannelSortOrder(String channelId) =>
+      updateChannelSortOrder(channelId, ArchiveFilterType.totalrank);
+
+  /// 导出单频道规则、筛选与排序配置（打包为 `{rules: [...], filter: {...}, sortOrderName: '...'}`）
   static Map<String, dynamic> exportSingleChannelData({
     String channelId = defaultChannelId,
     List<BiliFeedRule>? rules,
@@ -147,16 +172,24 @@ class BiliFeedStorage {
     return {
       'rules': targetRules.map((r) => r.toJson()).toList(),
       'filter': targetChannel?.searchFilterToJson() ?? <String, dynamic>{},
+      'sortOrderName':
+          targetChannel?.resolvedSortOrder.name ??
+          ArchiveFilterType.totalrank.name,
     };
   }
 
-  /// 解析单频道导入 JSON：同时支持新格式 `{rules: [...], filter: {...}}` 与历史纯数组 `[...]` / `{curatedFeedRules: [...]}`
+  /// 解析单频道导入 JSON：同时支持新格式 `{rules: [...], filter: {...}, sortOrderName: '...'}` 与历史纯数组 `[...]` / `{curatedFeedRules: [...]}`
   ///
-  /// 返回解析出的规则列表与可选的筛选配置（历史格式不含 `filter` 字段时返回 `null`，调用方可保留原筛选）。
-  static ({List<BiliFeedRule> rules, VideoSearchFilterSelection? filter})
+  /// 返回解析出的规则列表、可选的筛选配置与可选的排序方式（历史格式不含对应字段时返回 `null`，调用方可保留原配置）。
+  static ({
+    List<BiliFeedRule> rules,
+    VideoSearchFilterSelection? filter,
+    ArchiveFilterType? sortOrder,
+  })
   parseSingleChannelData(dynamic json) {
     final List list;
     VideoSearchFilterSelection? filter;
+    ArchiveFilterType? sortOrder;
     if (json is List) {
       list = json;
     } else if (json is Map && json['curatedFeedRules'] is List) {
@@ -166,11 +199,23 @@ class BiliFeedStorage {
           Map<String, dynamic>.from(json['filter'] as Map),
         );
       }
+      if (json.containsKey('sortOrderName')) {
+        final rawSortOrder = json['sortOrderName'];
+        sortOrder = BiliFeedChannel.parseSortOrder(
+          rawSortOrder is String ? rawSortOrder : null,
+        );
+      }
     } else if (json is Map && json['rules'] is List) {
       list = json['rules'] as List;
       if (json['filter'] is Map) {
         filter = VideoSearchFilterSelection.fromJson(
           Map<String, dynamic>.from(json['filter'] as Map),
+        );
+      }
+      if (json.containsKey('sortOrderName')) {
+        final rawSortOrder = json['sortOrderName'];
+        sortOrder = BiliFeedChannel.parseSortOrder(
+          rawSortOrder is String ? rawSortOrder : null,
         );
       }
     } else {
@@ -197,11 +242,17 @@ class BiliFeedStorage {
     if (newRules.isEmpty) {
       throw '未找到有效的选推规则';
     }
-    return (rules: newRules, filter: filter);
+    return (rules: newRules, filter: filter, sortOrder: sortOrder);
   }
 
-  /// 导入单频道规则及可选的筛选配置并持久化
-  static Future<({List<BiliFeedRule> rules, VideoSearchFilterSelection? filter})>
+  /// 导入单频道规则及可选的筛选与排序配置并持久化
+  static Future<
+    ({
+      List<BiliFeedRule> rules,
+      VideoSearchFilterSelection? filter,
+      ArchiveFilterType? sortOrder,
+    })
+  >
   importSingleChannelData(
     dynamic json, {
     String channelId = defaultChannelId,
@@ -210,6 +261,9 @@ class BiliFeedStorage {
     await saveRules(parsed.rules, channelId: channelId);
     if (parsed.filter != null) {
       await updateChannelSearchFilter(channelId, parsed.filter!);
+    }
+    if (parsed.sortOrder != null) {
+      await updateChannelSortOrder(channelId, parsed.sortOrder!);
     }
     return parsed;
   }

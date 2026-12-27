@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:PiliPlus/bili_feed/core/bili_feed_batch_allocator.dart';
+import 'package:PiliPlus/bili_feed/core/bili_feed_batch_sorter.dart';
 import 'package:PiliPlus/bili_feed/core/bili_feed_cache_store.dart';
 import 'package:PiliPlus/bili_feed/core/bili_feed_request_scheduler.dart';
 import 'package:PiliPlus/bili_feed/core/bili_filter_engine.dart';
@@ -47,11 +48,15 @@ class _KeywordWorker {
   /// 当前频道的三项内容筛选配置（发布时间 / 内容时长 / 内容分区）
   final VideoSearchFilterSelection searchFilter;
 
+  /// 当前频道的排序方式
+  final ArchiveFilterType sortOrder;
+
   _KeywordWorker({
     required this.channelId,
     required this.rule,
     this.useFilterSyntax = true,
     this.searchFilter = VideoSearchFilterSelection.empty,
+    this.sortOrder = ArchiveFilterType.totalrank,
   }) {
     searchController = SearchVideoController(
       keyword: useFilterSyntax
@@ -72,7 +77,7 @@ class _KeywordWorker {
     searchController.page = safePage;
   }
 
-  /// 按当前频道筛选配置实时计算发布时间区间并写入内部 [searchController]，
+  /// 按当前频道筛选与排序配置实时计算发布时间区间并写入内部 [searchController]，
   /// 每次拉取前调用以保证相对时间（最近一天/一周/半年）跨天自动刷新。
   ({int? pubBegin, int? pubEnd}) _applySearchFilterParams({DateTime? now}) {
     final pubRange = VideoSearchFilterHelper.computePubTimeRange(
@@ -83,6 +88,9 @@ class _KeywordWorker {
       customEnd: searchFilter.isCustomPubTime ? searchFilter.customEnd : null,
       now: now,
     );
+    searchController.order = sortOrder == ArchiveFilterType.totalrank
+        ? ''
+        : sortOrder.name;
     searchController.videoDurationType = searchFilter.durationType;
     searchController.videoZoneType = searchFilter.zoneType;
     searchController.pubBegin = pubRange.pubBegin;
@@ -395,11 +403,13 @@ class BiliFeedController extends GetxController
   @visibleForTesting
   Set<String> get debugGlobalSeenIds => _globalSeenIds;
 
-  /// 仅供单元测试读取当前所有 Worker 的搜索筛选参数状态
+  /// 仅供单元测试读取当前所有 Worker 的搜索筛选与排序参数状态
   @visibleForTesting
   List<
     ({
       String ruleId,
+      ArchiveFilterType sortOrder,
+      String order,
       VideoDurationType? durationType,
       VideoZoneType? zoneType,
       int? pubBegin,
@@ -410,6 +420,8 @@ class BiliFeedController extends GetxController
       .map(
         (w) => (
           ruleId: w.rule.id,
+          sortOrder: w.sortOrder,
+          order: w.searchController.order,
           durationType: w.searchController.videoDurationType,
           zoneType: w.searchController.videoZoneType,
           pubBegin: w.searchController.pubBegin,
@@ -448,22 +460,25 @@ class BiliFeedController extends GetxController
     _refreshHasMore();
   }
 
-  /// 计算启用规则与频道配置（筛选语法开关 + 三项内容筛选）的组合指纹字符串
+  /// 计算启用规则与频道配置（筛选语法开关 + 三项内容筛选 + 排序方式）的组合指纹字符串
   String _calcRulesFingerprint(
     List<BiliFeedRule> rules, {
     required bool useFilterSyntax,
     required String searchFilterFingerprint,
+    required ArchiveFilterType sortOrder,
   }) {
     final rulesPart = rules
         .map((r) => '${r.id}:${r.keyword}:${r.enabled}:${r.order}')
         .join(';');
-    return 'syntax:$useFilterSyntax|filter:$searchFilterFingerprint|$rulesPart';
+    return 'syntax:$useFilterSyntax|filter:$searchFilterFingerprint|sort:${sortOrder.name}|$rulesPart';
   }
 
   String _calcChannelConfigFingerprint({
     required bool useFilterSyntax,
     required String searchFilterFingerprint,
-  }) => 'syntax:$useFilterSyntax|filter:$searchFilterFingerprint';
+    required ArchiveFilterType sortOrder,
+  }) =>
+      'syntax:$useFilterSyntax|filter:$searchFilterFingerprint|sort:${sortOrder.name}';
 
   bool _isValidCachedItem(BiliFeedVideoItemModel item) {
     if (BiliVideoBlacklistService.isBlacklisted(item.bvid)) {
@@ -729,7 +744,7 @@ class BiliFeedController extends GetxController
     return 9999;
   }
 
-  /// 根据本地最新启用的规则列表与频道筛选配置重建所有 Worker
+  /// 根据本地最新启用的规则列表与频道筛选/排序配置重建所有 Worker
   void _reloadWorkers() {
     final rules = BiliFeedStorage.getRules(channelId: channelId)
         .where((r) => r.enabled)
@@ -739,14 +754,18 @@ class BiliFeedController extends GetxController
     final searchFilter =
         channel?.searchFilterSelection ?? VideoSearchFilterSelection.empty;
     final filterFp = channel?.searchFilterFingerprint ?? '';
+    final sortOrder =
+        channel?.resolvedSortOrder ?? ArchiveFilterType.totalrank;
     _channelConfigFingerprint = _calcChannelConfigFingerprint(
       useFilterSyntax: useFilterSyntax,
       searchFilterFingerprint: filterFp,
+      sortOrder: sortOrder,
     );
     _rulesFingerprint = _calcRulesFingerprint(
       rules,
       useFilterSyntax: useFilterSyntax,
       searchFilterFingerprint: filterFp,
+      sortOrder: sortOrder,
     );
     _disposeWorkers();
     for (final rule in rules) {
@@ -756,6 +775,7 @@ class BiliFeedController extends GetxController
           rule: rule,
           useFilterSyntax: useFilterSyntax,
           searchFilter: searchFilter,
+          sortOrder: sortOrder,
         ),
       );
     }
@@ -790,21 +810,24 @@ class BiliFeedController extends GetxController
   }
 
   /// 实际执行单频道批次拉取
-  /// 流程：检测规则指纹 -> 串行补仓 -> 均分配额抽取 -> 余数按存量降序补位 -> 落盘页码 -> 随机打散
+  /// 流程：检测规则指纹 -> 串行补仓 -> 均分配额抽取 -> 余数按存量降序补位 -> 落盘页码 -> 按频道排序方式整理批次
   Future<List<BiliFeedVideoItemModel>> _executeFetchBatch({
     required bool Function() isCancelled,
   }) async {
     if (isCancelled()) return [];
 
-    // 1. 每次拉取前比对规则与频道筛选指纹，若设置页外围修改了规则或筛选则自动重建 Worker 池
+    // 1. 每次拉取前比对规则与频道筛选/排序指纹，若设置页外围修改了规则、筛选或排序则自动重建 Worker 池
     final currentRules = BiliFeedStorage.getRules(channelId: channelId)
         .where((r) => r.enabled)
         .toList();
     final currentChannel = BiliFeedStorage.getChannel(channelId);
+    final currentSortOrder =
+        currentChannel?.resolvedSortOrder ?? ArchiveFilterType.totalrank;
     final newFingerprint = _calcRulesFingerprint(
       currentRules,
       useFilterSyntax: currentChannel?.filterSyntaxEnabled ?? true,
       searchFilterFingerprint: currentChannel?.searchFilterFingerprint ?? '',
+      sortOrder: currentSortOrder,
     );
     if (newFingerprint != _rulesFingerprint) {
       _reloadWorkers();
@@ -992,8 +1015,8 @@ class BiliFeedController extends GetxController
     // 更新「是否还有更多」：所有词条都真正翻到底时置 false
     _refreshHasMore();
 
-    // 7. 随机打散交织，避免同一关键词的视频连续扎堆出现
-    batch.shuffle(math.Random());
+    // 7. 按频道排序方式整理本批次结果：默认排序随机打散交织，其余排序按对应指标稳定降序排列
+    sortFeedBatch(batch, currentSortOrder);
     return batch;
   }
 
@@ -1354,7 +1377,7 @@ class BiliFeedController extends GetxController
   }
 
   /// 增量同步规则变化：仅移除被关闭/删除/改词规则对应的旧视频，其余规则的页码与展示内容原样保留；
-  /// 若频道级语法开关或三项内容筛选发生变化，则清理旧缓存并自动切换为全量重载。
+  /// 若频道级语法开关、三项内容筛选或排序方式发生变化，则清理旧缓存并自动切换为全量重载。
   Future<void> _syncRulesIncrementally() async {
     final newRules = BiliFeedStorage.getRules(channelId: channelId)
         .where((r) => r.enabled)
@@ -1364,9 +1387,12 @@ class BiliFeedController extends GetxController
     final searchFilter =
         channel?.searchFilterSelection ?? VideoSearchFilterSelection.empty;
     final filterFp = channel?.searchFilterFingerprint ?? '';
+    final sortOrder =
+        channel?.resolvedSortOrder ?? ArchiveFilterType.totalrank;
     final newChannelConfigFp = _calcChannelConfigFingerprint(
       useFilterSyntax: useFilterSyntax,
       searchFilterFingerprint: filterFp,
+      sortOrder: sortOrder,
     );
     if (newChannelConfigFp != _channelConfigFingerprint) {
       await BiliFeedStorage.clearLastFeedItems(channelId: channelId);
@@ -1378,6 +1404,7 @@ class BiliFeedController extends GetxController
       newRules,
       useFilterSyntax: useFilterSyntax,
       searchFilterFingerprint: filterFp,
+      sortOrder: sortOrder,
     );
     final bool hasPageReset = _workers.any(
       (oldW) => newRules.any(
@@ -1446,6 +1473,7 @@ class BiliFeedController extends GetxController
           rule: rule,
           useFilterSyntax: useFilterSyntax,
           searchFilter: searchFilter,
+          sortOrder: sortOrder,
         );
         updatedWorkers.add(fresh);
         addedWorkers.add(fresh);
@@ -1541,7 +1569,7 @@ class BiliFeedController extends GetxController
       }
 
       if (freshBatch.isNotEmpty) {
-        freshBatch.shuffle(math.Random());
+        sortFeedBatch(freshBatch, sortOrder);
         _removeDuplicatesFromItems(freshBatch);
         items.insertAll(0, freshBatch);
         lastRefreshAt = freshBatch.length;

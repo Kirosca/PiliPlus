@@ -4,6 +4,7 @@ import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
 import 'package:PiliPlus/bili_feed/page/bili_feed_controller.dart';
 import 'package:PiliPlus/common/widgets/dialog/export_import.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
+import 'package:PiliPlus/models/common/search/video_search_type.dart';
 import 'package:PiliPlus/pages/search_panel/video/widgets/video_search_filter_sheet.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
@@ -389,6 +390,8 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
   late bool _useFilterSyntax;
   late bool _onlyCuratedQuality;
   late VideoSearchFilterSelection _searchFilter;
+  late ArchiveFilterType _sortOrder;
+  late ArchiveFilterType _initialSortOrder;
 
   @override
   void initState() {
@@ -398,6 +401,8 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
     _onlyCuratedQuality = channel?.curatedOnlyEnabled ?? false;
     _searchFilter =
         channel?.searchFilterSelection ?? VideoSearchFilterSelection.empty;
+    _sortOrder = channel?.resolvedSortOrder ?? ArchiveFilterType.totalrank;
+    _initialSortOrder = _sortOrder;
     _loadRules();
   }
 
@@ -406,13 +411,15 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
   @override
   void dispose() {
     SmartDialog.dismiss(tag: 'feed_rule_reset_undo');
-    // 退出设置页时若规则有改动，在帧结束后通知对应频道控制器：
-    // 单条规则增删改/开关走增量同步（只影响该规则），重置/导入走全量重载
-    if (_hasChanged) {
-      if (_needFullReload) {
+    // 退出设置页时若规则或排序方式有改动，在帧结束后通知对应频道控制器：
+    // 单条规则增删改/开关走增量同步（只影响该规则），重置/导入/排序变更走全量重载
+    final sortOrderChanged = _sortOrder != _initialSortOrder;
+    final shouldNotify = _hasChanged || sortOrderChanged;
+    final fullReload = _needFullReload || sortOrderChanged;
+    if (shouldNotify) {
+      if (fullReload) {
         BiliFeedStorage.clearLastFeedItems(channelId: widget.channelId);
       }
-      final fullReload = _needFullReload;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (Get.isRegistered<BiliFeedController>(tag: _controllerTag)) {
           Get.find<BiliFeedController>(tag: _controllerTag)
@@ -475,6 +482,13 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
           .value = value;
     }
     if (mounted) setState(() => _onlyCuratedQuality = value);
+  }
+
+  /// 切换本频道视频搜索排序方式（立即更新状态并持久化，退出设置页时仅在最终排序变化时触发重载）
+  Future<void> _setSortOrder(ArchiveFilterType value) async {
+    if (value == _sortOrder) return;
+    setState(() => _sortOrder = value);
+    await BiliFeedStorage.updateChannelSortOrder(widget.channelId, value);
   }
 
   /// 打开频道级内容筛选底部弹窗（发布时间 / 内容时长 / 内容分区）
@@ -613,7 +627,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
         return AlertDialog(
           title: const Text('重置为默认规则'),
           content: Text(
-            '确定要清空当前的 ${rules.length} 条选推规则并恢复出厂默认规则与内容筛选吗？\n\n'
+            '确定要清空当前的 ${rules.length} 条选推规则并恢复出厂默认规则、排序方式与内容筛选吗？\n\n'
             '（重置后 5 秒内支持一键撤回）',
           ),
           actions: [
@@ -638,9 +652,9 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
     );
   }
 
-  /// 执行重置为默认规则及内容筛选，并保留原快照以支持 5 秒内撤回
-  void _executeResetWithUndo() {
-    // 深拷贝当前规则与筛选快照作为撤回备份
+  /// 执行重置为默认规则、排序方式及内容筛选，并保留原快照以支持 5 秒内撤回
+  Future<void> _executeResetWithUndo() async {
+    // 深拷贝当前规则、排序与筛选快照作为撤回备份
     final backupRules = rules
         .map(
           (r) => BiliFeedRule(
@@ -653,22 +667,29 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
         )
         .toList();
     final backupFilter = _searchFilter;
+    final backupSortOrder = _sortOrder;
 
-    // 生成默认规则并同步重置频道内容筛选
+    // 生成默认规则并同步重置频道排序方式与内容筛选
+    _hasChanged = true;
     _needFullReload = true;
     rules = BiliFeedStorage.buildDefaultRulesForChannel(widget.channelId);
     _searchFilter = VideoSearchFilterSelection.empty;
-    BiliFeedStorage.resetChannelSearchFilter(widget.channelId);
-    _saveRules();
+    _sortOrder = ArchiveFilterType.totalrank;
     setState(() {});
+    await BiliFeedStorage.resetChannelSearchFilter(widget.channelId);
+    await BiliFeedStorage.resetChannelSortOrder(widget.channelId);
+    await _saveRules();
 
-    _showUndoToast(backupRules, backupFilter);
+    if (mounted) {
+      _showUndoToast(backupRules, backupFilter, backupSortOrder);
+    }
   }
 
   /// 在底部弹出带「撤回」按钮的 5 秒悬浮提示条
   void _showUndoToast(
     List<BiliFeedRule> backupRules,
     VideoSearchFilterSelection backupFilter,
+    ArchiveFilterType backupSortOrder,
   ) {
     SmartDialog.dismiss(tag: 'feed_rule_reset_undo');
     final theme = Theme.of(context);
@@ -721,17 +742,25 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         foregroundColor: theme.colorScheme.inversePrimary,
                       ),
-                      onPressed: () {
+                      onPressed: () async {
                         SmartDialog.dismiss(tag: 'feed_rule_reset_undo');
+                        _hasChanged = true;
                         _needFullReload = true;
                         rules = backupRules;
                         _searchFilter = backupFilter;
-                        BiliFeedStorage.updateChannelSearchFilter(
+                        _sortOrder = backupSortOrder;
+                        if (mounted) {
+                          setState(() {});
+                        }
+                        await BiliFeedStorage.updateChannelSearchFilter(
                           widget.channelId,
                           backupFilter,
                         );
-                        _saveRules();
-                        setState(() {});
+                        await BiliFeedStorage.updateChannelSortOrder(
+                          widget.channelId,
+                          backupSortOrder,
+                        );
+                        await _saveRules();
                         SmartDialog.showToast('已撤回，已恢复原规则');
                       },
                       child: const Text(
@@ -749,7 +778,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
     );
   }
 
-  /// 打开规则 JSON 导入/导出弹窗（新格式打包 `{rules, filter}`，同时兼容历史纯数组、`curatedFeedRules` 或 `rules`）
+  /// 打开规则 JSON 导入/导出弹窗（新格式打包 `{rules, filter, sortOrder}`，同时兼容历史纯数组、`curatedFeedRules` 或 `rules`）
   void _showImportExport() {
     showImportExportDialog<dynamic>(
       context,
@@ -772,6 +801,9 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
         rules = parsed.rules;
         if (parsed.filter != null) {
           _searchFilter = parsed.filter!;
+        }
+        if (parsed.sortOrder != null) {
+          _sortOrder = parsed.sortOrder!;
         }
         if (Get.isRegistered<BiliFeedController>(tag: _controllerTag)) {
           Get.find<BiliFeedController>(tag: _controllerTag).markNeedReload();
@@ -864,6 +896,63 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
                     onTap: () => _setOnlyCuratedQuality(!_onlyCuratedQuality),
                   ),
                 ],
+                const Divider(height: 1, indent: 22, endIndent: 22),
+                Padding(
+                  padding: const EdgeInsets.only(top: 12, bottom: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 22),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.sort_rounded,
+                              size: 20,
+                              color: _sortOrder != ArchiveFilterType.totalrank
+                                  ? colorScheme.primary
+                                  : colorScheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 16),
+                            Text(
+                              '排序方式',
+                              style: theme.textTheme.bodyLarge,
+                            ),
+                            const Spacer(),
+                            if (_sortOrder != ArchiveFilterType.totalrank)
+                              Text(
+                                _sortOrder.desc,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: colorScheme.primary,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 22),
+                        child: Row(
+                          spacing: 8,
+                          children: [
+                            for (final type in ArchiveFilterType.values)
+                              ChoiceChip(
+                                label: Text(type.desc),
+                                selected: _sortOrder == type,
+                                onSelected: (_) => _setSortOrder(type),
+                                visualDensity: VisualDensity.compact,
+                                materialTapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
                 const Divider(height: 1, indent: 22, endIndent: 22),
                 ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 22),

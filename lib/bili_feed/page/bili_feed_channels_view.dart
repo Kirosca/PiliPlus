@@ -649,6 +649,12 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                                 label: '仅精选',
                                 highlight: true,
                               ),
+                            if (channel.hasCustomSortOrder)
+                              _buildMetaBadge(
+                                colorScheme,
+                                label: channel.resolvedSortOrder.desc,
+                                highlight: true,
+                              ),
                             if (channel.hasActiveSearchFilter)
                               for (final tag in channel.activeFilterTags)
                                 _buildMetaBadge(

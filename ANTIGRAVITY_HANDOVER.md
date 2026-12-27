@@ -114,12 +114,12 @@
   1. **分层特征平滑降级**：热门、排行榜/分区、入站必刷、每周必看、相关视频等自带 `coin`/`share` 的页面直接启用满血词条；搜索/选推/UP 空间搜索自动降级为 5 维基础模型（0 额外请求）。
   2. **详情页顺路懒校准**：点进视频详情页拿到完整 `stat` 后展示完整评分，并可选回写本地缓存以校准列表徽标。
 
-### 📌 备忘需求 15：选推频道级「排序方式」（垂直热点关注，方案已定待实现）
+### ✅ 备忘需求 15：选推频道级「排序方式」（已完成）
 - **目标**：支持按垂直领域追热点（如「领域关键词 + 最近一天/一周 + 播放多/评论多」）。
-- **已确认方案（2026-12-23）**：
-  1. **数据层**：`BiliFeedChannel` 新增可空 `sortOrderName`（复用 `ArchiveFilterType`：`totalrank` 默认排序 / `click` 播放多 / `pubdate` 新发布 / `dm` 弹幕多 / `stow` 收藏多 / `scores` 评论多），缺省/非法值向下兼容回退 `totalrank`，同步纳入频道配置指纹、单频道/全频道导入导出与 WebDAV 全量同步。
-  2. **拉取与批内排序**：每个 Worker 将排序参数写入 `searchController.order`（`totalrank` 传 `''`，其余传枚举名）；单批 15 条抽取后，`totalrank` 维持随机打散，非默认排序改为**批内按对应指标降序排序**（`click`→`stat.view`、`pubdate`→`pubdate`、`dm`→`stat.danmu`、`stow`→`favorite`、`scores`→`reply`）。
-  3. **UI 联动**：规则管理页在「仅精选」与「内容筛选」之间直接内嵌一行横向滚动 `ChoiceChip` 胶囊栏（免弹窗一键切换）；频道管理页卡片标题旁在非默认排序时展示小徽标（如 `播放多`）；重置默认规则时一并重置回「默认排序」并支持 5 秒撤回；现有 8 套预设模板暂保持不变。
+- **已落地（✅）**：
+  1. **数据层**：`BiliFeedChannel` 新增可空 `sortOrderName`（复用 `ArchiveFilterType`：`totalrank` 默认排序 / `click` 播放多 / `pubdate` 新发布 / `dm` 弹幕多 / `stow` 收藏多 / `scores` 评论多），提供 `parseSortOrder`/`resolvedSortOrder`/`hasCustomSortOrder`/`searchOrderParam`/`applySortOrder`/`resetSortOrder` 及 `copyWith(clearSortOrder: true)`，缺省/非法值向下兼容回退 `totalrank`；`BiliFeedStorage` 新增 `updateChannelSortOrder`/`resetChannelSortOrder`，单频道导出携带顶层 `sortOrderName`（不污染 `filter`），单频道导入兼容历史纯数组与缺省字段 JSON（保留原排序）及新格式显式 `totalrank` 恢复，全频道与 WebDAV 同步完整保留。
+  2. **拉取与批内排序**：`BiliFeedController` 频道配置指纹与规则指纹纳入 `sortOrder`，每个 `_KeywordWorker` 将排序参数写入 `searchController.order`（`totalrank` 传 `''`，其余传枚举名）；新增纯函数 `lib/bili_feed/core/bili_feed_batch_sorter.dart`（`sortFeedBatch`），在 `_executeFetchBatch` 与 `_syncRulesIncrementally` 中对 `totalrank` 维持随机打散，非默认排序按对应指标稳定降序排列（`click`→`stat.view`、`pubdate`→`pubdate`、`dm`→`stat.danmu`、`stow`→`favorite`、`scores`→`reply`，缺失值排最后，同分按 `pubdate` 降序再按原始索引升序兜底）。
+  3. **UI 联动**：规则管理页在「仅精选」与「内容筛选」之间无条件内嵌横向滚动 `ChoiceChip` 胶囊栏（立即持久化，退出时仅在最终排序相对进入页有变化时清缓存重载；改后切回原排序不误清缓存）；重置默认规则时一并重置排序方式并支持 5 秒一键撤回；单频道导入同步刷新排序状态；频道管理页卡片在非默认排序时展示高亮小徽标（如 `播放多`）；新增 `test/bili_feed/bili_feed_sort_order_test.dart`（18 项单测全绿）。
 
 ### 📌 备忘需求 16：v5 圣诞版（目标 2026-12-25 晚）发布冲刺与 `PiliPick` 独立品牌迁仓方案
 - **已拍板品牌与包名（2026-12-24）**：
@@ -132,7 +132,7 @@
   - 发布 `v2.2.1-v5` 时，**老仓库 `Kirosca/PiliPlus` 同步发最后一版 `v2.2.1-v5` Release 导流**，顶部注明更名迁仓与独立包名共存迁移提示，引导 v4 用户备份后迁至 `PiliPick`（后续更新全部指向新仓库）；老仓库保留作指路牌及日后临时向上游提 PR 用。
 - **发版前剩余 4 项功能改动**：
   1. **`@UP主` 请求空间视频接口**（见备忘需求 2：先排查 `SpaceGrpc.searchArchive` 无请求根因并加失败回退通用搜索兜底）；
-  2. **选推频道级 `order` 排序筛选**（见备忘需求 15）；
+  2. ~~**选推频道级 `order` 排序筛选**~~（✅ 已完成，见备忘需求 15）；
   3. **首页选推 Tab 与频道规则配置页来回跳转**；
   4. **（可选）品质参与计算过滤但不显示封面品质徽章**。
 - **发版前收尾基建**：
