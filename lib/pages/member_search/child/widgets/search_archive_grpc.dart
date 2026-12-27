@@ -63,7 +63,7 @@ class SearchArchiveGrpc extends StatelessWidget {
                 cid: arc.firstCid.toInt(),
                 cover: arc.pic,
                 title: titleStr,
-                isVertical: arc.dimension.isVertical,
+                dimension: arc.dimension.toDimension,
               );
             },
             child: Padding(
