@@ -475,6 +475,16 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
             _deletedChannelIds.add(ch.id);
           }
         }
+        // 全频道导入覆盖了同 id 频道的配置与规则：统一清理旧缓存、归零页码并通知存活控制器重载
+        for (final ch in imported) {
+          BiliFeedRequestScheduler.instance.cancelChannel(ch.id);
+          await BiliFeedStorage.clearLastFeedItems(channelId: ch.id);
+          await BiliFeedStorage.resetRulePages(channelId: ch.id);
+          final tag = 'curated_${ch.id}';
+          if (Get.isRegistered<BiliFeedController>(tag: tag)) {
+            Get.find<BiliFeedController>(tag: tag).markNeedReload();
+          }
+        }
         channels = imported;
         _refreshChannelRules();
         _hasChanged = true;

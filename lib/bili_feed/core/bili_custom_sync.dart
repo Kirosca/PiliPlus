@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:PiliPlus/bili_feed/core/bili_feed_request_scheduler.dart';
 import 'package:PiliPlus/bili_feed/core/bili_history_progress_service.dart';
 import 'package:PiliPlus/bili_feed/core/bili_video_blacklist_service.dart';
@@ -31,6 +33,13 @@ abstract final class BiliCustomSync {
     } catch (_) {}
     try {
       for (final ch in BiliFeedStorage.getChannels()) {
+        if (BiliFeedStorage.isLastFeedCacheStale(
+          channelId: ch.id,
+          expectedConfigFingerprint: ch.configFingerprint,
+        )) {
+          unawaited(BiliFeedStorage.clearLastFeedItems(channelId: ch.id));
+          unawaited(BiliFeedStorage.resetRulePages(channelId: ch.id));
+        }
         final tag = 'curated_${ch.id}';
         if (Get.isRegistered<BiliFeedController>(tag: tag)) {
           Get.find<BiliFeedController>(tag: tag).markNeedReload();

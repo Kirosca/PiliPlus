@@ -12,9 +12,13 @@ class BiliFeedChannelCachePayload {
   final List<BiliFeedVideoItemModel> items;
   final Map<String, List<BiliFeedVideoItemModel>> buffers;
 
+  /// 落盘时对应的频道配置指纹（语法开关 + 内容筛选 + 排序方式），旧版缓存为 null
+  final String? configFingerprint;
+
   const BiliFeedChannelCachePayload({
     required this.items,
     required this.buffers,
+    this.configFingerprint,
   });
 
   bool get isEmpty => items.isEmpty && buffers.isEmpty;
@@ -23,10 +27,12 @@ class BiliFeedChannelCachePayload {
 class _PendingChannelSave {
   final List<Map<String, dynamic>> itemsJson;
   final Map<String, List<Map<String, dynamic>>> buffersJson;
+  final String? configFingerprint;
 
   const _PendingChannelSave({
     required this.itemsJson,
     required this.buffersJson,
+    this.configFingerprint,
   });
 }
 
@@ -105,6 +111,8 @@ class BiliFeedCacheStore {
       if (pending != null) {
         return _decodePayloadMap({
           'version': _schemaVersion,
+          if (pending.configFingerprint != null)
+            'configFingerprint': pending.configFingerprint,
           'items': pending.itemsJson,
           'buffers': pending.buffersJson,
         });
@@ -165,13 +173,20 @@ class BiliFeedCacheStore {
       }
     }
 
-    return BiliFeedChannelCachePayload(items: items, buffers: buffers);
+    return BiliFeedChannelCachePayload(
+      items: items,
+      buffers: buffers,
+      configFingerprint: map['configFingerprint'] is String
+          ? map['configFingerprint'] as String
+          : null,
+    );
   }
 
   _PendingChannelSave _buildPendingSave({
     required List<BiliFeedVideoItemModel> items,
     required Map<String, List<BiliFeedVideoItemModel>> buffers,
     int? maxItems,
+    String? configFingerprint,
   }) {
     final iterable = (maxItems != null && maxItems > 0 && items.length > maxItems)
         ? items.take(maxItems)
@@ -190,6 +205,7 @@ class BiliFeedCacheStore {
     return _PendingChannelSave(
       itemsJson: itemsJson,
       buffersJson: buffersJson,
+      configFingerprint: configFingerprint,
     );
   }
 
@@ -199,11 +215,13 @@ class BiliFeedCacheStore {
     required List<BiliFeedVideoItemModel> items,
     required Map<String, List<BiliFeedVideoItemModel>> buffers,
     int? maxItems,
+    String? configFingerprint,
   }) {
     _pendingSaves[channelId] = _buildPendingSave(
       items: items,
       buffers: buffers,
       maxItems: maxItems,
+      configFingerprint: configFingerprint,
     );
     _debounceTimers[channelId]?.cancel();
     _debounceTimers[channelId] = Timer(_saveDebounce, () {
@@ -218,12 +236,14 @@ class BiliFeedCacheStore {
     required List<BiliFeedVideoItemModel> items,
     required Map<String, List<BiliFeedVideoItemModel>> buffers,
     int? maxItems,
+    String? configFingerprint,
   }) {
     _debounceTimers.remove(channelId)?.cancel();
     _pendingSaves[channelId] = _buildPendingSave(
       items: items,
       buffers: buffers,
       maxItems: maxItems,
+      configFingerprint: configFingerprint,
     );
     return flushChannel(channelId);
   }
@@ -266,6 +286,8 @@ class BiliFeedCacheStore {
       if (file == null) return;
       final encoded = jsonEncode({
         'version': _schemaVersion,
+        if (payload.configFingerprint != null)
+          'configFingerprint': payload.configFingerprint,
         'items': payload.itemsJson,
         'buffers': payload.buffersJson,
       });

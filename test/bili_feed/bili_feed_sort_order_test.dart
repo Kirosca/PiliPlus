@@ -1,7 +1,9 @@
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:PiliPlus/bili_feed/core/bili_custom_sync.dart';
 import 'package:PiliPlus/bili_feed/core/bili_feed_batch_sorter.dart';
+import 'package:PiliPlus/bili_feed/core/bili_feed_cache_store.dart';
 import 'package:PiliPlus/bili_feed/core/bili_feed_request_scheduler.dart';
 import 'package:PiliPlus/bili_feed/core/bili_history_progress_service.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_channel.dart';
@@ -168,6 +170,14 @@ void main() {
       });
       expect(invalidJson.resolvedSortOrder, ArchiveFilterType.totalrank);
       expect(invalidJson.hasCustomSortOrder, isFalse);
+
+      final nonStringSort = BiliFeedChannel.fromJson({
+        'id': 'ch_non_str',
+        'name': '数字',
+        'sortOrderName': 999,
+      });
+      expect(nonStringSort.sortOrderName, isNull);
+      expect(nonStringSort.resolvedSortOrder, ArchiveFilterType.totalrank);
     });
 
     test('copyWith 支持保留、修改、显式置空与 clearSortOrder', () {
@@ -211,6 +221,7 @@ void main() {
       GStorage.setting = await Hive.openBox('setting');
       GStorage.localCache = await Hive.openBox('localCache');
       BiliHistoryProgressService.instance.debugMidProvider = () => null;
+      BiliFeedCacheStore.instance.debugDirectoryProvider = () async => tempDir;
     });
 
     setUp(() async {
@@ -221,6 +232,7 @@ void main() {
     });
 
     tearDownAll(() async {
+      BiliFeedCacheStore.instance.resetForTest();
       BiliHistoryProgressService.instance.resetForTest();
       await Hive.close();
       if (tempDir.existsSync()) {
@@ -607,6 +619,103 @@ void main() {
       expect(
         controller.debugWorkerFilterParams.single.sortOrder,
         ArchiveFilterType.totalrank,
+      );
+    });
+
+    test('冷启动遇到配置指纹过期的 Hive/磁盘缓存时，丢弃旧数据与库存 buffer 并重置页码', () async {
+      const channelId = 'ch_stale_cache';
+      final initialCh = BiliFeedChannel(
+        id: channelId,
+        name: '指纹测试',
+        enabled: true,
+        order: 0,
+      );
+      await BiliFeedStorage.saveChannels([initialCh]);
+      await BiliFeedStorage.saveRules(
+        [BiliFeedRule(id: 'r1', keyword: 'AI', currentPage: 8, order: 0)],
+        channelId: channelId,
+      );
+      await BiliFeedStorage.saveLastFeedItems(
+        [_buildItem(bvid: 'BV_OLD_TOTAL', pubdate: 1000, view: 50)],
+        channelId: channelId,
+        configFingerprint: initialCh.configFingerprint,
+      );
+      await BiliFeedCacheStore.instance.saveNow(
+        channelId: channelId,
+        items: [_buildItem(bvid: 'BV_OLD_DISK', pubdate: 1000, view: 50)],
+        buffers: {
+          'r1': [_buildItem(bvid: 'BV_OLD_BUF', pubdate: 1000, view: 50)],
+        },
+        configFingerprint: initialCh.configFingerprint,
+      );
+
+      // 模拟修改排序后直接强杀 App（未触发 dispose 清缓存）
+      await BiliFeedStorage.updateChannelSortOrder(
+        channelId,
+        ArchiveFilterType.click,
+      );
+
+      int fetchCalls = 0;
+      final controller = BiliFeedController(channelId: channelId)
+        ..debugFetchBatch =
+            ({
+              required requestType,
+              required epoch,
+              required isCancelled,
+            }) async {
+              fetchCalls++;
+              return [
+                _buildItem(bvid: 'BV_FRESH_CLICK', pubdate: 2000, view: 9999),
+              ];
+            }
+        ..onInit();
+      addTearDown(controller.onClose);
+
+      // 首帧不会加载旧排序的 Hive 缓存
+      expect(controller.items.any((e) => e.bvid == 'BV_OLD_TOTAL'), isFalse);
+      await controller.debugDiskHydrationFuture;
+
+      expect(fetchCalls, 1);
+      expect(controller.items.map((e) => e.bvid).toList(), ['BV_FRESH_CLICK']);
+      expect(controller.debugWorkerBufferCounts['r1'], 0);
+      expect(BiliFeedStorage.getRules(channelId: channelId).single.currentPage, 1);
+    });
+
+    test('BiliCustomSync.reloadRuntimeState 会清理未激活频道的过期缓存并归零页码', () async {
+      const channelId = 'ch_webdav_stale';
+      final oldCh = BiliFeedChannel(
+        id: channelId,
+        name: '云同步',
+        enabled: true,
+        order: 0,
+      );
+      await BiliFeedStorage.saveChannels([oldCh]);
+      await BiliFeedStorage.saveRules(
+        [BiliFeedRule(id: 'r1', keyword: 'Flutter', currentPage: 6, order: 0)],
+        channelId: channelId,
+      );
+      await BiliFeedStorage.saveLastFeedItems(
+        [_buildItem(bvid: 'BV_OLD_SYNC', pubdate: 1000, view: 10)],
+        channelId: channelId,
+        configFingerprint: oldCh.configFingerprint,
+      );
+
+      // 模拟 WebDAV 恢复写入新的 setting（排序变为 pubdate），但 localCache 仍残留旧数据且控制器未注册
+      await BiliFeedStorage.updateChannelSortOrder(
+        channelId,
+        ArchiveFilterType.pubdate,
+      );
+
+      BiliCustomSync.reloadRuntimeState();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(
+        BiliFeedStorage.getLastFeedItems(channelId: channelId),
+        isEmpty,
+      );
+      expect(
+        BiliFeedStorage.getRules(channelId: channelId).single.currentPage,
+        1,
       );
     });
   });

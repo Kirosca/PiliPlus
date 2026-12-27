@@ -163,6 +163,11 @@ class BiliFeedChannel {
     return '$pubKey|$beginKey|$endKey|${resolvedDurationType.name}|${resolvedZoneType.name}';
   }
 
+  /// 稳定的频道级配置指纹（筛选语法开关 + 三项内容筛选 + 排序方式），
+  /// 供控制器与本地缓存快照校验配置是否一致
+  String get configFingerprint =>
+      'syntax:$filterSyntaxEnabled|filter:$searchFilterFingerprint|sort:${resolvedSortOrder.name}';
+
   /// 转换为筛选弹窗使用的不可变快照对象
   VideoSearchFilterSelection get searchFilterSelection =>
       VideoSearchFilterSelection(
@@ -314,7 +319,9 @@ class BiliFeedChannel {
         customPubEndMs: (json['customPubEndMs'] as num?)?.toInt(),
         durationTypeName: json['durationTypeName'] as String?,
         zoneTypeName: json['zoneTypeName'] as String?,
-        sortOrderName: json['sortOrderName'] as String?,
+        sortOrderName: json['sortOrderName'] is String
+            ? json['sortOrderName'] as String
+            : null,
       );
 
   /// 规范化频道名称：去除首尾空白、空值回退为「选推」并截断至 [maxNameLength]

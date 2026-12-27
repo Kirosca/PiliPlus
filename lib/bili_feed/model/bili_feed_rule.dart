@@ -70,6 +70,48 @@ class BiliFeedStorage {
       ? SettingBoxKey.curatedFeedLastData
       : '${SettingBoxKey.curatedFeedLastData}_$channelId';
 
+  static String _lastDataFingerprintKey(String channelId) =>
+      '${_lastDataKey(channelId)}_fp';
+
+  /// 判断缓存中记录的配置指纹是否与当前频道配置冲突（过期/脏读）
+  ///
+  /// 兼容升级前无指纹的旧缓存：若旧缓存缺失指纹且当前频道仍为默认排序，允许读取一次；
+  /// 一旦指纹不匹配，或旧无指纹缓存遇上非默认排序，即判定为过期缓存。
+  static bool isCacheFingerprintStale({
+    required String? savedFingerprint,
+    required String expectedFingerprint,
+  }) {
+    if (savedFingerprint != null && savedFingerprint.isNotEmpty) {
+      return savedFingerprint != expectedFingerprint;
+    }
+    return !expectedFingerprint.endsWith('|sort:${ArchiveFilterType.totalrank.name}');
+  }
+
+  /// 检查指定频道在 Hive 中的首屏缓存是否与当前配置指纹不匹配
+  static bool isLastFeedCacheStale({
+    String channelId = defaultChannelId,
+    required String expectedConfigFingerprint,
+  }) {
+    try {
+      final key = _lastDataKey(channelId);
+      final cached = GStorage.localCache.get(key);
+      final hasCachedItems =
+          (cached is List && cached.isNotEmpty) ||
+          (GStorage.setting.get(key) is List &&
+              (GStorage.setting.get(key) as List).isNotEmpty);
+      if (!hasCachedItems) return false;
+      final savedFp = GStorage.localCache.get(
+        _lastDataFingerprintKey(channelId),
+      );
+      return isCacheFingerprintStale(
+        savedFingerprint: savedFp is String ? savedFp : null,
+        expectedFingerprint: expectedConfigFingerprint,
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// 读取全部选推频道列表；首次升级时自动创建默认「选推」频道以无缝继承旧版规则与缓存
   static List<BiliFeedChannel> getChannels() {
     try {
@@ -274,6 +316,7 @@ class BiliFeedStorage {
       await GStorage.setting.delete(_rulesKey(channelId));
       await GStorage.setting.delete(_lastDataKey(channelId));
       await GStorage.localCache.delete(_lastDataKey(channelId));
+      await GStorage.localCache.delete(_lastDataFingerprintKey(channelId));
       await BiliFeedCacheStore.instance.delete(channelId);
     } catch (_) {}
   }
@@ -526,11 +569,16 @@ class BiliFeedStorage {
   static Future<void> saveLastFeedItems(
     List<BiliFeedVideoItemModel> items, {
     String channelId = defaultChannelId,
+    String? configFingerprint,
   }) async {
     try {
       final key = _lastDataKey(channelId);
       final saveList = items.take(100).map((e) => e.toJson()).toList();
       await GStorage.localCache.put(key, saveList);
+      final fp = configFingerprint ?? getChannel(channelId)?.configFingerprint;
+      if (fp != null && fp.isNotEmpty) {
+        await GStorage.localCache.put(_lastDataFingerprintKey(channelId), fp);
+      }
       if (GStorage.setting.containsKey(key)) {
         await GStorage.setting.delete(key);
       }
@@ -540,8 +588,16 @@ class BiliFeedStorage {
   /// 读取指定频道本地缓存的上次信息流列表
   static List<BiliFeedVideoItemModel> getLastFeedItems({
     String channelId = defaultChannelId,
+    String? expectedConfigFingerprint,
   }) {
     try {
+      if (expectedConfigFingerprint != null &&
+          isLastFeedCacheStale(
+            channelId: channelId,
+            expectedConfigFingerprint: expectedConfigFingerprint,
+          )) {
+        return [];
+      }
       final key = _lastDataKey(channelId);
       final cached = GStorage.localCache.get(key);
       final raw = (cached is List && cached.isNotEmpty)
@@ -567,6 +623,7 @@ class BiliFeedStorage {
     try {
       final key = _lastDataKey(channelId);
       await GStorage.localCache.delete(key);
+      await GStorage.localCache.delete(_lastDataFingerprintKey(channelId));
       if (GStorage.setting.containsKey(key)) {
         await GStorage.setting.delete(key);
       }

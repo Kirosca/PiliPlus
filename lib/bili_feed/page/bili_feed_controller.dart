@@ -505,13 +505,18 @@ class BiliFeedController extends GetxController
   /// 统一持久化本频道的完整已加载列表与各规则未展示库存 buffer
   void _persistFeedCache({bool saveHiveTop100 = true}) {
     if (saveHiveTop100) {
-      BiliFeedStorage.saveLastFeedItems(items, channelId: channelId);
+      BiliFeedStorage.saveLastFeedItems(
+        items,
+        channelId: channelId,
+        configFingerprint: _channelConfigFingerprint,
+      );
     }
     BiliFeedCacheStore.instance.scheduleSave(
       channelId: channelId,
       items: items,
       buffers: _collectWorkerBuffers(),
       maxItems: maxInMemoryItems,
+      configFingerprint: _channelConfigFingerprint,
     );
   }
 
@@ -575,6 +580,25 @@ class BiliFeedController extends GetxController
     if (isClosed || initEpoch != _requestEpoch) return;
 
     if (payload != null && !payload.isEmpty) {
+      final isDiskStale = BiliFeedStorage.isCacheFingerprintStale(
+        savedFingerprint: payload.configFingerprint,
+        expectedFingerprint: _channelConfigFingerprint,
+      );
+      if (isDiskStale) {
+        // 磁盘缓存与当前频道配置（排序/筛选/语法）不匹配：丢弃旧列表与旧 buffer，防止脏读
+        unawaited(BiliFeedCacheStore.instance.delete(channelId));
+        if (!hadHiveCache && items.isEmpty) {
+          for (final w in _workers) {
+            w.reset();
+          }
+          unawaited(BiliFeedStorage.resetRulePages(channelId: channelId));
+          if (!_isLoading) {
+            unawaited(onLoadMore());
+          }
+        }
+        return;
+      }
+
       final validItems = payload.items.where(_isValidCachedItem).toList();
       if (validItems.isNotEmpty && !_isLoading) {
         final existingKeys = items
@@ -620,8 +644,27 @@ class BiliFeedController extends GetxController
     onlyCuratedQuality.value = ch?.curatedOnlyEnabled ?? false;
     _reloadWorkers();
 
+    // 校验 Hive 首屏缓存与当前频道配置指纹是否一致：
+    // 若因强杀/全频道导入/WebDAV 恢复导致配置已变更，直接清理旧缓存与旧页码，避免脏读旧排序数据
+    final isHiveStale = BiliFeedStorage.isLastFeedCacheStale(
+      channelId: channelId,
+      expectedConfigFingerprint: _channelConfigFingerprint,
+    );
+    if (isHiveStale) {
+      for (final w in _workers) {
+        w.reset();
+      }
+      unawaited(BiliFeedStorage.clearLastFeedItems(channelId: channelId));
+      unawaited(BiliFeedStorage.resetRulePages(channelId: channelId));
+      _diskHydrationFuture = onLoadMore();
+      return;
+    }
+
     // 优先同步读取 Hive 前 100 条实现第 0 帧冷启动秒开；随后异步水合独立文件中的完整列表与库存 buffer
-    final cached = BiliFeedStorage.getLastFeedItems(channelId: channelId);
+    final cached = BiliFeedStorage.getLastFeedItems(
+      channelId: channelId,
+      expectedConfigFingerprint: _channelConfigFingerprint,
+    );
     final validCached = cached.where(_isValidCachedItem).toList();
     if (validCached.isNotEmpty) {
       items.addAll(validCached);
