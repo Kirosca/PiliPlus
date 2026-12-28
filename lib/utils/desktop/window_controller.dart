@@ -96,9 +96,9 @@ class WindowController {
         break;
       case WindowScaleFactorChangedEvent():
         break;
-      // 兼容 nativeapi 0.6.4+ 新增事件（如 WindowDismissRequestedEvent），同时保持对 0.6.3 的兼容
-      // ignore: unreachable_switch_default
-      default:
+      case WindowDismissRequestedEvent():
+        break;
+      case WindowModifiersChangedEvent():
         break;
     }
   }

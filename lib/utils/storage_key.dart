@@ -32,7 +32,8 @@ abstract final class SettingBoxKey {
       showBatteryLevel = 'showBatteryLevel',
       playerVolume = 'playerVolume',
       hideHomeMsgIcon = 'hideHomeMsgIcon',
-      maxVolume = 'maxVolume';
+      maxVolume = 'maxVolume',
+      showImageViewProgress = 'showImageViewProgress';
 
   static const String enableVerticalExpand = 'enableVerticalExpand',
       feedBackEnable = 'feedBackEnable',

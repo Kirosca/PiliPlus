@@ -52,7 +52,11 @@ void main() {
     BiliFeedCacheStore.instance.resetForTest();
     BiliHistoryProgressService.instance.resetForTest();
     await Hive.close();
-    await tempDir.delete(recursive: true);
+    try {
+      await tempDir.delete(recursive: true);
+    } on FileSystemException {
+      // Windows 下 Hive 关闭后文件句柄释放偶发延迟，忽略临时目录残留
+    }
   });
 
   testWidgets('新建无规则选推频道：不卡骨架屏，直接展示空态与去配置规则按钮', (tester) async {
