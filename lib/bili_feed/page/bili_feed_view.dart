@@ -197,25 +197,30 @@ class _BiliFeedPageState extends State<BiliFeedPage>
         Positioned(
           left: Style.safeSpace + 8,
           bottom: _resolveFloatingBottomOffset(context),
-          child: ValueListenableBuilder<bool>(
-            valueListenable: _showFloatingBar,
-            builder: (context, visible, child) {
-              return IgnorePointer(
-                ignoring: !visible,
-                child: AnimatedSlide(
-                  duration: const Duration(milliseconds: 200),
-                  curve: Curves.easeOutCubic,
-                  offset: visible ? Offset.zero : const Offset(0, 1.25),
-                  child: AnimatedOpacity(
-                    duration: const Duration(milliseconds: 180),
-                    opacity: visible ? 1 : 0,
-                    child: child,
+          child: Obx(() {
+            if (!controller.hasEnabledRules.value) {
+              return const SizedBox.shrink();
+            }
+            return ValueListenableBuilder<bool>(
+              valueListenable: _showFloatingBar,
+              builder: (context, visible, child) {
+                return IgnorePointer(
+                  ignoring: !visible,
+                  child: AnimatedSlide(
+                    duration: const Duration(milliseconds: 200),
+                    curve: Curves.easeOutCubic,
+                    offset: visible ? Offset.zero : const Offset(0, 1.25),
+                    child: AnimatedOpacity(
+                      duration: const Duration(milliseconds: 180),
+                      opacity: visible ? 1 : 0,
+                      child: child,
+                    ),
                   ),
-                ),
-              );
-            },
-            child: _buildFloatingToolbar(colorScheme),
-          ),
+                );
+              },
+              child: _buildFloatingToolbar(colorScheme),
+            );
+          }),
         ),
       ],
     );

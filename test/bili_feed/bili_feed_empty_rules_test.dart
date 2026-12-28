@@ -99,6 +99,9 @@ void main() {
     );
     expect(find.text('当前频道尚未配置启用规则'), findsOneWidget);
     expect(find.text('去配置规则'), findsOneWidget);
+    // 无启用规则时隐藏左下角悬浮胶囊，避免重复配置入口与无效刷新按钮
+    expect(find.byTooltip('频道规则设置'), findsNothing);
+    expect(find.byIcon(Icons.refresh_rounded), findsNothing);
   });
 
   test('空规则频道新增启用规则后触发 onRulesChanged：先切 Loading 再拉取新视频', () async {
@@ -210,6 +213,7 @@ void main() {
     await tester.pump();
 
     expect(find.byKey(const ValueKey('feed_empty_no_rules')), findsOneWidget);
+    expect(find.byTooltip('频道规则设置'), findsNothing);
   });
 
   testWidgets('有启用规则但接口返回空列表时仍展示 HttpError 而非无规则提示', (tester) async {
@@ -261,5 +265,6 @@ void main() {
 
     expect(find.byKey(const ValueKey('feed_empty_no_rules')), findsNothing);
     expect(find.byType(HttpError), findsOneWidget);
+    expect(find.byTooltip('频道规则设置'), findsOneWidget);
   });
 }
