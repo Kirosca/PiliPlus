@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:PiliPlus/bili_feed/model/bili_feed_channel.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
+import 'package:PiliPlus/models/common/search/search_type.dart';
 import 'package:PiliPlus/models/common/search/video_search_type.dart';
 import 'package:PiliPlus/models/search/result.dart';
 import 'package:PiliPlus/pages/search_panel/video/controller.dart';
@@ -846,6 +847,67 @@ void main() {
         'BV1wrongTag',
         'BV1wrongUp',
       });
+    });
+
+    test('本地即时重算：切换虚化开关与移除条目均 0 网络请求生效且不复活已移除项', () {
+      SearchVideoItemModel makeVideo({
+        required String bvid,
+        required String title,
+      }) => SearchVideoItemModel.fromJson({
+        'bvid': bvid,
+        'title': title,
+        'author': '测试UP',
+        'mid': 1001,
+        'tag': 'AI',
+        'duration': '05:00',
+        'play': 1000,
+      });
+
+      final hit = makeVideo(bvid: 'BV1hitA', title: 'Gemini 教程');
+      final fuzzy = makeVideo(bvid: 'BV1fuzzyA', title: '无关视频推荐');
+      final ctr = SearchVideoController(
+        keyword: 'Gemini',
+        searchType: SearchType.video,
+        tag: 'test_local_reapply',
+      );
+      ctr.titleMatchOnly.value = true;
+      ctr.dimmedMode.value = false;
+      ctr.debugSeedRawItems([hit, fuzzy]);
+
+      // 关闭虚化：仅保留命中项
+      expect(ctr.reapplyLocalFilter(autoLoadMoreIfEmpty: false), isTrue);
+      expect(
+        ctr.loadingState.value.data?.map((e) => e.bvid).toList(),
+        ['BV1hitA'],
+      );
+      expect(ctr.isVideoDimmed(fuzzy), isFalse);
+
+      // 打开虚化：0 网络请求立即恢复候选并标为虚化
+      ctr.dimmedMode.value = true;
+      expect(ctr.reapplyLocalFilter(autoLoadMoreIfEmpty: false), isTrue);
+      expect(
+        ctr.loadingState.value.data?.map((e) => e.bvid).toList(),
+        ['BV1hitA', 'BV1fuzzyA'],
+      );
+      expect(ctr.isVideoDimmed(hit), isFalse);
+      expect(ctr.isVideoDimmed(fuzzy), isTrue);
+
+      // 手动移除虚化项后，再次开关虚化不会复活该条目
+      ctr.removeVideoItem(fuzzy);
+      expect(
+        ctr.loadingState.value.data?.map((e) => e.bvid).toList(),
+        ['BV1hitA'],
+      );
+      ctr.dimmedMode.value = false;
+      ctr.reapplyLocalFilter(autoLoadMoreIfEmpty: false);
+      ctr.dimmedMode.value = true;
+      ctr.reapplyLocalFilter(autoLoadMoreIfEmpty: false);
+      expect(
+        ctr.loadingState.value.data?.map((e) => e.bvid).toList(),
+        ['BV1hitA'],
+      );
+
+      ctr.onClose();
     });
   });
 }

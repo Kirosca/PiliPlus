@@ -186,8 +186,85 @@ class SearchVideoController
 
   final Set<String> _seenVideoIds = <String>{};
 
-  /// 清空当前控制器的已看视频去重集合（供选推回绕第 1 页时调用）
-  void clearSeenVideoIds() => _seenVideoIds.clear();
+  /// 已从 B 站接口拉取的原始视频缓存，供切换「虚化显示」或同请求词的「筛选语法」时 0ms 本地瞬切
+  final List<SearchVideoItemModel> _rawItems = <SearchVideoItemModel>[];
+
+  /// 最近一次发起网络刷新时实际传给 B 站接口的 cleanSearchKeyword
+  String? _lastRequestCleanKeyword;
+
+  /// 清空当前控制器的已看视频去重集合与原始缓存（供选推回绕第 1 页时调用）
+  void clearSeenVideoIds() {
+    _seenVideoIds.clear();
+    _rawItems.clear();
+    _lastRequestCleanKeyword = null;
+  }
+
+  /// 移除单条视频（同步清理原始缓存与展示列表，防止切换虚化开关时死灰复燃）
+  void removeVideoItem(SearchVideoItemModel item) {
+    final targetKey = videoUniqueKey(item);
+    _rawItems.removeWhere((e) => videoUniqueKey(e) == targetKey);
+    dimmedVideoKeys.remove(targetKey);
+    loadingState
+      ..value.data?.remove(item)
+      ..refresh();
+  }
+
+  /// 基于已拉取的本地原始列表 [_rawItems] 即时重算筛选/虚化结果（0 网络请求、不弹 Loading 遮罩）。
+  /// 返回 true 表示已完成本地重算；返回 false 表示尚无本地原始数据，需走网络重载。
+  bool reapplyLocalFilter({bool autoLoadMoreIfEmpty = true}) {
+    if (_rawItems.isEmpty) return false;
+    final VideoDurationType? targetDuration = videoDurationType;
+    _seenVideoIds.clear();
+    dimmedVideoKeys.clear();
+    final bool useDimmed = titleMatchOnly.value && dimmedMode.value;
+    final List<SearchVideoItemModel> filteredList;
+    if (useDimmed) {
+      final partitioned = partitionDimmedResults(
+        _rawItems,
+        keyword: keyword,
+        targetDuration: targetDuration,
+        seenVideoIds: _seenVideoIds,
+      );
+      dimmedVideoKeys.addAll(partitioned.dimmedKeys);
+      filteredList = partitioned.candidates;
+    } else {
+      filteredList =
+          BiliFeedHook.applyFilter(
+                _rawItems,
+                keyword: keyword,
+                enableSyntax: titleMatchOnly.value,
+                titleMatchOnly: titleMatchOnly.value,
+                seenVideoIds: _seenVideoIds,
+              )
+              .where((item) => _matchesDurationFilter(item, targetDuration))
+              .toList();
+    }
+    loadingState.value = Success(filteredList);
+    if (autoLoadMoreIfEmpty && filteredList.isEmpty && !isEnd && !isLoading) {
+      onLoadMore();
+    }
+    return true;
+  }
+
+  @visibleForTesting
+  void debugSeedRawItems(
+    List<SearchVideoItemModel> items, {
+    String? lastRequestCleanKeyword,
+  }) {
+    _rawItems
+      ..clear()
+      ..addAll(items);
+    _lastRequestCleanKeyword = lastRequestCleanKeyword ?? cleanSearchKeyword;
+  }
+
+  @override
+  void onClose() {
+    _rawItems.clear();
+    _seenVideoIds.clear();
+    dimmedVideoKeys.clear();
+    _qualityEvalCache.clear();
+    super.onClose();
+  }
 
   int _consecutiveEmptyCount = 0;
   int _requestEpoch = 0;
@@ -226,6 +303,8 @@ class SearchVideoController
       page = 1;
       isEnd = false;
       _seenVideoIds.clear();
+      _rawItems.clear();
+      _lastRequestCleanKeyword = cleanSearchKeyword;
       dimmedVideoKeys.clear();
       _qualityEvalCache.clear();
       _consecutiveEmptyCount = 0;
@@ -249,6 +328,7 @@ class SearchVideoController
           }
 
           if (!customHandleResponse(isRefresh, res)) {
+            _rawItems.addAll(rawList);
             final bool useDimmed = titleMatchOnly.value && dimmedMode.value;
             final List<SearchVideoItemModel> filteredList;
             if (useDimmed) {
@@ -469,13 +549,17 @@ class SearchVideoController
                       Obx(
                         () => Switch(
                           value: titleMatchOnly.value,
-                          onChanged: (val) async {
+                          onChanged: (val) {
                             titleMatchOnly.value = val;
-                            await GStorage.setting.put(
+                            final canReapplyLocally =
+                                _lastRequestCleanKeyword == cleanSearchKeyword;
+                            if (!canReapplyLocally || !reapplyLocalFilter()) {
+                              onSortSearch(getBack: false);
+                            }
+                            GStorage.setting.put(
                               SettingBoxKey.searchFilterSyntax,
                               val,
                             );
-                            onSortSearch(getBack: false);
                           },
                         ),
                       ),
@@ -497,13 +581,15 @@ class SearchVideoController
                           ),
                           Switch(
                             value: dimmedMode.value,
-                            onChanged: (val) async {
+                            onChanged: (val) {
                               dimmedMode.value = val;
-                              await GStorage.setting.put(
+                              if (!reapplyLocalFilter()) {
+                                onSortSearch(getBack: false);
+                              }
+                              GStorage.setting.put(
                                 SettingBoxKey.searchFilterDimmed,
                                 val,
                               );
-                              onSortSearch(getBack: false);
                             },
                           ),
                         ],

@@ -287,9 +287,7 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
               qualityBadge: showQualityBadge
                   ? QualityBadge.fromResult(controller.evalQualityFor(item))
                   : null,
-              onRemove: () => controller.loadingState
-                ..value.data?.remove(item)
-                ..refresh(),
+              onRemove: () => controller.removeVideoItem(item),
             );
             return _DimmedVideoCard(
               key: ValueKey(_itemWidgetKey(item, index)),
@@ -320,9 +318,7 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
                   compact: true,
                 )
               : null,
-          onRemove: () => controller.loadingState
-            ..value.data?.remove(item)
-            ..refresh(),
+          onRemove: () => controller.removeVideoItem(item),
         );
         return _DimmedVideoCard(
           key: ValueKey(_itemWidgetKey(item, index)),
