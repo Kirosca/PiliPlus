@@ -3,7 +3,7 @@
 > 更新日期：2026-12-07
 > 分支：`dev-sync-2.2.1`
 > 状态：Phase 1–7 代码与单测已实施完成，待 IDE/CI 运行 `flutter analyze` / `flutter test` 及真机验收
-> 关联实测记录：`docs/quality_scoring_api_probe.md`
+> 关联实测记录：`docs/2026-12-06_1322_quality_scoring_api_probe.md`
 
 ---
 
