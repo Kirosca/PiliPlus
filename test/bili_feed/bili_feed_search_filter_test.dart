@@ -5,6 +5,7 @@ import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
 import 'package:PiliPlus/models/common/search/video_search_type.dart';
 import 'package:PiliPlus/pages/search_panel/video/widgets/video_search_filter_sheet.dart';
 import 'package:PiliPlus/utils/storage.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 
@@ -762,6 +763,17 @@ void main() {
       final chAfterLegacy = BiliFeedStorage.getChannel(channelId)!;
       expect(chAfterLegacy.resolvedZoneType, VideoZoneType.knowledge);
       expect(chAfterLegacy.resolvedDurationType, VideoDurationType.hour);
+    });
+
+    test('默认策略：搜索页默认关闭筛选语法，同时开启视频品质与去算法推荐；选推频道独立默认开启筛选语法', () {
+      expect(Pref.searchFilterSyntax, isFalse);
+      expect(Pref.searchRemoveAlgoRcmd, isTrue);
+      expect(Pref.qualityBadgeEnabled, isTrue);
+      expect(Pref.qualityBadgeSearch, isTrue);
+      expect(Pref.qualityBadgeCurated, isTrue);
+
+      final defaultChannel = BiliFeedChannel(id: 'ch_def', name: '选推');
+      expect(defaultChannel.filterSyntaxEnabled, isTrue);
     });
   });
 }

@@ -1173,8 +1173,9 @@ abstract final class Pref {
   static bool get qualityBadgeSpaceSearch =>
       _setting.get(SettingBoxKey.qualityBadgeSpaceSearch, defaultValue: true);
 
+  /// 搜索页筛选语法过滤开关（默认关闭，配合去算法推荐避免误伤日常模糊搜索；选推频道仍独立默认开启）
   static bool get searchFilterSyntax =>
-      _setting.get(SettingBoxKey.searchFilterSyntax, defaultValue: true);
+      _setting.get(SettingBoxKey.searchFilterSyntax, defaultValue: false);
 
   static bool get searchFilterDimmed =>
       _setting.get(SettingBoxKey.searchFilterDimmed, defaultValue: false);
