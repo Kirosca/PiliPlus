@@ -30,6 +30,9 @@
 
 ## Key Custom Features
 
+> [!NOTE]
+> This README describes the latest source code on `main` (upcoming **v2.2.2-v5**). Several features — including anti-algorithm search, 12-tier video quality scoring & cloud rule hot-updates, per-channel curated feed sorting/filters/templates, single-video blacklist, thumbnail watch-history progress bars, and instant local dimming — are not yet included in the current Release (`v2.1.2-v4`) and will ship in v5 (or can be tried now by building from `main`).
+
 Built on top of upstream [bggRGjQaUbCoE/PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus) with continuous upstream sync and deep customization focused on noise reduction and deliberate video discovery:
 
 - **Multi-Channel Curated Feeds**: Create unlimited custom home tabs driven by keyword, `#tag`, `@author`, and `-exclusion` rules. Supports per-channel sort orders, publish-time/duration/zone filters, curated-only mode, 8 built-in preset templates, share-code/JSON import & export, serialized anti-rate-limit scheduling, and floating quick-refresh controls.
