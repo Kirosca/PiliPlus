@@ -1,4 +1,4 @@
-﻿param(
+param(
     [ValidateSet('', 'android', 'windows', 'ios', 'macos', 'linux')]
     [string]$Platform = '',
     [string]$Env = '',
@@ -317,10 +317,17 @@ if ($CheckOnly -or $SkipPatch) {
 } else {
     if (Test-Path $patchScript) {
         Write-Host "[执行] 正在通过 lib\scripts\patch.ps1 $Platform 应用补丁..." -ForegroundColor Cyan
-        Set-Location $script:RepoRoot
-        & $patchScript $Platform
-        $patchExit = $LASTEXITCODE
-        Set-Location $script:RepoRoot
+        $prevEap = $ErrorActionPreference
+        $patchExit = 1
+        try {
+            $ErrorActionPreference = 'Continue'
+            Set-Location $script:RepoRoot
+            & $patchScript $Platform
+            $patchExit = $LASTEXITCODE
+        } finally {
+            $ErrorActionPreference = $prevEap
+            Set-Location $script:RepoRoot
+        }
         if ($patchExit -eq 0) {
             $fixed += "已应用 $Platform 平台补丁"
             Write-Host "[正常] 补丁应用完成（$Platform）" -ForegroundColor Green
