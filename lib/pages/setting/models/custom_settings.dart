@@ -68,4 +68,11 @@ List<SettingsModel> get customSettings => [
       BiliHistoryProgressService.instance.onToggleChanged(value);
     },
   ),
+  const SwitchModel(
+    title: '去掉算法推荐',
+    subtitle: '搜索去掉算法推荐内容',
+    leading: Icon(Icons.filter_alt_off_outlined),
+    setKey: SettingBoxKey.searchRemoveAlgoRcmd,
+    defaultVal: true,
+  ),
 ];

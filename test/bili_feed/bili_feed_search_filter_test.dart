@@ -367,6 +367,80 @@ void main() {
     });
   });
 
+  group('VideoSearchFilterHelper 去算法推荐全时段补齐', () {
+    final fixedNow = DateTime.utc(2026, 12, 28, 12, 0, 0);
+    final fixedNowSec = fixedNow.millisecondsSinceEpoch ~/ 1000;
+
+    test('双边为空（全部时间）时自动补齐 2009-06-26 00:00:00(UTC+8) 至当前时间戳', () {
+      expect(
+        VideoSearchFilterHelper.bilibiliLaunchPubBeginSec,
+        DateTime.utc(2009, 6, 25, 16, 0, 0).millisecondsSinceEpoch ~/ 1000,
+      );
+      final range = VideoSearchFilterHelper.applyNoAlgoRcmdPubTimeFallback(
+        pubBegin: null,
+        pubEnd: null,
+        now: fixedNow,
+      );
+      expect(range.pubBegin, VideoSearchFilterHelper.bilibiliLaunchPubBeginSec);
+      expect(range.pubEnd, fixedNowSec);
+    });
+
+    test('单边自定义起始日期时补齐截止为当前时间戳', () {
+      const customBegin = 1735660800; // 2025-01-01 00:00:00 UTC+8
+      final range = VideoSearchFilterHelper.applyNoAlgoRcmdPubTimeFallback(
+        pubBegin: customBegin,
+        pubEnd: null,
+        now: fixedNow,
+      );
+      expect(range.pubBegin, customBegin);
+      expect(range.pubEnd, fixedNowSec);
+    });
+
+    test('单边自定义截止日期时补齐起始为 2009-06-26', () {
+      const customEnd = 1735660799;
+      final range = VideoSearchFilterHelper.applyNoAlgoRcmdPubTimeFallback(
+        pubBegin: null,
+        pubEnd: customEnd,
+        now: fixedNow,
+      );
+      expect(range.pubBegin, VideoSearchFilterHelper.bilibiliLaunchPubBeginSec);
+      expect(range.pubEnd, customEnd);
+    });
+
+    test('双边已有值时原样保留不篡改', () {
+      const begin = 1700000000;
+      const end = 1710000000;
+      final range = VideoSearchFilterHelper.applyNoAlgoRcmdPubTimeFallback(
+        pubBegin: begin,
+        pubEnd: end,
+        now: fixedNow,
+      );
+      expect(range.pubBegin, begin);
+      expect(range.pubEnd, end);
+    });
+
+    test('极端边界（未来起始日 / 早于建站日截止日）保证 pubBegin <= pubEnd', () {
+      final futureBegin = fixedNowSec + 86400 * 30;
+      final futureRange =
+          VideoSearchFilterHelper.applyNoAlgoRcmdPubTimeFallback(
+            pubBegin: futureBegin,
+            pubEnd: null,
+            now: fixedNow,
+          );
+      expect(futureRange.pubBegin, futureBegin);
+      expect(futureRange.pubEnd, futureBegin);
+
+      const earlyEnd = 1200000000;
+      final earlyRange = VideoSearchFilterHelper.applyNoAlgoRcmdPubTimeFallback(
+        pubBegin: null,
+        pubEnd: earlyEnd,
+        now: fixedNow,
+      );
+      expect(earlyRange.pubBegin, earlyEnd);
+      expect(earlyRange.pubEnd, earlyEnd);
+    });
+  });
+
   group('VideoSearchFilterHelper 标签与摘要', () {
     test('全默认项返回空标签列表与默认摘要', () {
       expect(

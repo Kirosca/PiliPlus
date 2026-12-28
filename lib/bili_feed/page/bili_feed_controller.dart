@@ -79,13 +79,19 @@ class _KeywordWorker {
 
   /// 按当前频道筛选与排序配置实时计算发布时间区间并写入内部 [searchController]，
   /// 每次拉取前调用以保证相对时间（最近一天/一周/半年）跨天自动刷新。
-  ({int? pubBegin, int? pubEnd}) _applySearchFilterParams({DateTime? now}) {
-    final pubRange = VideoSearchFilterHelper.computePubTimeRange(
+  /// 选推始终无感补齐全时段发布时间范围以去除搜索接口算法推荐（不受定制设置搜索开关影响）。
+  ({int pubBegin, int pubEnd}) _applySearchFilterParams({DateTime? now}) {
+    final rawPubRange = VideoSearchFilterHelper.computePubTimeRange(
       pubTimeType: searchFilter.normalizedPubTimeType,
       customBegin: searchFilter.isCustomPubTime
           ? searchFilter.customBegin
           : null,
       customEnd: searchFilter.isCustomPubTime ? searchFilter.customEnd : null,
+      now: now,
+    );
+    final pubRange = VideoSearchFilterHelper.applyNoAlgoRcmdPubTimeFallback(
+      pubBegin: rawPubRange.pubBegin,
+      pubEnd: rawPubRange.pubEnd,
       now: now,
     );
     searchController.order = sortOrder == ArchiveFilterType.totalrank

@@ -36,10 +36,11 @@ class SearchAllController extends SearchVideoController with SearchVideoMixin {
   }
 
   @override
-  late var searchType_ = searchType;
+  late var searchType_ = Pref.searchRemoveAlgoRcmd ? .video : searchType;
 
   void _computeActualSearchType() {
-    if (order.isNotEmpty ||
+    if (Pref.searchRemoveAlgoRcmd ||
+        order.isNotEmpty ||
         videoDurationType != .all ||
         videoZoneType != .all ||
         pubBegin != null ||

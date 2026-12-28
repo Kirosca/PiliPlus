@@ -1201,4 +1201,8 @@ abstract final class Pref {
   /// 全站通用视频卡片是否展示封面底部观看历史进度条（已登录默认开启）
   static bool get showHistoryProgress =>
       _setting.get(SettingBoxKey.showHistoryProgress, defaultValue: true);
+
+  /// 搜索页是否无感补齐全时段发布时间范围以去除算法推荐内容（默认开启）
+  static bool get searchRemoveAlgoRcmd =>
+      _setting.get(SettingBoxKey.searchRemoveAlgoRcmd, defaultValue: true);
 }

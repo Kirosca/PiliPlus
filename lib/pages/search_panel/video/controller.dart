@@ -2,6 +2,7 @@ import 'package:PiliPlus/common/widgets/modal_bottom_sheet_layout.dart';
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/search.dart';
+import 'package:PiliPlus/models/common/search/search_type.dart';
 import 'package:PiliPlus/models/common/search/video_search_type.dart';
 import 'package:PiliPlus/models/search/result.dart';
 import 'package:PiliPlus/pages/search_panel/controller.dart';
@@ -186,6 +187,7 @@ class SearchVideoController
       dimmedVideoKeys.clear();
       _qualityEvalCache.clear();
       _consecutiveEmptyCount = 0;
+      _noAlgoRcmdAnchorNow = DateTime.now();
     }
 
     try {
@@ -302,23 +304,38 @@ class SearchVideoController
       ? BiliFeedHook.cleanKeyword(keyword)
       : BiliFeedHook.stripSyntax(keyword);
 
-  @override
-  Future<LoadingState<SearchVideoData>> customGetData() =>
-      SearchHttp.searchByType<SearchVideoData>(
-        searchType: searchType_,
-        keyword: cleanSearchKeyword,
-        page: page,
-        order: order,
-        duration: videoDurationType?.index,
-        tids: videoZoneType?.tids,
+  DateTime? _noAlgoRcmdAnchorNow;
+
+  ({int? pubBegin, int? pubEnd}) _resolveRequestPubTimeRange() {
+    if (searchType_ == SearchType.video && Pref.searchRemoveAlgoRcmd) {
+      return VideoSearchFilterHelper.applyNoAlgoRcmdPubTimeFallback(
         pubBegin: pubBegin,
         pubEnd: pubEnd,
-        gaiaVtoken: gaiaVtoken,
-        onSuccess: (String gaiaVtoken) {
-          this.gaiaVtoken = gaiaVtoken;
-          queryData(page == 1);
-        },
+        now: _noAlgoRcmdAnchorNow ??= DateTime.now(),
       );
+    }
+    return (pubBegin: pubBegin, pubEnd: pubEnd);
+  }
+
+  @override
+  Future<LoadingState<SearchVideoData>> customGetData() {
+    final pubRange = _resolveRequestPubTimeRange();
+    return SearchHttp.searchByType<SearchVideoData>(
+      searchType: searchType_,
+      keyword: cleanSearchKeyword,
+      page: page,
+      order: order,
+      duration: videoDurationType?.index,
+      tids: videoZoneType?.tids,
+      pubBegin: pubRange.pubBegin,
+      pubEnd: pubRange.pubEnd,
+      gaiaVtoken: gaiaVtoken,
+      onSuccess: (String gaiaVtoken) {
+        this.gaiaVtoken = gaiaVtoken;
+        queryData(page == 1);
+      },
+    );
+  }
 
   @override
   List<SearchVideoItemModel>? getDataList(SearchVideoData response) {

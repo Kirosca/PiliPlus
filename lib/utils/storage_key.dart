@@ -283,6 +283,7 @@ abstract final class SettingBoxKey {
       curatedFeedSkipReloadConfirm = 'curatedFeedSkipReloadConfirm',
       blacklistedBvids = 'blacklistedBvids',
       showHistoryProgress = 'showHistoryProgress',
+      searchRemoveAlgoRcmd = 'searchRemoveAlgoRcmd',
       appFont = 'appFont',
       foldDepth = 'foldDepth';
 }

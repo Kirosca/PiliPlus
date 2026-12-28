@@ -197,6 +197,30 @@ abstract final class VideoSearchFilterHelper {
     return (pubBeginDate: pubBeginDate, pubEndDate: pubEndDate);
   }
 
+  /// B 站建站日期 2009-06-26 00:00:00（北京时间 / UTC+8）对应的秒级时间戳
+  static const int bilibiliLaunchPubBeginSec = 1245945600;
+
+  /// 为视频搜索无感补齐全时段发布时间范围，用于关闭 B 站搜索接口的算法推荐混入。
+  ///
+  /// - `pubBegin == null` 时补齐为 [bilibiliLaunchPubBeginSec]（若 `pubEnd` 更早则取 `pubEnd`）；
+  /// - `pubEnd == null` 时补齐为当前秒级时间戳（若 `effectiveBegin` 晚于当前时间则取 `effectiveBegin`）；
+  /// - 双边均有值时原样返回。
+  static ({int pubBegin, int pubEnd}) applyNoAlgoRcmdPubTimeFallback({
+    required int? pubBegin,
+    required int? pubEnd,
+    DateTime? now,
+  }) {
+    final nowSec = (now ?? DateTime.now()).millisecondsSinceEpoch ~/ 1000;
+    final effectiveBegin =
+        pubBegin ??
+        (pubEnd != null && pubEnd < bilibiliLaunchPubBeginSec
+            ? pubEnd
+            : bilibiliLaunchPubBeginSec);
+    final effectiveEnd =
+        pubEnd ?? (nowSec >= effectiveBegin ? nowSec : effectiveBegin);
+    return (pubBegin: effectiveBegin, pubEnd: effectiveEnd);
+  }
+
   /// 计算传给 B 站搜索 API 的发布时间秒级时间戳区间 `(pubBegin, pubEnd)`
   ///
   /// - [VideoPubTimeType.all] -> `(null, null)`
