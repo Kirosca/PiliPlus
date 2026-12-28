@@ -251,6 +251,14 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
       );
     }
 
+    Widget buildCalmPlaceholder() => ColoredBox(
+      color: colorScheme.onInverseSurface.withValues(alpha: 0.35),
+    );
+    final itemKeys = <Key, int>{};
+    for (int i = 0; i < displayList.length; i++) {
+      itemKeys[ValueKey(_itemWidgetKey(displayList[i], i))] = i;
+    }
+
     final isGrid = _isSingleColumnWidth(context) && controller.isGridMode.value;
     if (isGrid) {
       final vDelegate = SliverGridDelegateWithExtentAndRatio(
@@ -266,6 +274,7 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
           vertical: Style.cardSpace,
         ),
         sliver: SliverGrid.builder(
+          key: const ValueKey('search_video_grid'),
           gridDelegate: vDelegate,
           itemBuilder: (context, index) {
             if (index == displayList.length - 1) {
@@ -274,6 +283,7 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
             final item = displayList[index];
             final card = SearchVideoCardV(
               videoItem: item,
+              imagePlaceholder: buildCalmPlaceholder,
               qualityBadge: showQualityBadge
                   ? QualityBadge.fromResult(controller.evalQualityFor(item))
                   : null,
@@ -281,17 +291,20 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
                 ..value.data?.remove(item)
                 ..refresh(),
             );
-            if (controller.isVideoDimmed(item)) {
-              return _DimmedVideoCard(child: card);
-            }
-            return card;
+            return _DimmedVideoCard(
+              key: ValueKey(_itemWidgetKey(item, index)),
+              dimmed: controller.isVideoDimmed(item),
+              child: card,
+            );
           },
+          findChildIndexCallback: (key) => itemKeys[key],
           itemCount: displayList.length,
         ),
       );
     }
 
     return SliverGrid.builder(
+      key: const ValueKey('search_video_list'),
       gridDelegate: gridDelegate,
       itemBuilder: (context, index) {
         if (index == displayList.length - 1) {
@@ -300,6 +313,7 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
         final item = displayList[index];
         final card = VideoCardH(
           videoItem: item,
+          imagePlaceholder: buildCalmPlaceholder,
           qualityBadge: showQualityBadge
               ? QualityBadge.fromResult(
                   controller.evalQualityFor(item),
@@ -310,13 +324,21 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
             ..value.data?.remove(item)
             ..refresh(),
         );
-        if (controller.isVideoDimmed(item)) {
-          return _DimmedVideoCard(child: card);
-        }
-        return card;
+        return _DimmedVideoCard(
+          key: ValueKey(_itemWidgetKey(item, index)),
+          dimmed: controller.isVideoDimmed(item),
+          child: card,
+        );
       },
+      findChildIndexCallback: (key) => itemKeys[key],
       itemCount: displayList.length,
     );
+  }
+
+  String _itemWidgetKey(SearchVideoItemModel item, int fallbackIndex) {
+    final unique = SearchVideoController.videoUniqueKey(item);
+    if (unique.isNotEmpty) return 'search_$unique';
+    return 'search_idx_$fallbackIndex';
   }
 
   @override
@@ -348,11 +370,17 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
 }
 
 /// 虚化显示效果（基于脚本 `.bili-cleaner-dimmed` 适配移动端可读性）：
-/// 常态 opacity 0.36 + grayscale(85%) contrast(85%)，桌面端悬停或移动端触摸按住时原地平滑恢复清晰。
+/// 常态 opacity 0.36 + grayscale(85%) contrast(85%)，桌面端悬停或移动端触摸按住时原地平滑恢复清晰；
+/// 非虚化态直接透传 [child]，不引入额外 ColorFiltered 图层开销，并保持外层节点 Key 稳定。
 class _DimmedVideoCard extends StatefulWidget {
   final Widget child;
+  final bool dimmed;
 
-  const _DimmedVideoCard({required this.child});
+  const _DimmedVideoCard({
+    super.key,
+    required this.child,
+    this.dimmed = true,
+  });
 
   @override
   State<_DimmedVideoCard> createState() => _DimmedVideoCardState();
@@ -395,7 +423,19 @@ class _DimmedVideoCardState extends State<_DimmedVideoCard> {
   bool get _isRevealed => _hovered || _pressed;
 
   @override
+  void didUpdateWidget(covariant _DimmedVideoCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.dimmed && !widget.dimmed) {
+      _hovered = false;
+      _pressed = false;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    if (!widget.dimmed) {
+      return widget.child;
+    }
     final revealed = _isRevealed;
     return Listener(
       behavior: HitTestBehavior.translucent,

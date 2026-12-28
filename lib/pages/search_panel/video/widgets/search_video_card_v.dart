@@ -17,12 +17,14 @@ class SearchVideoCardV extends StatelessWidget {
   final HorizontalVideoModel videoItem;
   final VoidCallback? onRemove;
   final Widget? qualityBadge;
+  final ValueGetter<Widget?>? imagePlaceholder;
 
   const SearchVideoCardV({
     super.key,
     required this.videoItem,
     this.onRemove,
     this.qualityBadge,
+    this.imagePlaceholder,
   });
 
   static final _shortFormat = DateFormat('M-d');
@@ -63,6 +65,7 @@ class SearchVideoCardV extends StatelessWidget {
                             width: maxWidth,
                             height: maxHeight,
                             type: .emote,
+                            placeHolder: imagePlaceholder,
                           ),
                           if (qualityBadge case final qBadge?)
                             Positioned(
