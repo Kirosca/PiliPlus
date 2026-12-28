@@ -71,6 +71,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
   final FocusNode _localSearchFocusNode = FocusNode();
   Timer? _localSearchDebounceTimer;
   String _lastHandledSearchText = '';
+  double? _savedScrollOffsetBeforeSearch;
 
   final GlobalKey _refreshBtnKey = GlobalKey();
   Timer? _longPressDelayTimer;
@@ -346,6 +347,37 @@ class _BiliFeedPageState extends State<BiliFeedPage>
     }
   }
 
+  void _applyLocalSearchQuery(String query) {
+    final wasActive = controller.isLocalSearchActive;
+    final willBeActive =
+        controller.isLocalSearchOpen.value && query.trim().isNotEmpty;
+    if (!wasActive && willBeActive) {
+      if (controller.scrollController.hasClients) {
+        _savedScrollOffsetBeforeSearch = controller.scrollController.offset;
+        if (_savedScrollOffsetBeforeSearch! > 0) {
+          controller.scrollController.jumpTo(0);
+        }
+      }
+    }
+    controller.setLocalSearchQuery(query);
+    if (wasActive && !willBeActive) {
+      _restoreSavedScrollOffset();
+    }
+  }
+
+  void _restoreSavedScrollOffset() {
+    final saved = _savedScrollOffsetBeforeSearch;
+    _savedScrollOffsetBeforeSearch = null;
+    if (saved == null || saved <= 0) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || controller.isLocalSearchActive) return;
+      final sc = controller.scrollController;
+      if (!sc.hasClients) return;
+      final clamped = saved.clamp(0.0, sc.position.maxScrollExtent);
+      sc.jumpTo(clamped);
+    });
+  }
+
   void _onLocalSearchControllerChanged() {
     if (!controller.isLocalSearchOpen.value) return;
     final value = _localSearchTextCtr.value;
@@ -359,28 +391,28 @@ class _BiliFeedPageState extends State<BiliFeedPage>
     _lastHandledSearchText = text;
     _localSearchDebounceTimer?.cancel();
     if (text.trim().isEmpty) {
-      controller.setLocalSearchQuery('');
+      _applyLocalSearchQuery('');
       return;
     }
     _localSearchDebounceTimer = Timer(const Duration(milliseconds: 220), () {
       if (!mounted) return;
       final latest = _localSearchTextCtr.value;
       if (latest.composing.isValid && !latest.composing.isCollapsed) return;
-      controller.setLocalSearchQuery(latest.text);
+      _applyLocalSearchQuery(latest.text);
     });
   }
 
   void _onLocalSearchSubmitted(String value) {
     _localSearchDebounceTimer?.cancel();
     _lastHandledSearchText = value;
-    controller.setLocalSearchQuery(value);
+    _applyLocalSearchQuery(value);
   }
 
   void _clearLocalSearch() {
     _localSearchDebounceTimer?.cancel();
     _lastHandledSearchText = '';
     _localSearchTextCtr.clear();
-    controller.setLocalSearchQuery('');
+    _applyLocalSearchQuery('');
   }
 
   void _closeLocalSearch() {
@@ -388,7 +420,13 @@ class _BiliFeedPageState extends State<BiliFeedPage>
     _lastHandledSearchText = '';
     _localSearchFocusNode.unfocus();
     _localSearchTextCtr.clear();
+    final wasActive = controller.isLocalSearchActive;
     controller.closeLocalSearch();
+    if (wasActive) {
+      _restoreSavedScrollOffset();
+    } else {
+      _savedScrollOffsetBeforeSearch = null;
+    }
   }
 
   /// 顶部内嵌存量搜索栏（方案 A）：点击左下角悬浮胶囊的搜索按钮后原地展开，
@@ -932,23 +970,35 @@ class _BiliFeedPageState extends State<BiliFeedPage>
               ),
             );
           }
-          return SliverGrid.builder(
-            key: const ValueKey('feed_local_search_grid'),
+          Widget buildCalmPlaceholder() => ColoredBox(
+            color: colorScheme.onInverseSurface.withValues(alpha: 0.35),
+          );
+          final itemKeys = <Key, int>{};
+          for (int i = 0; i < localRes.results.length; i++) {
+            itemKeys[ValueKey(_itemWidgetKey(localRes.results[i], i))] = i;
+          }
+          return SliverGrid(
+            key: const ValueKey('feed_grid'),
             gridDelegate: gridDelegate,
-            itemBuilder: (context, index) {
-              final item = localRes.results[index];
-              return VideoCardV(
-                key: ValueKey('search_${_itemWidgetKey(item, index)}'),
-                videoItem: item,
-                qualityBadge: showQualityBadge
-                    ? QualityBadge.fromData(
-                        QualityVideoData.fromFeedItem(item),
-                      )
-                    : null,
-                onRemove: () => controller.removeItemByModel(item),
-              );
-            },
-            itemCount: localRes.results.length,
+            delegate: SliverChildBuilderDelegate(
+              (context, index) {
+                final item = localRes.results[index];
+                return VideoCardV(
+                  key: ValueKey(_itemWidgetKey(item, index)),
+                  videoItem: item,
+                  imageFadeInDuration: Duration.zero,
+                  imagePlaceholder: buildCalmPlaceholder,
+                  qualityBadge: showQualityBadge
+                      ? QualityBadge.fromData(
+                          QualityVideoData.fromFeedItem(item),
+                        )
+                      : null,
+                  onRemove: () => controller.removeItemByModel(item),
+                );
+              },
+              childCount: localRes.results.length,
+              findChildIndexCallback: (key) => itemKeys[key],
+            ),
           );
         }
         final List<BiliFeedVideoItemModel> displayList = effectiveOnlyCurated
@@ -992,83 +1042,99 @@ class _BiliFeedPageState extends State<BiliFeedPage>
                 controller.lastRefreshAt! <= displayList.length)
             ? controller.lastRefreshAt
             : null;
-        return SliverGrid.builder(
+        final itemKeys = <Key, int>{};
+        final totalCount = dividerIndex != null
+            ? displayList.length + 1
+            : displayList.length;
+        for (int i = 0; i < totalCount; i++) {
+          if (dividerIndex != null && i == dividerIndex) {
+            itemKeys[const ValueKey('feed_refresh_divider')] = i;
+          } else {
+            final actualIdx = (dividerIndex != null && i > dividerIndex)
+                ? i - 1
+                : i;
+            itemKeys[ValueKey(_itemWidgetKey(displayList[actualIdx], actualIdx))] =
+                i;
+          }
+        }
+        return SliverGrid(
           key: const ValueKey('feed_grid'),
           gridDelegate: gridDelegate,
-          itemBuilder: (context, index) {
-            // 滑动至最后一项时自动预加载下一批（延后至帧结束后触发，避免 build 期间修改 loadingRx 触发 Obx setState）
-            if (index == displayList.length - 1 &&
-                controller.hasMore.value &&
-                !controller.isLoading) {
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (mounted &&
-                    controller.hasMore.value &&
-                    !controller.isLoading) {
-                  controller.onLoadMore();
-                }
-              });
-            }
-            // 在上次刷新的分界位置插入「上次看到这里 / 点击刷新」卡片
-            if (dividerIndex != null) {
-              if (dividerIndex == index) {
-                return GestureDetector(
-                  key: const ValueKey('feed_refresh_divider'),
-                  onTap: () => controller
-                    ..animateToTop()
-                    ..showRefresh(),
-                  child: Card(
-                    child: Container(
-                      alignment: Alignment.center,
-                      padding: const .symmetric(horizontal: 10),
-                      child: Text(
-                        '上次看到这里\n点击刷新',
-                        textAlign: .center,
-                        style: TextStyle(
-                          color: colorScheme.onSurfaceVariant,
+          delegate: SliverChildBuilderDelegate(
+            (context, index) {
+              // 滑动至最后一项时自动预加载下一批（延后至帧结束后触发，避免 build 期间修改 loadingRx 触发 Obx setState）
+              if (index == displayList.length - 1 &&
+                  controller.hasMore.value &&
+                  !controller.isLoading) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted &&
+                      controller.hasMore.value &&
+                      !controller.isLoading) {
+                    controller.onLoadMore();
+                  }
+                });
+              }
+              // 在上次刷新的分界位置插入「上次看到这里 / 点击刷新」卡片
+              if (dividerIndex != null) {
+                if (dividerIndex == index) {
+                  return GestureDetector(
+                    key: const ValueKey('feed_refresh_divider'),
+                    onTap: () => controller
+                      ..animateToTop()
+                      ..showRefresh(),
+                    child: Card(
+                      child: Container(
+                        alignment: Alignment.center,
+                        padding: const .symmetric(horizontal: 10),
+                        child: Text(
+                          '上次看到这里\n点击刷新',
+                          textAlign: .center,
+                          style: TextStyle(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
                         ),
                       ),
                     ),
-                  ),
+                  );
+                }
+                // 分界卡片之后的元素索引需减 1 才能对应 displayList 中的真实下标
+                final actualIndex = index > dividerIndex ? index - 1 : index;
+                final item = displayList[actualIndex];
+                return VideoCardV(
+                  key: ValueKey(_itemWidgetKey(item, actualIndex)),
+                  videoItem: item,
+                  qualityBadge: showQualityBadge
+                      ? QualityBadge.fromData(
+                          QualityVideoData.fromFeedItem(item),
+                        )
+                      : null,
+                  onRemove: () => controller.removeItem(actualIndex),
+                );
+              } else {
+                final item = displayList[index];
+                final rawIndex = effectiveOnlyCurated
+                    ? response.indexOf(item)
+                    : index;
+                return VideoCardV(
+                  key: ValueKey(_itemWidgetKey(item, index)),
+                  videoItem: item,
+                  qualityBadge: showQualityBadge
+                      ? QualityBadge.fromData(
+                          QualityVideoData.fromFeedItem(item),
+                        )
+                      : null,
+                  onRemove: () {
+                    if (rawIndex >= 0) {
+                      controller.removeItem(rawIndex);
+                    }
+                  },
                 );
               }
-              // 分界卡片之后的元素索引需减 1 才能对应 displayList 中的真实下标
-              final actualIndex = index > dividerIndex ? index - 1 : index;
-              final item = displayList[actualIndex];
-              return VideoCardV(
-                key: ValueKey(_itemWidgetKey(item, actualIndex)),
-                videoItem: item,
-                qualityBadge: showQualityBadge
-                    ? QualityBadge.fromData(
-                        QualityVideoData.fromFeedItem(item),
-                      )
-                    : null,
-                onRemove: () => controller.removeItem(actualIndex),
-              );
-            } else {
-              final item = displayList[index];
-              final rawIndex = effectiveOnlyCurated
-                  ? response.indexOf(item)
-                  : index;
-              return VideoCardV(
-                key: ValueKey(_itemWidgetKey(item, index)),
-                videoItem: item,
-                qualityBadge: showQualityBadge
-                    ? QualityBadge.fromData(
-                        QualityVideoData.fromFeedItem(item),
-                      )
-                    : null,
-                onRemove: () {
-                  if (rawIndex >= 0) {
-                    controller.removeItem(rawIndex);
-                  }
-                },
-              );
-            }
-          },
-          // 若存在「上次看到这里」分隔卡片，总网格项数需 +1
-          itemCount: dividerIndex != null
-              ? displayList.length + 1
-              : displayList.length,
+            },
+            // 若存在「上次看到这里」分隔卡片，总网格项数需 +1
+            childCount: totalCount,
+            findChildIndexCallback: (key) => itemKeys[key],
+          ),
         );
       }(),
       Error(:final errMsg) => HttpError(

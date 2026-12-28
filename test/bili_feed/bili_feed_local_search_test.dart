@@ -242,7 +242,11 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.byKey(const ValueKey('feed_local_search_grid')),
+        find.byKey(const ValueKey('feed_grid')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('feed_local_search_footer')),
         findsOneWidget,
       );
       expect(

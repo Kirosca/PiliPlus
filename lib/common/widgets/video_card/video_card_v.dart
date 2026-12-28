@@ -24,12 +24,16 @@ class VideoCardV extends StatelessWidget {
   final BaseRcmdVideoItemModel videoItem;
   final VoidCallback? onRemove;
   final Widget? qualityBadge;
+  final Duration? imageFadeInDuration;
+  final ValueGetter<Widget?>? imagePlaceholder;
 
   const VideoCardV({
     super.key,
     required this.videoItem,
     this.onRemove,
     this.qualityBadge,
+    this.imageFadeInDuration,
+    this.imagePlaceholder,
   });
 
   Future<void> onPushDetail() async {
@@ -104,6 +108,10 @@ class VideoCardV extends StatelessWidget {
                       child: NetworkImgLayer.adaptive(
                         src: videoItem.cover,
                         borderRadius: const .vertical(top: .circular(12)),
+                        fadeInDuration:
+                            imageFadeInDuration ??
+                            const Duration(milliseconds: 120),
+                        placeHolder: imagePlaceholder,
                       ),
                     ),
                     if (qualityBadge case final qBadge?)
