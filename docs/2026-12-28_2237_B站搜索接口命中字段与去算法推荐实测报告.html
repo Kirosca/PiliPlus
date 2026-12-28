@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>B 站搜索接口命中字段与去算法推荐实测报告（2026-12-28）</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-sub: #475569;
+      --text-muted: #64748b;
+      --accent: #0284c7;
+      --accent-bg: #e0f2fe;
+      --accent-border: #bae6fd;
+      --ok: #15803d;
+      --ok-bg: #dcfce7;
+      --ok-border: #bbf7d0;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
+      --warn-border: #fde68a;
+      --err: #b91c1c;
+      --err-bg: #fee2e2;
+      --err-border: #fecaca;
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .wrap {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      min-height: 58px;
+      flex-wrap: wrap;
+      padding: 8px 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 15px;
+      color: var(--text);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.4;
+      white-space: nowrap;
+    }
+    .badge-accent { background: var(--accent-bg); color: var(--accent); border: 1px solid var(--accent-border); }
+    .badge-ok { background: var(--ok-bg); color: var(--ok); border: 1px solid var(--ok-border); }
+    .badge-warn { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn-border); }
+    .badge-err { background: var(--err-bg); color: var(--err); border: 1px solid var(--err-border); }
+    .badge-muted { background: var(--surface-alt); color: var(--text-sub); border: 1px solid var(--border); }
+
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    nav a {
+      color: var(--text-sub);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 500;
+    }
+    nav a:hover { color: var(--accent); }
+
+    main { padding: 26px 0 64px; }
+
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px 26px;
+      margin-bottom: 20px;
+    }
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: 22px;
+      line-height: 1.35;
+    }
+    .hero-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+      color: var(--text-muted);
+      font-size: 13px;
+      margin-bottom: 16px;
+    }
+    .hero p {
+      margin: 0;
+      color: var(--text-sub);
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 18px;
+    }
+    .kpi {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+    }
+    .kpi-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+    .kpi-value {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1.25;
+    }
+    .kpi-sub {
+      font-size: 12px;
+      color: var(--text-sub);
+      margin-top: 4px;
+    }
+
+    section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px 24px;
+      margin-bottom: 18px;
+      scroll-margin-top: 74px;
+    }
+
+    section h2 {
+      margin: 0 0 12px;
+      font-size: 17px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    section h3 {
+      margin: 18px 0 8px;
+      font-size: 14.5px;
+      color: var(--text);
+    }
+
+    .section-desc {
+      margin: 0 0 14px;
+      color: var(--text-sub);
+    }
+
+    code {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 1px 5px;
+      color: #0f172a;
+    }
+
+    pre {
+      margin: 10px 0;
+      padding: 12px 14px;
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 8px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.55;
+    }
+    pre code {
+      background: transparent;
+      border: none;
+      padding: 0;
+      color: inherit;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 10px 0 14px;
+      font-size: 13.5px;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 9px 11px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: var(--surface-alt);
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    .bar-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin: 10px 0 14px;
+    }
+    .bar-item {
+      display: grid;
+      grid-template-columns: 165px 1fr 110px;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+    }
+    .bar-track {
+      height: 14px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+    }
+    .bar-ok { background: #16a34a; }
+    .bar-warn { background: #f59e0b; }
+    .bar-err { background: #dc2626; }
+    .bar-accent { background: #0284c7; }
+
+    .callout {
+      border-radius: 8px;
+      padding: 12px 14px;
+      margin: 12px 0;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+    }
+    .callout-ok { background: var(--ok-bg); border-color: var(--ok-border); color: #14532d; }
+    .callout-warn { background: var(--warn-bg); border-color: var(--warn-border); color: #78350f; }
+    .callout-accent { background: var(--accent-bg); border-color: var(--accent-border); color: #0c4a6e; }
+
+    .exp-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 10px;
+    }
+    .exp-card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .exp-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-weight: 700;
+    }
+    .exp-kv {
+      font-size: 12.5px;
+      color: var(--text-sub);
+    }
+    .exp-kv strong { color: var(--text); }
+
+    .key-cloud {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .key-chip {
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text-sub);
+    }
+    .key-chip.text-col {
+      background: var(--ok-bg);
+      border-color: var(--ok-border);
+      color: var(--ok);
+      font-weight: 600;
+    }
+    .key-chip.diag-col {
+      background: var(--accent-bg);
+      border-color: var(--accent-border);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .layer-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 10px;
+    }
+    .layer-card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+      background: var(--bg);
+    }
+    .layer-card h3 { margin-top: 0; }
+    .layer-card ul {
+      margin: 6px 0 0;
+      padding-left: 18px;
+      color: var(--text-sub);
+    }
+
+    footer {
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 12.5px;
+      padding: 8px 0 28px;
+    }
+
+    @media (max-width: 820px) {
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .exp-grid, .layer-grid { grid-template-columns: 1fr; }
+      .bar-item { grid-template-columns: 125px 1fr 90px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap topbar">
+      <div class="brand">
+        <span>B 站搜索接口实测报告</span>
+        <span class="badge badge-accent">2026-12-28 22:37</span>
+      </div>
+      <nav>
+        <a href="#summary">结论总览</a>
+        <a href="#compare">时间范围对照</a>
+        <a href="#experiments">专项对照实验</a>
+        <a href="#fields">原始字段清单</a>
+        <a href="#architecture">项目双层架构</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- Hero -->
+    <div class="hero" id="summary">
+      <h1>B 站搜索接口命中字段与「全时段去算法推荐」实测报告</h1>
+      <div class="hero-meta">
+        <span>实测时间：2026-12-28 22:33 ~ 22:35（UTC+8）</span>
+        <span>被测接口：<code>GET /x/web-interface/wbi/search/type</code>（<code>search_type=video</code>）</span>
+        <span>请求方式：Node.js 直连 + WBI 签名 + 真实 <code>buvid3/buvid4</code></span>
+      </div>
+      <p>
+        本次通过 3 轮控制变量脚本直连 B 站 Web 搜索接口，实测验证两个核心问题：
+        ① 服务端实际参与匹配的字段范围（评论、分 P 标题是否会命中）；
+        ② 传入全站时间范围 <code>pubtime_begin_s=1245945600</code>（2009-06-26 00:00:00）至当前时间戳，对去除搜索算法推荐的实际效果。
+      </p>
+
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="kpi-label">实测样本量</div>
+          <div class="kpi-value">180 条</div>
+          <div class="kpi-sub">6 组关键词 × 3 轮实测</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">服务端 <code>hit_columns</code> 枚举</div>
+          <div class="kpi-value">仅 4 列</div>
+          <div class="kpi-sub">title / tag / description / author</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">不带时间空命中率</div>
+          <div class="kpi-value" style="color: var(--err);">36.7%+</div>
+          <div class="kpi-sub">典型词 10~12 / 20 条为推荐混入</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">带全时段时间命中率</div>
+          <div class="kpi-value" style="color: var(--ok);">99.2% ~ 100%</div>
+          <div class="kpi-sub">6 组词几乎 0 条空命中</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 1. hit_columns distribution -->
+    <section>
+      <h2>1. 服务端自报命中字段（<code>hit_columns</code>）全量统计</h2>
+      <p class="section-desc">
+        B 站搜索列表每条结果均携带 <code>hit_columns</code> 数组，标明服务端认为该结果命中了哪些列。
+        在全部 6 组关键词、180 条真实返回中，<strong>只出现过 4 种列名</strong>，未观察到 <code>comment</code>、<code>reply</code>、<code>danmaku</code>、<code>subtitle</code>、<code>part</code> 等字段。
+      </p>
+
+      <div class="bar-row">
+        <div class="bar-item">
+          <span><code>title</code>（标题）</span>
+          <div class="bar-track"><div class="bar-fill bar-ok" style="width: 100%;"></div></div>
+          <span>第 1 轮 92 次</span>
+        </div>
+        <div class="bar-item">
+          <span><code>tag</code>（标签）</span>
+          <div class="bar-track"><div class="bar-fill bar-ok" style="width: 100%;"></div></div>
+          <span>第 1 轮 92 次</span>
+        </div>
+        <div class="bar-item">
+          <span><code>description</code>（简介）</span>
+          <div class="bar-track"><div class="bar-fill bar-accent" style="width: 74%;"></div></div>
+          <span>第 1 轮 68 次</span>
+        </div>
+        <div class="bar-item">
+          <span><code>author</code>（UP 主）</span>
+          <div class="bar-track"><div class="bar-fill bar-warn" style="width: 12%;"></div></div>
+          <span>第 1 轮 3 次</span>
+        </div>
+      </div>
+
+      <div class="callout callout-accent">
+        <strong>补充实测：</strong>扩展抽测的 3 组宽泛词（<code>费曼学习法 笔记本</code>、<code>如何评价 苹果发布会</code>、<code>为什么 猫咪 踩奶</code>，共 60 条带时间结果），<code>hit_columns</code> 去重集合同样严格为 <code>["title", "tag", "description", "author"]</code>，且 <code>emptyCols = 0</code>。精确搜 BV 号（如 <code>BV1Dwv9BWEff</code>）可直接返回目标视频，此时 <code>hit_columns</code> 为空数组 <code>[]</code>。
+      </div>
+    </section>
+
+    <!-- 2. Plain vs Timed comparison -->
+    <section id="compare">
+      <h2>2. 对照实测：不带时间（plain） vs 带 2009-06-26 ~ 至今（timed）</h2>
+      <p class="section-desc">
+        同一会话、同一关键词分别发送不带时间参数的默认请求，以及携带 <code>pubtime_begin_s=1245945600</code>（北京时间 2009-06-26 00:00:00）与 <code>pubtime_end_s=now</code> 的请求，逐条统计 <code>hit_columns</code> 与异常混入条目。
+      </p>
+
+      <table>
+        <thead>
+          <tr>
+            <th>测试关键词</th>
+            <th>模式</th>
+            <th>返回条数</th>
+            <th><code>hit_columns</code> 命中分布</th>
+            <th>空命中 / 异常混入实测样本</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td rowspan="2"><strong>Rust 教程</strong></td>
+            <td><span class="badge badge-err">plain（不带时间）</span></td>
+            <td>20</td>
+            <td>title: 10, tag: 10, desc: 8</td>
+            <td>
+              <strong>10 条 <code>hit_columns: []</code></strong>：混入《rust手机版》（BV1xPC9zHEXT）、《Rust版我的世界整合包》（BV1vY1BzPEyw）、《【RUST腐蚀生存】10000小时的独狼玩家...》（BV1Ct421E7js）等游戏推荐
+            </td>
+          </tr>
+          <tr>
+            <td><span class="badge badge-ok">timed（2009-06-26~今）</span></td>
+            <td>20</td>
+            <td>title: 20, tag: 20, desc: 15</td>
+            <td><strong>0 条空命中</strong>，20 / 20 全部命中标题与标签</td>
+          </tr>
+          <tr>
+            <td rowspan="2"><strong>黑神话 隐藏结局</strong></td>
+            <td><span class="badge badge-err">plain（不带时间）</span></td>
+            <td>20</td>
+            <td>title: 8, tag: 7, desc: 6</td>
+            <td>
+              <strong>12 条 <code>hit_columns: []</code></strong>：混入《黑神话：悟空》结局主题曲「未竟」（BV1wi421r73M）、《隐藏变身法术：金蝉》（BV1fspMeMEsQ）等
+            </td>
+          </tr>
+          <tr>
+            <td><span class="badge badge-ok">timed（2009-06-26~今）</span></td>
+            <td>20</td>
+            <td>title: 19~20, tag: 18~20, desc: 10</td>
+            <td>
+              复测 <strong>0 条空命中</strong>（首轮 19/20，复测 20/20）。<br>
+              <span class="badge badge-warn">服务端拆词 OR 现象</span> 仍出现《艾尔登法环》<strong>隐藏结局</strong>（BV19z2WzdEmX，<code>hit_columns: ["title","tag"]</code>，只命中“隐藏结局”）
+            </td>
+          </tr>
+          <tr>
+            <td rowspan="2"><strong>独立游戏开发</strong></td>
+            <td><span class="badge badge-err">plain（不带时间）</span></td>
+            <td>20</td>
+            <td>title: 16, tag: 17, desc: 13, author: 1</td>
+            <td>
+              混入 <code>bvid: ""</code> 且 <code>hit_columns: []</code> 的非视频/课堂占位条目《PHP独立开发完整项目》（author: 赵俊杰_IT）
+            </td>
+          </tr>
+          <tr>
+            <td><span class="badge badge-ok">timed（2009-06-26~今）</span></td>
+            <td>20</td>
+            <td>title: 19, tag: 20, desc: 16, author: 2</td>
+            <td><strong>0 条空命中</strong>，无空 <code>bvid</code> 占位条目</td>
+          </tr>
+          <tr>
+            <td><strong>费曼学习法 笔记本</strong></td>
+            <td><span class="badge badge-ok">timed</span></td>
+            <td>20</td>
+            <td><code>title / tag / description / author</code></td>
+            <td><strong>0 条空命中</strong>（20 / 20）</td>
+          </tr>
+          <tr>
+            <td><strong>如何评价 苹果发布会</strong></td>
+            <td><span class="badge badge-ok">timed</span></td>
+            <td>20</td>
+            <td><code>title / tag / description / author</code></td>
+            <td><strong>0 条空命中</strong>（20 / 20）</td>
+          </tr>
+          <tr>
+            <td><strong>为什么 猫咪 踩奶</strong></td>
+            <td><span class="badge badge-ok">timed</span></td>
+            <td>20</td>
+            <td><code>title / tag / description / author</code></td>
+            <td><strong>0 条空命中</strong>（20 / 20）</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="callout callout-ok">
+        <strong>核心结论：</strong>不带时间参数时，B 站 Web 搜索接口会在首页结果中直接夹带大量 <code>hit_columns: []</code> 的算法推荐与非视频占位条目（实测占比可达 50%~60%）。只要同时传入 <code>pubtime_begin_s=1245945600</code> 与 <code>pubtime_end_s=当前秒级时间戳</code>，算法推荐混入立刻归零，返回结果全部回归基于文本列的正常检索。
+      </div>
+    </section>
+
+    <!-- 3. Controlled experiments -->
+    <section id="experiments">
+      <h2>3. 控制变量专项实验（评论 / 分 P 标题 / BV 号）</h2>
+      <p class="section-desc">
+        为验证除 <code>title / tag / description / author</code> 之外是否还会直接匹配评论或分 P 标题，选取真实视频提取独有短语进行正反对照搜索。
+      </p>
+
+      <div class="exp-grid">
+        <div class="exp-card">
+          <div class="exp-card-head">
+            <span>实验 A：高赞热评原文</span>
+            <span class="badge badge-err">未命中</span>
+          </div>
+          <div class="exp-kv"><strong>目标视频：</strong><code>BV1Dwv9BWEff</code>（《影视飓风2025相机颁奖！》）</div>
+          <div class="exp-kv"><strong>选取热评：</strong>点赞 <strong>4143</strong>，原句 <code>最佳创新是谁？原来是我！！</code>（确认不在标题/标签/简介/UP主中）</div>
+          <div class="exp-kv"><strong>单搜热评（timed）：</strong>20 条结果，目标视频 <code>found=false</code></div>
+          <div class="exp-kv"><strong>搜 <code>影视飓风 + 热评</code>（plain &amp; timed）：</strong>均 <code>found=false</code></div>
+        </div>
+
+        <div class="exp-card">
+          <div class="exp-card-head">
+            <span>实验 B：多 P 子分 P 标题</span>
+            <span class="badge badge-err">未命中</span>
+          </div>
+          <div class="exp-kv"><strong>目标视频：</strong><code>BV1tDsgzxECr</code>（172P 尚硅谷 Python 教程）</div>
+          <div class="exp-kv"><strong>第 7P 标题：</strong><code>设置PyCharm（超贴心的设置方案）</code> → 单搜 <code>found=false</code>；加 UP 主名搜出但 <code>hit_columns=["author","tag"]</code></div>
+          <div class="exp-kv"><strong>第 10P 独有标题：</strong><code>变量（让数据能被反复使用）</code>（严格不在标签 <code>AI,编程,python,尚硅谷</code> 中）→ 单搜 <code>found=false</code>；加 UP 主名搜出时 <code>hit_columns=["author","tag"]</code></div>
+        </div>
+
+        <div class="exp-card">
+          <div class="exp-card-head">
+            <span>实验 C：精确 BV 号直搜</span>
+            <span class="badge badge-ok">直接命中</span>
+          </div>
+          <div class="exp-kv"><strong>搜索词：</strong><code>BV1Dwv9BWEff</code>（timed 模式）</div>
+          <div class="exp-kv"><strong>结果：</strong><code>found=true</code>，精确返回目标视频</div>
+          <div class="exp-kv"><strong>服务端 <code>hit_columns</code>：</strong><code>[]</code>（ID 精确匹配不计入文本命中列）</div>
+          <div class="exp-kv"><strong>意义：</strong>客户端解析与跳转仍需保留对 BV/AV 号的直达逻辑</div>
+        </div>
+      </div>
+
+      <div class="callout callout-warn">
+        <strong>实验边界说明：</strong>上述结论严格针对 Web 接口 <code>/x/web-interface/wbi/search/type</code>（<code>search_type=video</code>）。B 站官方 App 端独立搜索接口（如带「视频内提及」字幕卡片的接口）可能启用额外的 ASR 语音索引，不在此 Web 接口实测范围内。
+      </div>
+    </section>
+
+    <!-- 4. Raw keys -->
+    <section id="fields">
+      <h2>4. 实测接口原始 JSON 字段清单（共 65 个 Key）</h2>
+      <p class="section-desc">
+        实测抓包 <code>data.result[i]</code> 的完整字段列表：
+        <span class="badge badge-ok">绿色</span> 为客户端可见文本列，
+        <span class="badge badge-accent">蓝色</span> 为命中/推荐诊断字段，其余为统计、媒体及直播混排预留字段。
+      </p>
+
+      <div class="key-cloud">
+        <span class="key-chip">type</span>
+        <span class="key-chip">id</span>
+        <span class="key-chip text-col">author</span>
+        <span class="key-chip">mid</span>
+        <span class="key-chip">typeid</span>
+        <span class="key-chip text-col">typename</span>
+        <span class="key-chip">arcurl</span>
+        <span class="key-chip">aid</span>
+        <span class="key-chip">bvid</span>
+        <span class="key-chip text-col">title</span>
+        <span class="key-chip text-col">description</span>
+        <span class="key-chip">pic</span>
+        <span class="key-chip">play</span>
+        <span class="key-chip">video_review</span>
+        <span class="key-chip">favorites</span>
+        <span class="key-chip text-col">tag</span>
+        <span class="key-chip">review</span>
+        <span class="key-chip">pubdate</span>
+        <span class="key-chip">senddate</span>
+        <span class="key-chip">duration</span>
+        <span class="key-chip">badgepay</span>
+        <span class="key-chip diag-col">hit_columns</span>
+        <span class="key-chip">view_type</span>
+        <span class="key-chip">is_pay</span>
+        <span class="key-chip">is_union_video</span>
+        <span class="key-chip diag-col">rec_tags</span>
+        <span class="key-chip diag-col">new_rec_tags</span>
+        <span class="key-chip">like</span>
+        <span class="key-chip">upic</span>
+        <span class="key-chip">corner</span>
+        <span class="key-chip">cover</span>
+        <span class="key-chip">desc</span>
+        <span class="key-chip">url</span>
+        <span class="key-chip diag-col">rec_reason</span>
+        <span class="key-chip">danmaku</span>
+        <span class="key-chip">biz_data</span>
+        <span class="key-chip">is_charge_video</span>
+        <span class="key-chip">vt</span>
+        <span class="key-chip">enable_vt</span>
+        <span class="key-chip">vt_display</span>
+        <span class="key-chip">subtitle</span>
+        <span class="key-chip">episode_count_text</span>
+        <span class="key-chip">release_status</span>
+        <span class="key-chip diag-col">is_intervene</span>
+        <span class="key-chip">area</span>
+        <span class="key-chip">style</span>
+        <span class="key-chip">cate_name</span>
+        <span class="key-chip">is_live_room_inline</span>
+        <span class="key-chip">live_status</span>
+        <span class="key-chip">live_time</span>
+        <span class="key-chip">online</span>
+        <span class="key-chip">rank_index</span>
+        <span class="key-chip">rank_offset</span>
+        <span class="key-chip">roomid</span>
+        <span class="key-chip">short_id</span>
+        <span class="key-chip">spread_id</span>
+        <span class="key-chip">tags</span>
+        <span class="key-chip">uface</span>
+        <span class="key-chip">uid</span>
+        <span class="key-chip">uname</span>
+        <span class="key-chip">user_cover</span>
+        <span class="key-chip">parent_area_id</span>
+        <span class="key-chip">parent_area_name</span>
+        <span class="key-chip">watched_show</span>
+        <span class="key-chip">cny_flag</span>
+        <span class="key-chip">card_status</span>
+      </div>
+    </section>
+
+    <!-- 5. Architecture -->
+    <section id="architecture">
+      <h2>5. 实测结论与本项目「双层过滤」落地对照</h2>
+      <p class="section-desc">
+        实测结果直接印证了本项目在 <code>ccfa90d5c</code> 中落地的两层互补策略：
+      </p>
+
+      <div class="layer-grid">
+        <div class="layer-card">
+          <h3>第一层：请求层无感去算法推荐</h3>
+          <ul>
+            <li><strong>核心方法：</strong><code>VideoSearchFilterHelper.applyNoAlgoRcmdPubTimeFallback</code></li>
+            <li><strong>时间戳规则：</strong>缺起点补 <code>1245945600</code>（2009-06-26 00:00:00 UTC+8），缺终点补单次刷新锚定的当前秒级时间戳，确保 <code>pubBegin &lt;= pubEnd</code>。</li>
+            <li><strong>选推（<code>BiliFeedController</code>）：</strong>始终内置开启，不受搜索开关影响。</li>
+            <li><strong>搜索页（<code>SearchAllController</code> / <code>SearchVideoController</code>）：</strong>由【定制设置 → 去掉算法推荐】控制（默认开启）；UI 保持显示「全部时间」不亮红点，番剧/影视/直播/用户/专栏 Tab 不受影响。</li>
+          </ul>
+        </div>
+        <div class="layer-card">
+          <h3>第二层：客户端筛选语法防拆词跑偏</h3>
+          <ul>
+            <li><strong>解决对象：</strong>服务端带上时间范围后仍然存在的<strong>拆词 OR 匹配</strong>（如搜 <code>黑神话 隐藏结局</code> 召回《艾尔登法环》隐藏结局）。</li>
+            <li><strong>校验维度：</strong>客户端对接口真实可见的 4 列（<code>title / tag / description / author</code>）执行与/或/非及 <code>@UP主</code>、<code>#Tag</code> 规则精准过滤。</li>
+            <li><strong>协同效果：</strong>请求层先清掉 50%+ 的算法推荐噪声，避免客户端白白丢弃和频繁翻页触发风控；客户端语法层再做精确收口。</li>
+          </ul>
+        </div>
+      </div>
+
+      <h3>核心请求参数示例</h3>
+      <pre><code>GET https://api.bilibili.com/x/web-interface/wbi/search/type
+  ?search_type=video
+  &amp;keyword=Rust+%E6%95%99%E7%A8%8B
+  &amp;page=1
+  &amp;page_size=20
+  &amp;pubtime_begin_s=1245945600   # 2009-06-26 00:00:00 (UTC+8)
+  &amp;pubtime_end_s=1798468400     # 本次刷新当前秒级时间戳
+  &amp;platform=pc
+  &amp;web_location=1430654
+  &amp;wts=...&amp;w_rid=...</code></pre>
+    </section>
+  </main>
+
+  <footer>
+    PiliPlus_Custom / PiliPick · 实测文档 · 生成于 2026-12-28 22:37
+  </footer>
+</body>
+</html>
