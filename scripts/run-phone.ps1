@@ -27,21 +27,51 @@ function Get-RealDevices {
 }
 
 function Get-PhoneWifiIp([string]$serial) {
-    $routeOut = (& $script:AdbBin -s $serial shell ip route 2>$null) -join "`n"
-    if ($routeOut -match 'src\s+(\d+\.\d+\.\d+\.\d+)') {
-        return $Matches[1]
-    }
+    # Prefer wlan0 directly so VPN TUN interfaces (e.g. tun0 172.19.0.1) are never picked first.
     $addrOut = (& $script:AdbBin -s $serial shell ip addr show wlan0 2>$null) -join "`n"
     if ($addrOut -match 'inet\s+(\d+\.\d+\.\d+\.\d+)/') {
         return $Matches[1]
     }
+    $routeLines = & $script:AdbBin -s $serial shell ip route 2>$null
+    foreach ($line in $routeLines) {
+        if ($line -match 'dev\s+wlan\S*\b.*src\s+(\d+\.\d+\.\d+\.\d+)') {
+            return $Matches[1]
+        }
+    }
+    foreach ($line in $routeLines) {
+        if ($line -notmatch 'dev\s+(tun|wg|rmnet|ccmni)\S*\b' -and $line -match 'src\s+(\d+\.\d+\.\d+\.\d+)') {
+            return $Matches[1]
+        }
+    }
     return ''
+}
+
+function Restart-AdbIfNeeded {
+    $raw = & $script:AdbBin devices 2>$null | Select-Object -Skip 1
+    $hasOnline = $false
+    foreach ($line in $raw) {
+        if ($line -match '^\s*(\S+)\s+device\s*$' -and $Matches[1] -notlike 'emulator-*') {
+            $hasOnline = $true
+            break
+        }
+    }
+    if (-not $hasOnline) {
+        Write-Host '[ADB] No online phone found; restarting ADB server to refresh USB/Wi-Fi devices...' -ForegroundColor DarkGray
+        & $script:AdbBin kill-server | Out-Null
+        Start-Sleep -Milliseconds 600
+        & $script:AdbBin start-server | Out-Null
+        Start-Sleep -Milliseconds 600
+    }
 }
 
 Write-Host '=== PiliPlus Wireless Phone Hot-Reload Helper ===' -ForegroundColor Cyan
 
 if ($TcpIp) {
     $usbDevices = @(Get-RealDevices | Where-Object { $_ -notmatch ':\d+$' })
+    if ($usbDevices.Count -eq 0) {
+        Restart-AdbIfNeeded
+        $usbDevices = @(Get-RealDevices | Where-Object { $_ -notmatch ':\d+$' })
+    }
     if ($usbDevices.Count -eq 0) {
         Write-Host 'ERROR: No USB-connected Android/HarmonyOS phone found.' -ForegroundColor Red
         Write-Host "Please plug in USB cable and enable 'USB debugging' + 'Allow ADB debugging in charge only mode'." -ForegroundColor Yellow
@@ -59,14 +89,27 @@ if ($TcpIp) {
     & $script:AdbBin -s $usbId tcpip 5555
     Start-Sleep -Seconds 2
     $wifiAddr = "${phoneIp}:5555"
-    & $script:AdbBin connect $wifiAddr
-    New-Item -ItemType Directory -Force -Path $script:TmpDir | Out-Null
-    Set-Content -Path $cacheFile -Value $wifiAddr -Encoding ASCII
-    Write-Host ''
-    Write-Host "Wireless ADB connected: $wifiAddr" -ForegroundColor Green
-    Write-Host '>>> You can UNPLUG the USB cable now! <<<' -ForegroundColor Yellow
-    Write-Host ''
-    $Connect = $wifiAddr
+    $connOut = (& $script:AdbBin connect $wifiAddr 2>&1) -join "`n"
+    Write-Host $connOut
+    $connectedWifi = @(Get-RealDevices | Where-Object { $_ -eq $wifiAddr })
+    if ($connectedWifi.Count -eq 0) {
+        Start-Sleep -Seconds 1
+        $connOut = (& $script:AdbBin connect $wifiAddr 2>&1) -join "`n"
+        Write-Host $connOut
+        $connectedWifi = @(Get-RealDevices | Where-Object { $_ -eq $wifiAddr })
+    }
+    if ($connectedWifi.Count -gt 0) {
+        New-Item -ItemType Directory -Force -Path $script:TmpDir | Out-Null
+        Set-Content -Path $cacheFile -Value $wifiAddr -Encoding ASCII
+        Write-Host ''
+        Write-Host "Wireless ADB connected: $wifiAddr" -ForegroundColor Green
+        Write-Host '>>> You can UNPLUG the USB cable now! <<<' -ForegroundColor Yellow
+        Write-Host ''
+        $Connect = $wifiAddr
+    } else {
+        Write-Host "WARNING: Wireless ADB failed for $wifiAddr. Falling back to USB device $usbId." -ForegroundColor Yellow
+        $Connect = ''
+    }
 }
 
 if ($Pair -ne '') {
@@ -82,6 +125,11 @@ if ($Connect -ne '' -and -not $TcpIp) {
 }
 
 $devices = @(Get-RealDevices)
+
+if ($devices.Count -eq 0) {
+    Restart-AdbIfNeeded
+    $devices = @(Get-RealDevices)
+}
 
 if ($devices.Count -eq 0 -and (Test-Path $cacheFile)) {
     $savedAddr = (Get-Content $cacheFile -Raw).Trim()

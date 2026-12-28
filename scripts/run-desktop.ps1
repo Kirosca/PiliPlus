@@ -41,38 +41,46 @@ if (-not $hasVsCpp) {
     exit 1
 }
 
-# Workaround: CMake 3.31.6-msvc6 crashes (0xC0000409) when re-configuring an
-# existing CMakeCache.txt under a non-ASCII repo path (e.g. Chinese username).
-# Removing only CMakeCache.txt keeps downloaded libmpv/ANGLE/packages & obj files.
-if ($script:RepoRoot -match '[^\x00-\x7F]') {
-    $cmakeCache = Join-Path $script:RepoRoot 'build\windows\x64\CMakeCache.txt'
-    if (Test-Path $cmakeCache) {
-        Remove-Item -Force $cmakeCache
-        Write-Host '[Env] Cleared stale build\windows\x64\CMakeCache.txt (non-ASCII path workaround)' -ForegroundColor DarkGray
+$workDir = Resolve-AsciiWorkDir
+
+# If an existing CMakeCache.txt was generated from a different source path (e.g. legacy non-ASCII path),
+# clear only CMakeCache.txt once so CMake reconfigures cleanly against $workDir while keeping obj/libs.
+$cmakeCache = Join-Path $workDir 'build\windows\x64\CMakeCache.txt'
+if (Test-Path -LiteralPath $cmakeCache) {
+    $expectedHome = ($workDir -replace '\\', '/') + '/windows'
+    $homeLine = Select-String -LiteralPath $cmakeCache -Pattern '^CMAKE_HOME_DIRECTORY:INTERNAL=(.+)$' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($homeLine -and ($homeLine.Matches[0].Groups[1].Value.Trim() -ine $expectedHome)) {
+        Remove-Item -Force -LiteralPath $cmakeCache
+        Write-Host '[Env] Cleared stale build\windows\x64\CMakeCache.txt (switched to ASCII junction path)' -ForegroundColor DarkGray
     }
 }
 
-if ($Build) {
-    $buildArgs = @('build', 'windows')
-    if ($Profile) {
-        $buildArgs += '--profile'
-    } elseif ($Release) {
-        $buildArgs += '--release'
-    } else {
-        $buildArgs += '--debug'
+Push-Location $workDir
+try {
+    if ($Build) {
+        $buildArgs = @('build', 'windows')
+        if ($Profile) {
+            $buildArgs += '--profile'
+        } elseif ($Release) {
+            $buildArgs += '--release'
+        } else {
+            $buildArgs += '--debug'
+        }
+        Write-Host "Building PiliPlus Windows: flutter $($buildArgs -join ' ')" -ForegroundColor Green
+        & $script:FlutterBin @buildArgs
+        exit $LASTEXITCODE
     }
-    Write-Host "Building PiliPlus Windows: flutter $($buildArgs -join ' ')" -ForegroundColor Green
-    & $script:FlutterBin @buildArgs
+
+    $runArgs = @('run', '-d', 'windows')
+    if ($Release) {
+        $runArgs += '--release'
+    } elseif ($Profile) {
+        $runArgs += '--profile'
+    }
+
+    Write-Host "Starting PiliPlus Windows Desktop: flutter $($runArgs -join ' ')" -ForegroundColor Green
+    & $script:FlutterBin @runArgs
     exit $LASTEXITCODE
+} finally {
+    Pop-Location
 }
-
-$runArgs = @('run', '-d', 'windows')
-if ($Release) {
-    $runArgs += '--release'
-} elseif ($Profile) {
-    $runArgs += '--profile'
-}
-
-Write-Host "Starting PiliPlus Windows Desktop: flutter $($runArgs -join ' ')" -ForegroundColor Green
-& $script:FlutterBin @runArgs
-exit $LASTEXITCODE
