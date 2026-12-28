@@ -348,7 +348,7 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
 }
 
 /// 虚化显示效果（基于脚本 `.bili-cleaner-dimmed` 适配移动端可读性）：
-/// 常态 opacity 0.36 + grayscale(85%) contrast(85%)，桌面端悬停或移动端触摸按住时平滑恢复清晰并轻抬 2px。
+/// 常态 opacity 0.36 + grayscale(85%) contrast(85%)，桌面端悬停或移动端触摸按住时原地平滑恢复清晰。
 class _DimmedVideoCard extends StatefulWidget {
   final Widget child;
 
@@ -411,18 +411,13 @@ class _DimmedVideoCardState extends State<_DimmedVideoCard> {
       child: MouseRegion(
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
-        child: AnimatedContainer(
+        child: AnimatedOpacity(
           duration: const Duration(milliseconds: 250),
           curve: Curves.ease,
-          transform: Matrix4.translationValues(0, revealed ? -2.0 : 0.0, 0),
-          child: AnimatedOpacity(
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.ease,
-            opacity: revealed ? 0.95 : 0.36,
-            child: ColorFiltered(
-              colorFilter: revealed ? _identityColorFilter : _dimmedColorFilter,
-              child: widget.child,
-            ),
+          opacity: revealed ? 0.95 : 0.36,
+          child: ColorFiltered(
+            colorFilter: revealed ? _identityColorFilter : _dimmedColorFilter,
+            child: widget.child,
           ),
         ),
       ),
