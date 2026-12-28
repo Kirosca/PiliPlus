@@ -65,13 +65,18 @@ class ChatItem extends StatelessWidget {
         ? theme.colorScheme.onSecondaryContainer
         : theme.colorScheme.onSurface;
     late final dynamic content = jsonDecode(item.content);
+    final isRecalledEmpty =
+        item.msgStatus == 1 &&
+        (content == null || (content is Map && content.isEmpty));
 
-    Widget child = messageContent(
-      context: context,
-      theme: theme,
-      content: content,
-      textColor: textColor,
-    );
+    Widget child = isRecalledEmpty
+        ? const SizedBox.shrink()
+        : messageContent(
+            context: context,
+            theme: theme,
+            content: content,
+            textColor: textColor,
+          );
 
     final isSystem =
         msgType == MsgType.EN_MSG_TYPE_VIDEO_CARD.value ||
@@ -111,11 +116,13 @@ class ChatItem extends StatelessWidget {
             child: Column(
               crossAxisAlignment: isOwner ? .end : .start,
               children: [
-                child,
-                isPic ? const SizedBox(height: 7) : const SizedBox(height: 2),
+                if (!isRecalledEmpty) ...[
+                  child,
+                  isPic ? const SizedBox(height: 7) : const SizedBox(height: 2),
+                ],
                 if (item.msgStatus == 1)
                   Text(
-                    '  已撤回',
+                    isRecalledEmpty ? '已撤回' : '  已撤回',
                     style: theme.textTheme.labelSmall!.copyWith(
                       color: theme.colorScheme.onErrorContainer,
                     ),
@@ -625,13 +632,24 @@ class ChatItem extends StatelessWidget {
 
   Widget msgTypePic_2(Map content) {
     final url = content['url'];
-    final imgWidth = (content['width'] as num).toDouble();
-    final imgHeight = (content['height'] as num).toDouble();
-    final width = math.min(220.0, imgWidth);
-    final ratio = imgHeight / imgWidth;
+    if (url is! String || url.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final imgWidth = (content['width'] as num?)?.toDouble();
+    final imgHeight = (content['height'] as num?)?.toDouble();
+    final double width;
+    final double height;
+    if (imgWidth != null && imgWidth > 0 && imgHeight != null && imgHeight > 0) {
+      width = math.min(220.0, imgWidth);
+      height = width * (imgHeight / imgWidth);
+    } else {
+      width = 220.0;
+      height = 220.0;
+    }
+    final ratio = height / width;
     Widget child = NetworkImgLayer(
       width: width,
-      height: width * ratio,
+      height: height,
       src: url,
     );
     if (ratio <= Style.imgMaxRatio) {
