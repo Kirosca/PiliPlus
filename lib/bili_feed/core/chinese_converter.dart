@@ -2,6 +2,8 @@
 /// Backed by MediaWiki / OpenCC standard zh2Hans character and phrase dictionary.
 abstract final class ChineseConverter {
   static final Map<int, String> _charMap = _buildCharMap();
+  static final Map<int, List<MapEntry<String, String>>> _phrasesByFirstUnit =
+      _buildPhrasesIndex();
 
   static Map<int, String> _buildCharMap() {
     final map = <int, String>{};
@@ -13,27 +15,75 @@ abstract final class ChineseConverter {
     return map;
   }
 
+  static Map<int, List<MapEntry<String, String>>> _buildPhrasesIndex() {
+    final map = <int, List<MapEntry<String, String>>>{};
+    for (final entry in _phrases.entries) {
+      final firstUnit = entry.key.codeUnitAt(0);
+      (map[firstUnit] ??= <MapEntry<String, String>>[]).add(entry);
+    }
+    return map;
+  }
+
   /// Converts any Traditional Chinese characters in [text] into Simplified Chinese.
+  /// Uses a single-pass fast path (zero allocation for ASCII / already-Simplified text)
+  /// and first-codeUnit phrase indexing to avoid scanning all 360+ phrases per call.
   static String toSimplified(String text) {
     if (text.isEmpty) return text;
 
-    // Check multi-character phrases first
+    final int len = text.length;
+    bool hasPhraseHead = false;
+    bool hasTradChar = false;
+    for (int i = 0; i < len; i++) {
+      final int cu = text.codeUnitAt(i);
+      if (cu < 0x80) continue;
+      if (!hasPhraseHead && _phrasesByFirstUnit.containsKey(cu)) {
+        hasPhraseHead = true;
+      }
+      if (!hasTradChar &&
+          (_charMap.containsKey(cu) || (cu >= 0xD800 && cu <= 0xDFFF))) {
+        hasTradChar = true;
+      }
+      if (hasPhraseHead && hasTradChar) break;
+    }
+    if (!hasPhraseHead && !hasTradChar) {
+      return text;
+    }
+
     String s = text;
-    for (final entry in _phrases.entries) {
-      if (s.contains(entry.key)) {
-        s = s.replaceAll(entry.key, entry.value);
+    if (hasPhraseHead) {
+      final checkedHeads = <int>{};
+      for (int i = 0; i < s.length; i++) {
+        final int cu = s.codeUnitAt(i);
+        if (cu < 0x80 || !checkedHeads.add(cu)) continue;
+        final candidates = _phrasesByFirstUnit[cu];
+        if (candidates == null) continue;
+        for (final entry in candidates) {
+          if (s.contains(entry.key)) {
+            s = s.replaceAll(entry.key, entry.value);
+          }
+        }
       }
     }
 
-    // Convert single characters
-    final buffer = StringBuffer();
+    StringBuffer? buffer;
+    int lastCopied = 0;
+    int idx = 0;
     for (final rune in s.runes) {
+      final int charLen = rune > 0xFFFF ? 2 : 1;
       final simp = _charMap[rune];
       if (simp != null) {
+        buffer ??= StringBuffer();
+        if (idx > lastCopied) {
+          buffer.write(s.substring(lastCopied, idx));
+        }
         buffer.write(simp);
-      } else {
-        buffer.writeCharCode(rune);
+        lastCopied = idx + charLen;
       }
+      idx += charLen;
+    }
+    if (buffer == null) return s;
+    if (lastCopied < s.length) {
+      buffer.write(s.substring(lastCopied));
     }
     return buffer.toString();
   }

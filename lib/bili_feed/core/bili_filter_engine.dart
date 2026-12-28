@@ -1,5 +1,6 @@
 import 'package:PiliPlus/bili_feed/core/bili_video_blacklist_service.dart';
 import 'package:PiliPlus/bili_feed/core/chinese_converter.dart';
+import 'package:PiliPlus/bili_feed/model/bili_feed_video_item.dart';
 import 'package:PiliPlus/models/search/result.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -51,26 +52,89 @@ class SearchFilterQuery {
   });
 }
 
+/// 预清洗后的本地选推视频索引条目（避免每次按键重复执行繁简转换与正则清洗）
+class CleanedFeedItemFields {
+  final String title;
+  final String author;
+  final String rawTags;
+  final List<String> tagList;
+  final Set<String> tagSet;
+
+  const CleanedFeedItemFields({
+    required this.title,
+    required this.author,
+    required this.rawTags,
+    required this.tagList,
+    required this.tagSet,
+  });
+
+  factory CleanedFeedItemFields.fromItem(BiliFeedVideoItemModel item) {
+    final videoTitle = BiliFilterEngine.cleanText(item.title);
+    final videoAuthor = BiliFilterEngine.cleanText(item.owner.name ?? '');
+    final rawTags = BiliFilterEngine.cleanText(item.tag ?? '');
+    final tagList = rawTags.isEmpty
+        ? const <String>[]
+        : rawTags
+              .split(BiliFilterEngine.tagSplitRegex)
+              .map((t) => t.trim())
+              .where((t) => t.isNotEmpty)
+              .toList(growable: false);
+    return CleanedFeedItemFields(
+      title: videoTitle,
+      author: videoAuthor,
+      rawTags: rawTags,
+      tagList: tagList,
+      tagSet: tagList.isEmpty ? const <String>{} : tagList.toSet(),
+    );
+  }
+}
+
 /// BiliFeed 统一过滤与关键词处理引擎（2.2 高级布尔逻辑架构：三维排除、| 分支、引号精确匹配）
 abstract final class BiliFilterEngine {
+  static final RegExp _htmlAposRegex = RegExp(r"&#x27;|&#39;|&apos;");
+  static final RegExp _singleQuoteRegex = RegExp(
+    r"[\u2018\u2019\u201A\u201B\uFF07`]",
+  );
+  static final RegExp _doubleQuoteRegex = RegExp(r'[\u201C\u201D\uFF02]');
+  static final RegExp tagSplitRegex = RegExp(r'[,，、\s]+');
+
   /// 通用文本清洗：繁简归一化、HTML实体反转义与全角标点标准化
   static String cleanText(String str) {
     if (str.isEmpty) return '';
-    final simplified = ChineseConverter.toSimplified(str);
-    return simplified
-        .replaceAll(RegExp(r"&#x27;|&#39;|&apos;"), "'")
-        .replaceAll(RegExp(r'&quot;'), '"')
-        .replaceAll(RegExp(r'&amp;'), '&')
-        .replaceAll(RegExp(r'&lt;'), '<')
-        .replaceAll(RegExp(r'&gt;'), '>')
-        .replaceAll(RegExp(r"[\u2018\u2019\u201A\u201B\uFF07`]"), "'")
-        .replaceAll(RegExp(r'[\u201C\u201D\uFF02]'), '"')
-        .replaceAll('\uFF5C', '|')
-        .replaceAll('\uFF03', '#')
-        .replaceAll('\uFF20', '@')
-        .replaceAll('\uFF0D', '-')
-        .trim()
-        .toLowerCase();
+    String s = ChineseConverter.toSimplified(str);
+    if (s.contains('&')) {
+      s = s
+          .replaceAll(_htmlAposRegex, "'")
+          .replaceAll('&quot;', '"')
+          .replaceAll('&amp;', '&')
+          .replaceAll('&lt;', '<')
+          .replaceAll('&gt;', '>');
+    }
+    bool hasSpecialPunct = false;
+    for (int i = 0; i < s.length; i++) {
+      final cu = s.codeUnitAt(i);
+      if (cu == 0x60 ||
+          (cu >= 0x2018 && cu <= 0x201D) ||
+          cu == 0xFF02 ||
+          cu == 0xFF03 ||
+          cu == 0xFF07 ||
+          cu == 0xFF0D ||
+          cu == 0xFF20 ||
+          cu == 0xFF5C) {
+        hasSpecialPunct = true;
+        break;
+      }
+    }
+    if (hasSpecialPunct) {
+      s = s
+          .replaceAll(_singleQuoteRegex, "'")
+          .replaceAll(_doubleQuoteRegex, '"')
+          .replaceAll('\uFF5C', '|')
+          .replaceAll('\uFF03', '#')
+          .replaceAll('\uFF20', '@')
+          .replaceAll('\uFF0D', '-');
+    }
+    return s.trim().toLowerCase();
   }
 
   /// 顶层按 `|` 切分 OR 分支（例如 `A B | C` 会拆分为 `["A B", "C"]`）
@@ -423,6 +487,107 @@ abstract final class BiliFilterEngine {
     }).toList();
 
     return filteredList;
+  }
+
+  /// 选推频道本地存量视频的即时检索匹配（复用布尔语法引擎）：
+  /// - 排除项（`-词` / `-#标签` / `-@UP主`）遵循各自目标维度，命中即排除；
+  /// - 正向普通词支持跨「标题 / UP主 / 标签」命中，兼顾日常模糊找视频与布尔精确筛选；
+  /// - `#标签` 与 `@UP主` 显式语法保持严格维度匹配，并自动繁简归一化。
+  /// 可传入预清洗的 [preCleaned] 避免每次按键重复做繁简转换与正则清洗。
+  static bool matchesLocalFeedItem(
+    BiliFeedVideoItemModel item, {
+    required SearchFilterQuery query,
+    CleanedFeedItemFields? preCleaned,
+  }) {
+    if (!query.hasRules) return true;
+
+    final cleaned = preCleaned ?? CleanedFeedItemFields.fromItem(item);
+    final videoTitle = cleaned.title;
+    final videoAuthor = cleaned.author;
+    final rawTags = cleaned.rawTags;
+    final tagList = cleaned.tagList;
+    final tagSet = cleaned.tagSet;
+
+    // 1. 全局排除检查（NOT）
+    for (final ex in query.exclusions) {
+      switch (ex.target) {
+        case FilterTarget.title:
+          if (videoTitle.contains(ex.val)) return false;
+        case FilterTarget.author:
+          if (ex.isExact
+              ? (videoAuthor == ex.val)
+              : videoAuthor.contains(ex.val)) {
+            return false;
+          }
+        case FilterTarget.tag:
+          if (ex.isExact
+              ? tagSet.contains(ex.val)
+              : (tagList.any((t) => t.contains(ex.val)) ||
+                    rawTags.contains(ex.val))) {
+            return false;
+          }
+      }
+    }
+
+    // 2. 仅有排除条件时，未被排除即命中
+    if (query.branches.isEmpty) return true;
+
+    // 3. 多分支 OR，分支内 AND
+    return query.branches.any((branch) {
+      // (1) 普通词（FilterTarget.title）：跨标题 / UP主 / 标签均可命中
+      final generalConds = branch.where((c) => c.target == FilterTarget.title);
+      final generalMatch = generalConds.every((c) {
+        if (videoTitle.contains(c.val)) return true;
+        if (c.isExact ? (videoAuthor == c.val) : videoAuthor.contains(c.val)) {
+          return true;
+        }
+        return c.isExact
+            ? tagSet.contains(c.val)
+            : (tagList.any((t) => t.contains(c.val)) ||
+                  rawTags.contains(c.val));
+      });
+      if (!generalMatch) return false;
+
+      // (2) 显式 #标签 条件全满足 (AND)
+      final tagConds = branch.where((c) => c.target == FilterTarget.tag);
+      final tagMatch = tagConds.every(
+        (c) => c.isExact
+            ? tagSet.contains(c.val)
+            : (tagList.any((t) => t.contains(c.val)) ||
+                  rawTags.contains(c.val)),
+      );
+      if (!tagMatch) return false;
+
+      // (3) 显式 @UP主 条件宽松匹配 (OR)
+      final authorConds = branch.where((c) => c.target == FilterTarget.author);
+      return authorConds.isEmpty ||
+          authorConds.any(
+            (c) => c.isExact
+                ? videoAuthor == c.val
+                : videoAuthor.contains(c.val),
+          );
+    });
+  }
+
+  /// 对选推本地存量视频列表执行即时过滤（0 网络请求）
+  static List<BiliFeedVideoItemModel> filterLocalFeedItems(
+    List<BiliFeedVideoItemModel> list, {
+    required String keyword,
+    CleanedFeedItemFields Function(BiliFeedVideoItemModel item)?
+    cleanedFieldsProvider,
+  }) {
+    if (keyword.trim().isEmpty) return list;
+    final query = parseSearchQuery(keyword);
+    if (!query.hasRules) return list;
+    return list
+        .where(
+          (item) => matchesLocalFeedItem(
+            item,
+            query: query,
+            preCleaned: cleanedFieldsProvider?.call(item),
+          ),
+        )
+        .toList();
   }
 
   /// 充电专属视频识别（支持繁简归一化与各字段扫描）
