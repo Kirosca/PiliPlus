@@ -442,193 +442,6 @@ class BiliFeedController extends GetxController
   /// 是否仅展示精选品级视频（持久化至当前频道配置，切换即时生效）
   final RxBool onlyCuratedQuality = false.obs;
 
-  /// 本地存量搜索栏是否展开
-  final RxBool isLocalSearchOpen = false.obs;
-
-  /// 本地存量搜索关键词（支持普通词跨标题/UP/标签匹配，以及布尔筛选语法）
-  final RxString localSearchQuery = ''.obs;
-
-  /// 存量池（含 Worker buffer）变化版本号，用于驱动展开中的存量搜索实时刷新
-  final RxInt localSearchVersion = 0.obs;
-
-  /// 当前是否处于存量搜索过滤态（搜索栏展开且输入非空）
-  bool get isLocalSearchActive =>
-      isLocalSearchOpen.value && localSearchQuery.value.trim().isNotEmpty;
-
-  int _prewarmEpoch = 0;
-
-  void openLocalSearch() {
-    isLocalSearchOpen.value = true;
-    unawaited(_prewarmLocalSearchIndex());
-  }
-
-  /// 展开存量搜索栏后按 60 条/片分片异步预热清洗索引，避免首字输入阻塞主线程
-  Future<void> _prewarmLocalSearchIndex() async {
-    final epoch = ++_prewarmEpoch;
-    final snapshot = <BiliFeedVideoItemModel>[
-      ...items,
-      for (final w in _workers) ...w.buffer,
-    ];
-    const chunkSize = 60;
-    for (int i = 0; i < snapshot.length; i += chunkSize) {
-      if (isClosed || !isLocalSearchOpen.value || epoch != _prewarmEpoch) {
-        return;
-      }
-      final end = math.min(i + chunkSize, snapshot.length);
-      for (int j = i; j < end; j++) {
-        _getCleanedFields(snapshot[j]);
-      }
-      if (end < snapshot.length) {
-        await Future<void>.delayed(Duration.zero);
-      }
-    }
-  }
-
-  void closeLocalSearch() {
-    _prewarmEpoch++;
-    if (localSearchQuery.value.isNotEmpty) {
-      localSearchQuery.value = '';
-    }
-    if (isLocalSearchOpen.value) {
-      isLocalSearchOpen.value = false;
-    }
-  }
-
-  void toggleLocalSearch() {
-    if (isLocalSearchOpen.value) {
-      closeLocalSearch();
-    } else {
-      openLocalSearch();
-    }
-  }
-
-  void setLocalSearchQuery(String query) {
-    if (localSearchQuery.value != query) {
-      localSearchQuery.value = query;
-    }
-  }
-
-  /// 汇总当前频道的本地可检索存量池：已展示列表 + 各 Worker 尚未上屏的去重库存 buffer
-  List<BiliFeedVideoItemModel> _collectLocalStockPool(
-    List<BiliFeedVideoItemModel> displayedItems, {
-    required bool onlyCurated,
-  }) {
-    final seen = <String>{};
-    final pool = <BiliFeedVideoItemModel>[];
-
-    void addIfEligible(BiliFeedVideoItemModel item) {
-      if (onlyCurated && !isCuratedItem(item)) return;
-      final key = _getItemFeedKey(item);
-      if (key.isNotEmpty && !seen.add(key)) return;
-      pool.add(item);
-    }
-
-    for (final item in displayedItems) {
-      addIfEligible(item);
-    }
-    for (final w in _workers) {
-      for (final item in w.buffer) {
-        if (!_isValidCachedItem(item)) continue;
-        addIfEligible(item);
-      }
-    }
-    return pool;
-  }
-
-  /// 预清洗后的本地存量字段缓存，避免搜索打字时对所有视频重复做繁简转换与正则拆分
-  final Map<String, CleanedFeedItemFields> _cleanedFeedFieldsCache =
-      <String, CleanedFeedItemFields>{};
-
-  /// 单次搜索查询结果记忆缓存，供顶部计数、网格、底部提示共享，避免一帧算 3 遍
-  String? _cachedLocalQuery;
-  bool? _cachedLocalOnlyCurated;
-  int? _cachedLocalVersion;
-  List<BiliFeedVideoItemModel>? _cachedLocalDisplayedRef;
-  int? _cachedLocalDisplayedLen;
-  ({List<BiliFeedVideoItemModel> results, int totalCount})?
-  _cachedLocalSearchResult;
-
-  CleanedFeedItemFields _getCleanedFields(BiliFeedVideoItemModel item) {
-    final key = _getItemFeedKey(item);
-    if (key.isEmpty) {
-      return CleanedFeedItemFields.fromItem(item);
-    }
-    return _cleanedFeedFieldsCache.putIfAbsent(
-      key,
-      () => CleanedFeedItemFields.fromItem(item),
-    );
-  }
-
-  void _invalidateLocalSearchMemo() {
-    _cachedLocalSearchResult = null;
-  }
-
-  /// 计算当前频道本地存量总数（含已展示 + 去重库存 buffer，遵循当前「仅精选」开关）
-  int countLocalStock(
-    List<BiliFeedVideoItemModel> displayedItems, {
-    required bool onlyCurated,
-  }) => _collectLocalStockPool(displayedItems, onlyCurated: onlyCurated).length;
-
-  /// 对当前频道本地存量池执行即时检索（0 网络请求，带字段索引缓存与同帧结果复用）
-  ({List<BiliFeedVideoItemModel> results, int totalCount}) queryLocalStock(
-    List<BiliFeedVideoItemModel> displayedItems, {
-    required bool onlyCurated,
-  }) {
-    final query = localSearchQuery.value;
-    final version = localSearchVersion.value;
-    final cached = _cachedLocalSearchResult;
-    if (cached != null &&
-        _cachedLocalQuery == query &&
-        _cachedLocalOnlyCurated == onlyCurated &&
-        _cachedLocalVersion == version &&
-        identical(_cachedLocalDisplayedRef, displayedItems) &&
-        _cachedLocalDisplayedLen == displayedItems.length) {
-      return cached;
-    }
-
-    final pool = _collectLocalStockPool(
-      displayedItems,
-      onlyCurated: onlyCurated,
-    );
-    final ({List<BiliFeedVideoItemModel> results, int totalCount}) result;
-    if (query.trim().isEmpty) {
-      result = (results: pool, totalCount: pool.length);
-    } else {
-      final matched = BiliFilterEngine.filterLocalFeedItems(
-        pool,
-        keyword: query,
-        cleanedFieldsProvider: _getCleanedFields,
-      );
-      result = (results: matched, totalCount: pool.length);
-    }
-
-    _cachedLocalQuery = query;
-    _cachedLocalOnlyCurated = onlyCurated;
-    _cachedLocalVersion = version;
-    _cachedLocalDisplayedRef = displayedItems;
-    _cachedLocalDisplayedLen = displayedItems.length;
-    _cachedLocalSearchResult = result;
-    return result;
-  }
-
-  /// 仅供单元测试注入 Worker 库存 buffer，验证存量搜索覆盖未上屏库存
-  @visibleForTesting
-  void debugInjectWorkerBuffer(
-    String ruleId,
-    List<BiliFeedVideoItemModel> bufferedItems,
-  ) {
-    for (final w in _workers) {
-      if (w.rule.id == ruleId) {
-        w.buffer
-          ..clear()
-          ..addAll(bufferedItems);
-        _refreshHasMore();
-        localSearchVersion.value++;
-        return;
-      }
-    }
-  }
-
   /// 连续空批次数（仅作诊断用；达到深扫上限后会将 [hasMore] 置 false）
   int _emptyBatchCount = 0;
 
@@ -655,7 +468,6 @@ class BiliFeedController extends GetxController
     }
     hasEnabledRules.value = _workers.isNotEmpty;
     _refreshHasMore();
-    localSearchVersion.value++;
   }
 
   /// 计算启用规则与频道配置（筛选语法开关 + 三项内容筛选 + 排序方式）的组合指纹字符串
@@ -769,7 +581,6 @@ class BiliFeedController extends GetxController
     }
     hasEnabledRules.value = _workers.isNotEmpty;
     _refreshHasMore();
-    localSearchVersion.value++;
   }
 
   Future<void> _hydrateFromDiskCache({
@@ -1034,7 +845,6 @@ class BiliFeedController extends GetxController
     }
     hasEnabledRules.value = _workers.isNotEmpty;
     _refreshHasMore();
-    localSearchVersion.value++;
   }
 
   /// 调度多词条 Worker 拉取并组装一批新视频（单批上限 15 条）
@@ -1581,9 +1391,6 @@ class BiliFeedController extends GetxController
     items.clear();
     _globalSeenIds.clear();
     lastRefreshAt = null;
-    closeLocalSearch();
-    _cleanedFeedFieldsCache.clear();
-    _invalidateLocalSearchMemo();
     if (scrollController.hasClients) {
       scrollController.jumpTo(0);
     }
@@ -1639,9 +1446,6 @@ class BiliFeedController extends GetxController
     items.clear();
     _globalSeenIds.clear();
     lastRefreshAt = null;
-    closeLocalSearch();
-    _cleanedFeedFieldsCache.clear();
-    _invalidateLocalSearchMemo();
     if (scrollController.hasClients) {
       scrollController.jumpTo(0);
     }
@@ -1881,35 +1685,7 @@ class BiliFeedController extends GetxController
       items.removeAt(index);
       _persistFeedCache();
       loadingState.value = Success(List<BiliFeedVideoItemModel>.from(items));
-      localSearchVersion.value++;
     }
-  }
-
-  /// 按模型实例或唯一键移除视频卡片（同时兼容已展示列表与 Worker 库存 buffer，供存量搜索卡片移除使用）
-  bool removeItemByModel(BiliFeedVideoItemModel target) {
-    final targetKey = _getItemFeedKey(target);
-    final idx = items.indexWhere(
-      (e) => identical(e, target) || (targetKey.isNotEmpty && _getItemFeedKey(e) == targetKey),
-    );
-    if (idx >= 0) {
-      removeItem(idx);
-      return true;
-    }
-    for (final w in _workers) {
-      final bIdx = w.buffer.indexWhere(
-        (e) =>
-            identical(e, target) ||
-            (targetKey.isNotEmpty && _getItemFeedKey(e) == targetKey),
-      );
-      if (bIdx >= 0) {
-        w.buffer.removeAt(bIdx);
-        _refreshHasMore();
-        _persistFeedCache(saveHiveTop100: false);
-        localSearchVersion.value++;
-        return true;
-      }
-    }
-    return false;
   }
 }
 

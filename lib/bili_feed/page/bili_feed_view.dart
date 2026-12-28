@@ -64,14 +64,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
   Worker? _tabIndexWorker;
   Worker? _tabsRevWorker;
   Worker? _capsuleRefreshingWorker;
-  Worker? _localSearchOpenWorker;
   final ValueNotifier<bool> _showFloatingBar = ValueNotifier<bool>(true);
-
-  final TextEditingController _localSearchTextCtr = TextEditingController();
-  final FocusNode _localSearchFocusNode = FocusNode();
-  Timer? _localSearchDebounceTimer;
-  String _lastHandledSearchText = '';
-  double? _savedScrollOffsetBeforeSearch;
 
   final GlobalKey _refreshBtnKey = GlobalKey();
   Timer? _longPressDelayTimer;
@@ -100,20 +93,6 @@ class _BiliFeedPageState extends State<BiliFeedPage>
         if (refreshing) _cancelReloadHold();
       },
     );
-    _localSearchOpenWorker = ever<bool>(
-      controller.isLocalSearchOpen,
-      (isOpen) {
-        if (!isOpen) {
-          _localSearchDebounceTimer?.cancel();
-          _localSearchFocusNode.unfocus();
-          _lastHandledSearchText = '';
-          if (_localSearchTextCtr.text.isNotEmpty) {
-            _localSearchTextCtr.clear();
-          }
-        }
-      },
-    );
-    _localSearchTextCtr.addListener(_onLocalSearchControllerChanged);
   }
 
   bool _computeShouldKeepAlive() {
@@ -137,17 +116,11 @@ class _BiliFeedPageState extends State<BiliFeedPage>
   @override
   void dispose() {
     _longPressDelayTimer?.cancel();
-    _localSearchDebounceTimer?.cancel();
     _reloadHoldController.removeStatusListener(_onReloadHoldStatusChanged);
     _reloadHoldController.dispose();
     _capsuleRefreshingWorker?.dispose();
-    _localSearchOpenWorker?.dispose();
     _tabIndexWorker?.dispose();
     _tabsRevWorker?.dispose();
-    _localSearchTextCtr
-      ..removeListener(_onLocalSearchControllerChanged)
-      ..dispose();
-    _localSearchFocusNode.dispose();
     _showFloatingBar.dispose();
     // 离开保活窗口被释放时同步回收对应频道控制器，控制无限频道场景下的内存占用
     if (!_shouldKeepAlive &&
@@ -174,78 +147,49 @@ class _BiliFeedPageState extends State<BiliFeedPage>
     final colorScheme = ColorScheme.of(context);
     return Stack(
       children: [
-        Column(
-          children: [
-            RepaintBoundary(child: _buildLocalSearchBar(colorScheme)),
-            Expanded(
-              child: RepaintBoundary(
-                child: Stack(
-                  children: [
-                  Container(
-                    clipBehavior: .hardEdge,
-                    margin: const .symmetric(horizontal: Style.safeSpace),
-                    decoration: const BoxDecoration(
-                      borderRadius: Style.mdRadius,
-                    ),
-                    // 下拉刷新容器，绑定 refreshKey 以支持 showRefresh() 顶部转圈动画
-                    child: refreshIndicator(
-                      key: controller.refreshKey,
-                      onRefresh: controller.onRefresh,
-                      child: NotificationListener<ScrollUpdateNotification>(
-                        onNotification: _onScrollUpdate,
-                        child: CustomScrollView(
-                          controller: controller.scrollController,
-                          // 即使内容不足一屏也允许下拉手势触发刷新
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          slivers: [
-                            SliverPadding(
-                              padding: const .only(top: Style.cardSpace),
-                              // 监听 controller.loadingState、品质开关与存量搜索变化，自动切换视图
-                              sliver: Obx(() {
-                                BiliQualityPrefs.version.value;
-                                controller.localSearchVersion.value;
-                                return _buildBody(
-                                  colorScheme,
-                                  controller.loadingState.value,
-                                  onlyCurated:
-                                      controller.onlyCuratedQuality.value,
-                                  hasEnabledRules:
-                                      controller.hasEnabledRules.value,
-                                  localSearchActive:
-                                      controller.isLocalSearchActive,
-                                );
-                              }),
-                            ),
-                            SliverToBoxAdapter(
-                              child: Obx(() {
-                                BiliQualityPrefs.version.value;
-                                controller.localSearchVersion.value;
-                                return _buildFooter(
-                                  colorScheme,
-                                  controller.loadingState.value,
-                                  onlyCurated:
-                                      controller.onlyCuratedQuality.value,
-                                  localSearchActive:
-                                      controller.isLocalSearchActive,
-                                );
-                              }),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+        Container(
+          clipBehavior: .hardEdge,
+          margin: const .symmetric(horizontal: Style.safeSpace),
+          decoration: const BoxDecoration(
+            borderRadius: Style.mdRadius,
+          ),
+          // 下拉刷新容器，绑定 refreshKey 以支持 showRefresh() 顶部转圈动画
+          child: refreshIndicator(
+            key: controller.refreshKey,
+            onRefresh: controller.onRefresh,
+            child: NotificationListener<ScrollUpdateNotification>(
+              onNotification: _onScrollUpdate,
+              child: CustomScrollView(
+                controller: controller.scrollController,
+                // 即使内容不足一屏也允许下拉手势触发刷新
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  SliverPadding(
+                    padding: const .only(top: Style.cardSpace),
+                    // 监听 controller.loadingState 与品质开关变化，自动切换骨架屏 / 列表 / 错误视图
+                    sliver: Obx(() {
+                      BiliQualityPrefs.version.value;
+                      return _buildBody(
+                        colorScheme,
+                        controller.loadingState.value,
+                        onlyCurated: controller.onlyCuratedQuality.value,
+                        hasEnabledRules: controller.hasEnabledRules.value,
+                      );
+                    }),
                   ),
-                  Positioned(
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    child: _buildTopRefreshDisc(colorScheme),
+                  SliverToBoxAdapter(
+                    child: Obx(() => _buildFooter(colorScheme)),
                   ),
                 ],
-                ),
               ),
             ),
-          ],
+          ),
+        ),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: _buildTopRefreshDisc(colorScheme),
         ),
         Positioned(
           left: Style.safeSpace + 8,
@@ -332,256 +276,6 @@ class _BiliFeedPageState extends State<BiliFeedPage>
         ),
       ),
     );
-  }
-
-  void _toggleLocalSearch() {
-    if (controller.isLocalSearchOpen.value) {
-      _closeLocalSearch();
-    } else {
-      controller.openLocalSearch();
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && controller.isLocalSearchOpen.value) {
-          _localSearchFocusNode.requestFocus();
-        }
-      });
-    }
-  }
-
-  void _applyLocalSearchQuery(String query) {
-    final wasActive = controller.isLocalSearchActive;
-    final willBeActive =
-        controller.isLocalSearchOpen.value && query.trim().isNotEmpty;
-    if (!wasActive && willBeActive) {
-      if (controller.scrollController.hasClients) {
-        _savedScrollOffsetBeforeSearch = controller.scrollController.offset;
-        if (_savedScrollOffsetBeforeSearch! > 0) {
-          controller.scrollController.jumpTo(0);
-        }
-      }
-    }
-    controller.setLocalSearchQuery(query);
-    if (wasActive && !willBeActive) {
-      _restoreSavedScrollOffset();
-    }
-  }
-
-  void _restoreSavedScrollOffset() {
-    final saved = _savedScrollOffsetBeforeSearch;
-    _savedScrollOffsetBeforeSearch = null;
-    if (saved == null || saved <= 0) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || controller.isLocalSearchActive) return;
-      final sc = controller.scrollController;
-      if (!sc.hasClients) return;
-      final clamped = saved.clamp(0.0, sc.position.maxScrollExtent);
-      sc.jumpTo(clamped);
-    });
-  }
-
-  void _onLocalSearchControllerChanged() {
-    if (!controller.isLocalSearchOpen.value) return;
-    final value = _localSearchTextCtr.value;
-    // 中文/日文输入法拼音组合阶段不触发检索与网格重建；候选词上屏（即使 text 未变仅 composing 清空）也会触发本监听
-    if (value.composing.isValid && !value.composing.isCollapsed) {
-      _localSearchDebounceTimer?.cancel();
-      return;
-    }
-    final text = value.text;
-    if (text == _lastHandledSearchText) return;
-    _lastHandledSearchText = text;
-    _localSearchDebounceTimer?.cancel();
-    if (text.trim().isEmpty) {
-      _applyLocalSearchQuery('');
-      return;
-    }
-    _localSearchDebounceTimer = Timer(const Duration(milliseconds: 220), () {
-      if (!mounted) return;
-      final latest = _localSearchTextCtr.value;
-      if (latest.composing.isValid && !latest.composing.isCollapsed) return;
-      _applyLocalSearchQuery(latest.text);
-    });
-  }
-
-  void _onLocalSearchSubmitted(String value) {
-    _localSearchDebounceTimer?.cancel();
-    _lastHandledSearchText = value;
-    _applyLocalSearchQuery(value);
-  }
-
-  void _clearLocalSearch() {
-    _localSearchDebounceTimer?.cancel();
-    _lastHandledSearchText = '';
-    _localSearchTextCtr.clear();
-    _applyLocalSearchQuery('');
-  }
-
-  void _closeLocalSearch() {
-    _localSearchDebounceTimer?.cancel();
-    _lastHandledSearchText = '';
-    _localSearchFocusNode.unfocus();
-    _localSearchTextCtr.clear();
-    final wasActive = controller.isLocalSearchActive;
-    controller.closeLocalSearch();
-    if (wasActive) {
-      _restoreSavedScrollOffset();
-    } else {
-      _savedScrollOffsetBeforeSearch = null;
-    }
-  }
-
-  /// 顶部内嵌存量搜索栏（方案 A）：点击左下角悬浮胶囊的搜索按钮后原地展开，
-  /// 不打断当前滚动位置，实时检索已拉取的完整存量与库存 buffer（0 网络请求）。
-  /// TextField 与计数/结果监听解耦，避免每次按键重建输入框导致中文输入法卡顿。
-  Widget _buildLocalSearchBar(ColorScheme colorScheme) {
-    return Obx(() {
-      final isOpen = controller.isLocalSearchOpen.value;
-      return AnimatedSize(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOutCubic,
-        alignment: Alignment.topCenter,
-        child: isOpen
-            ? Padding(
-                key: const ValueKey('feed_local_search_bar'),
-                padding: const EdgeInsets.fromLTRB(
-                  Style.safeSpace,
-                  Style.cardSpace,
-                  Style.safeSpace,
-                  2,
-                ),
-                child: Material(
-                  color: colorScheme.surfaceContainerHigh,
-                  shape: StadiumBorder(
-                    side: BorderSide(
-                      color: colorScheme.outlineVariant.withValues(alpha: 0.45),
-                    ),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: SizedBox(
-                    height: 40,
-                    child: Row(
-                      children: [
-                        const SizedBox(width: 12),
-                        Icon(
-                          Icons.search_rounded,
-                          size: 18,
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
-                            key: const ValueKey('feed_local_search_field'),
-                            controller: _localSearchTextCtr,
-                            focusNode: _localSearchFocusNode,
-                            textInputAction: TextInputAction.search,
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              color: colorScheme.onSurface,
-                            ),
-                            decoration: InputDecoration(
-                              isDense: true,
-                              border: InputBorder.none,
-                              contentPadding: EdgeInsets.zero,
-                              hintText: '搜存量（标题 / UP / #标签 / -排除）',
-                              hintStyle: TextStyle(
-                                fontSize: 13,
-                                color: colorScheme.onSurfaceVariant.withValues(
-                                  alpha: 0.72,
-                                ),
-                              ),
-                            ),
-                            onSubmitted: _onLocalSearchSubmitted,
-                          ),
-                        ),
-                        Obx(() {
-                          BiliQualityPrefs.version.value;
-                          controller.localSearchVersion.value;
-                          final query = controller.localSearchQuery.value;
-                          final onlyCurated =
-                              Pref.qualityBadgeEnabled &&
-                              controller.onlyCuratedQuality.value;
-                          final displayed =
-                              switch (controller.loadingState.value) {
-                                Success(:final response) =>
-                                  response ?? const <BiliFeedVideoItemModel>[],
-                                _ => const <BiliFeedVideoItemModel>[],
-                              };
-                          final stock = controller.queryLocalStock(
-                            displayed,
-                            onlyCurated: onlyCurated,
-                          );
-                          final hasQuery = query.trim().isNotEmpty;
-                          final countLabel = hasQuery
-                              ? '${stock.results.length}/${stock.totalCount}'
-                              : '存量 ${stock.totalCount}';
-                          return Container(
-                            key: const ValueKey('feed_local_search_count'),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: hasQuery
-                                  ? colorScheme.secondaryContainer
-                                  : colorScheme.surfaceContainerHighest,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Text(
-                              countLabel,
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w500,
-                                color: hasQuery
-                                    ? colorScheme.onSecondaryContainer
-                                    : colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          );
-                        }),
-                        ValueListenableBuilder<TextEditingValue>(
-                          valueListenable: _localSearchTextCtr,
-                          builder: (context, value, _) {
-                            if (value.text.isEmpty) {
-                              return const SizedBox(width: 4);
-                            }
-                            return IconButton(
-                              key: const ValueKey('feed_local_search_clear'),
-                              tooltip: '清空',
-                              visualDensity: VisualDensity.compact,
-                              iconSize: 16,
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(
-                                minWidth: 30,
-                                minHeight: 30,
-                              ),
-                              color: colorScheme.onSurfaceVariant,
-                              onPressed: _clearLocalSearch,
-                              icon: const Icon(Icons.cancel_rounded),
-                            );
-                          },
-                        ),
-                        IconButton(
-                          key: const ValueKey('feed_local_search_close'),
-                          tooltip: '收起搜索',
-                          visualDensity: VisualDensity.compact,
-                          iconSize: 18,
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(
-                            minWidth: 34,
-                            minHeight: 34,
-                          ),
-                          color: colorScheme.onSurfaceVariant,
-                          onPressed: _closeLocalSearch,
-                          icon: const Icon(Icons.close_rounded),
-                        ),
-                        const SizedBox(width: 2),
-                      ],
-                    ),
-                  ),
-                ),
-              )
-            : const SizedBox.shrink(),
-      );
-    });
   }
 
   /// 长按刷新触发：二次确认后清空当前列表并从第 1 页全量重拉（支持勾选「不再提醒」）
@@ -797,7 +491,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
     );
   }
 
-  /// 左下角紧凑悬浮胶囊：搜索存量 + 频道规则设置 + 刷新（单击顶部圆盘加载/再点取消，长按 1 秒顶部环形进度条蓄力重拉）
+  /// 左下角紧凑悬浮胶囊：频道规则设置 + 刷新（单击顶部圆盘加载/再点取消，长按 1 秒顶部环形进度条蓄力重拉）
   Widget _buildFloatingToolbar(ColorScheme colorScheme) {
     return Material(
       elevation: 3,
@@ -814,20 +508,6 @@ class _BiliFeedPageState extends State<BiliFeedPage>
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Obx(() {
-              final searchOpen = controller.isLocalSearchOpen.value;
-              return IconButton(
-                key: const ValueKey('capsule_local_search_btn'),
-                tooltip: searchOpen ? '收起存量搜索' : '搜索存量内容',
-                visualDensity: VisualDensity.compact,
-                iconSize: 18,
-                color: searchOpen
-                    ? colorScheme.primary
-                    : colorScheme.onSurfaceVariant,
-                onPressed: _toggleLocalSearch,
-                icon: const Icon(Icons.search_rounded),
-              );
-            }),
             IconButton(
               tooltip: '频道规则设置',
               visualDensity: VisualDensity.compact,
@@ -872,7 +552,6 @@ class _BiliFeedPageState extends State<BiliFeedPage>
     LoadingState<List<BiliFeedVideoItemModel>?> loadingState, {
     required bool onlyCurated,
     required bool hasEnabledRules,
-    required bool localSearchActive,
   }) {
     final showQualityBadge = Pref.qualityBadgeEnabled;
     final effectiveOnlyCurated = showQualityBadge && onlyCurated;
@@ -931,75 +610,6 @@ class _BiliFeedPageState extends State<BiliFeedPage>
         Widget buildCalmPlaceholder() => ColoredBox(
           color: colorScheme.onInverseSurface.withValues(alpha: 0.35),
         );
-        if (localSearchActive) {
-          final localRes = controller.queryLocalStock(
-            response,
-            onlyCurated: effectiveOnlyCurated,
-          );
-          if (localRes.results.isEmpty) {
-            return SliverToBoxAdapter(
-              key: const ValueKey('feed_empty_local_search'),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  vertical: 64,
-                  horizontal: 24,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 12,
-                  children: [
-                    Text(
-                      '未在 ${localRes.totalCount} 条本地存量中找到匹配视频',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: colorScheme.onSurfaceVariant),
-                    ),
-                    Wrap(
-                      spacing: 12,
-                      children: [
-                        FilledButton.tonal(
-                          key: const ValueKey('feed_empty_local_search_clear'),
-                          onPressed: _clearLocalSearch,
-                          child: const Text('清空搜索'),
-                        ),
-                        if (effectiveOnlyCurated)
-                          OutlinedButton(
-                            onPressed: controller.toggleOnlyCuratedQuality,
-                            child: const Text('关闭「仅精选」'),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }
-          final itemKeys = <Key, int>{};
-          for (int i = 0; i < localRes.results.length; i++) {
-            itemKeys[ValueKey(_itemWidgetKey(localRes.results[i], i))] = i;
-          }
-          return SliverGrid(
-            key: const ValueKey('feed_grid'),
-            gridDelegate: gridDelegate,
-            delegate: SliverChildBuilderDelegate(
-              (context, index) {
-                final item = localRes.results[index];
-                return VideoCardV(
-                  key: ValueKey(_itemWidgetKey(item, index)),
-                  videoItem: item,
-                  imagePlaceholder: buildCalmPlaceholder,
-                  qualityBadge: showQualityBadge
-                      ? QualityBadge.fromData(
-                          QualityVideoData.fromFeedItem(item),
-                        )
-                      : null,
-                  onRemove: () => controller.removeItemByModel(item),
-                );
-              },
-              childCount: localRes.results.length,
-              findChildIndexCallback: (key) => itemKeys[key],
-            ),
-          );
-        }
         final List<BiliFeedVideoItemModel> displayList = effectiveOnlyCurated
             ? response.where(BiliFeedController.isCuratedItem).toList()
             : response;
@@ -1153,39 +763,15 @@ class _BiliFeedPageState extends State<BiliFeedPage>
     return 'feed_idx_$fallbackIndex';
   }
 
-  /// 列表底部：搜索态展示存量命中汇总；正常态加载中显示进度，已到底提示「没有更多了」
-  Widget _buildFooter(
-    ColorScheme colorScheme,
-    LoadingState<List<BiliFeedVideoItemModel>?> loadingState, {
-    required bool onlyCurated,
-    required bool localSearchActive,
-  }) {
-    final List<BiliFeedVideoItemModel>? items = switch (loadingState) {
+  /// 列表底部：加载中显示进度，已到底提示「没有更多了」，否则留白
+  Widget _buildFooter(ColorScheme colorScheme) {
+    final loadingState = controller.loadingState.value;
+    final hasItems = switch (loadingState) {
       Success(:final response) when response != null && response.isNotEmpty =>
-        response,
-      _ => null,
+        true,
+      _ => false,
     };
-    if (items == null) return const SizedBox(height: 100);
-    if (localSearchActive) {
-      final localRes = controller.queryLocalStock(
-        items,
-        onlyCurated: Pref.qualityBadgeEnabled && onlyCurated,
-      );
-      if (localRes.results.isEmpty) return const SizedBox(height: 100);
-      return Padding(
-        padding: const .only(top: 8, bottom: 90),
-        child: Center(
-          child: Text(
-            '已检索 ${localRes.totalCount} 条本地存量，命中 ${localRes.results.length} 条',
-            key: const ValueKey('feed_local_search_footer'),
-            style: TextStyle(
-              fontSize: 12.5,
-              color: colorScheme.outline,
-            ),
-          ),
-        ),
-      );
-    }
+    if (!hasItems) return const SizedBox(height: 100);
     if (!controller.hasMore.value) {
       return Padding(
         padding: const .only(top: 4, bottom: 90),
