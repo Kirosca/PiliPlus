@@ -171,6 +171,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
                         colorScheme,
                         controller.loadingState.value,
                         onlyCurated: controller.onlyCuratedQuality.value,
+                        hasEnabledRules: controller.hasEnabledRules.value,
                       );
                     }),
                   ),
@@ -548,6 +549,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
     ColorScheme colorScheme,
     LoadingState<List<BiliFeedVideoItemModel>?> loadingState, {
     required bool onlyCurated,
+    required bool hasEnabledRules,
   }) {
     final showQualityBadge = Pref.qualityBadgeEnabled;
     final effectiveOnlyCurated = showQualityBadge && onlyCurated;
@@ -555,6 +557,52 @@ class _BiliFeedPageState extends State<BiliFeedPage>
       Loading() => _buildSkeleton,
       Success(:final response) => () {
         if (response == null || response.isEmpty) {
+          if (!hasEnabledRules) {
+            return SliverToBoxAdapter(
+              key: const ValueKey('feed_empty_no_rules'),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  vertical: 96,
+                  horizontal: 24,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.tune_rounded,
+                      size: 40,
+                      color: colorScheme.outline,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      '当前频道尚未配置启用规则',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                        color: colorScheme.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '添加标题、#标签或@UP主规则后即可生成专属选推流',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton.tonalIcon(
+                      key: const ValueKey('feed_empty_open_settings'),
+                      onPressed: _openChannelSettings,
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text('去配置规则'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
           return HttpError(onReload: controller.onReload);
         }
         final List<BiliFeedVideoItemModel> displayList = effectiveOnlyCurated

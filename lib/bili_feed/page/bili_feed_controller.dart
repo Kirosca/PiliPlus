@@ -383,6 +383,9 @@ class BiliFeedController extends GetxController
   /// UI 据此停止触底自动加载并展示「没有更多了」。
   final RxBool hasMore = true.obs;
 
+  /// 当前频道是否存在至少 1 条启用中的选推规则（供 UI 区分「未配置规则」与「拉取结果为空」）
+  final RxBool hasEnabledRules = false.obs;
+
   /// 是否正在加载/深扫更多内容（供底部 footer 展示加载中状态）
   final RxBool loadingRx = false.obs;
 
@@ -463,6 +466,7 @@ class BiliFeedController extends GetxController
         w.rule.currentPage = 1;
       }
     }
+    hasEnabledRules.value = _workers.isNotEmpty;
     _refreshHasMore();
   }
 
@@ -575,6 +579,7 @@ class BiliFeedController extends GetxController
         w.buffer.add(item);
       }
     }
+    hasEnabledRules.value = _workers.isNotEmpty;
     _refreshHasMore();
   }
 
@@ -656,6 +661,16 @@ class BiliFeedController extends GetxController
       channelId: channelId,
       expectedConfigFingerprint: _channelConfigFingerprint,
     );
+    // 无任何启用规则时直接落入空态，避免 hasMore=false 拦截 onLoadMore() 导致永久卡在骨架屏
+    if (_workers.isEmpty) {
+      if (isHiveStale) {
+        unawaited(BiliFeedStorage.clearLastFeedItems(channelId: channelId));
+        unawaited(BiliFeedStorage.resetRulePages(channelId: channelId));
+      }
+      loadingState.value = const Success(<BiliFeedVideoItemModel>[]);
+      _diskHydrationFuture = Future<void>.value();
+      return;
+    }
     if (isHiveStale) {
       for (final w in _workers) {
         w.reset();
@@ -828,6 +843,7 @@ class BiliFeedController extends GetxController
         ),
       );
     }
+    hasEnabledRules.value = _workers.isNotEmpty;
     _refreshHasMore();
   }
 
@@ -898,6 +914,7 @@ class BiliFeedController extends GetxController
 
     // 所有规则均被禁用时直接返回空批次
     if (_workers.isEmpty) {
+      hasEnabledRules.value = false;
       hasMore.value = false;
       return [];
     }
@@ -1223,7 +1240,12 @@ class BiliFeedController extends GetxController
     bool force = false,
     bool fromCapsule = false,
   }) async {
-    if (!force && (_isLoading || !hasMore.value)) return;
+    if (!force && (_isLoading || !hasMore.value)) {
+      if (!_isLoading && items.isEmpty && loadingState.value is Loading) {
+        loadingState.value = const Success(<BiliFeedVideoItemModel>[]);
+      }
+      return;
+    }
     if (_workers.isEmpty) {
       _reloadWorkers();
     }
@@ -1547,6 +1569,7 @@ class BiliFeedController extends GetxController
       ..clear()
       ..addAll(updatedWorkers);
     _rulesFingerprint = newFingerprint;
+    hasEnabledRules.value = _workers.isNotEmpty;
     _refreshHasMore();
 
     // 3. 若没有新增/改词规则，或当前列表已空：直接更新视图或拉取首屏
@@ -1557,6 +1580,7 @@ class BiliFeedController extends GetxController
     }
 
     if (items.isEmpty) {
+      loadingState.value = LoadingState.loading();
       await onLoadMore(force: true);
       return;
     }

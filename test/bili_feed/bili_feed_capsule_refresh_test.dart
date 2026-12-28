@@ -618,13 +618,17 @@ void main() {
         cachedItems: [buildVideo('BV_OLD_FILTER')],
       );
 
-      // 初始为默认不限/全部时长/全部
+      // 初始为默认不限/全部时长/全部（选推内置全时段发布时间兜底去算法推荐）
       expect(controller.debugWorkerFilterParams, hasLength(1));
       final initParams = controller.debugWorkerFilterParams.single;
       expect(initParams.durationType, VideoDurationType.all);
       expect(initParams.zoneType, VideoZoneType.all);
-      expect(initParams.pubBegin, isNull);
-      expect(initParams.pubEnd, isNull);
+      expect(
+        initParams.pubBegin,
+        VideoSearchFilterHelper.bilibiliLaunchPubBeginSec,
+      );
+      expect(initParams.pubEnd, isNotNull);
+      expect(initParams.pubEnd!, greaterThanOrEqualTo(initParams.pubBegin!));
 
       // 修改频道筛选为：最近一周 + 10-30分钟 + 科技
       await BiliFeedStorage.updateChannelSearchFilter(
