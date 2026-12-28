@@ -104,6 +104,48 @@ class SearchVideoController
       dimmedMode.value &&
       dimmedVideoKeys.contains(videoUniqueKey(item));
 
+  /// 虚化显示模式下的候选集划分：
+  /// 保留所有非黑名单、去重且符合时长的视频，将未命中完整筛选语法（标题/排除/标签/UP主）的项记为需虚化。
+  static ({List<SearchVideoItemModel> candidates, Set<String> dimmedKeys})
+  partitionDimmedResults(
+    List<SearchVideoItemModel> rawList, {
+    required String keyword,
+    VideoDurationType? targetDuration,
+    Set<String>? seenVideoIds,
+  }) {
+    final candidates =
+        BiliFeedHook.applyFilter(
+              rawList,
+              keyword: keyword,
+              enableSyntax: false,
+              titleMatchOnly: false,
+              seenVideoIds: seenVideoIds,
+            )
+            .where(
+              (item) => VideoSearchFilterHelper.matchesDurationFilter(
+                durationSeconds: item.duration,
+                isLive: item.isLive == true,
+                durationType: targetDuration,
+              ),
+            )
+            .toList();
+    final passed = BiliFeedHook.applyFilter(
+      candidates,
+      keyword: keyword,
+      enableSyntax: true,
+      titleMatchOnly: true,
+    );
+    final passedKeys = passed.map(videoUniqueKey).toSet();
+    final dimmedKeys = <String>{};
+    for (final item in candidates) {
+      final k = videoUniqueKey(item);
+      if (!passedKeys.contains(k)) {
+        dimmedKeys.add(k);
+      }
+    }
+    return (candidates: candidates, dimmedKeys: dimmedKeys);
+  }
+
   QualityEvaluationResult? evalQualityFor(SearchVideoItemModel item) {
     final currentRulesVer = BiliQualityRulesUpdater.stateVersion.value;
     if (_qualityEvalRulesVersion != currentRulesVer) {
@@ -211,30 +253,14 @@ class SearchVideoController
             final List<SearchVideoItemModel> filteredList;
             if (useDimmed) {
               // 虚化显示模式：保留所有去重且符合时长的视频，标记未命中语法者以便半透明展示
-              final candidates =
-                  BiliFeedHook.applyFilter(
-                        rawList,
-                        keyword: keyword,
-                        titleMatchOnly: false,
-                        seenVideoIds: _seenVideoIds,
-                      )
-                      .where(
-                        (item) => _matchesDurationFilter(item, targetDuration),
-                      )
-                      .toList();
-              final passed = BiliFeedHook.applyFilter(
-                candidates,
+              final partitioned = partitionDimmedResults(
+                rawList,
                 keyword: keyword,
-                titleMatchOnly: true,
+                targetDuration: targetDuration,
+                seenVideoIds: _seenVideoIds,
               );
-              final passedKeys = passed.map(videoUniqueKey).toSet();
-              for (final item in candidates) {
-                final k = videoUniqueKey(item);
-                if (!passedKeys.contains(k)) {
-                  dimmedVideoKeys.add(k);
-                }
-              }
-              filteredList = candidates;
+              dimmedVideoKeys.addAll(partitioned.dimmedKeys);
+              filteredList = partitioned.candidates;
             } else {
               filteredList =
                   BiliFeedHook.applyFilter(

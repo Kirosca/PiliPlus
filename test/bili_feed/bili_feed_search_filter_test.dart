@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:PiliPlus/bili_feed/model/bili_feed_channel.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
 import 'package:PiliPlus/models/common/search/video_search_type.dart';
+import 'package:PiliPlus/models/search/result.dart';
+import 'package:PiliPlus/pages/search_panel/video/controller.dart';
 import 'package:PiliPlus/pages/search_panel/video/widgets/video_search_filter_sheet.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -774,6 +776,76 @@ void main() {
 
       final defaultChannel = BiliFeedChannel(id: 'ch_def', name: '选推');
       expect(defaultChannel.filterSyntaxEnabled, isTrue);
+    });
+
+    test('虚化显示模式：未命中标题、-排除、#标签、@UP主的视频均保留候选并标为虚化', () {
+      SearchVideoItemModel makeVideo({
+        required String bvid,
+        required String title,
+        String author = '普通UP',
+        String tag = '科技',
+      }) => SearchVideoItemModel.fromJson({
+        'bvid': bvid,
+        'title': title,
+        'author': author,
+        'mid': 1001,
+        'tag': tag,
+        'duration': '05:00',
+        'play': 1000,
+      });
+
+      final items = [
+        makeVideo(
+          bvid: 'BV1hit',
+          title: 'Gemini 实战教程',
+          author: '张三',
+          tag: 'AI,教程',
+        ),
+        makeVideo(
+          bvid: 'BV1fuzzy',
+          title: '大模型对比评测',
+          author: '张三',
+          tag: 'AI,教程',
+        ),
+        makeVideo(
+          bvid: 'BV1excluded',
+          title: 'Gemini 广告推广',
+          author: '张三',
+          tag: 'AI,教程',
+        ),
+        makeVideo(
+          bvid: 'BV1wrongTag',
+          title: 'Gemini 实战教程',
+          author: '张三',
+          tag: '游戏',
+        ),
+        makeVideo(
+          bvid: 'BV1wrongUp',
+          title: 'Gemini 实战教程',
+          author: '李四',
+          tag: 'AI,教程',
+        ),
+      ];
+
+      final res = SearchVideoController.partitionDimmedResults(
+        items,
+        keyword: 'Gemini -广告 #教程 @张三',
+        seenVideoIds: <String>{},
+      );
+
+      expect(res.candidates.map((e) => e.bvid).toList(), [
+        'BV1hit',
+        'BV1fuzzy',
+        'BV1excluded',
+        'BV1wrongTag',
+        'BV1wrongUp',
+      ]);
+      expect(res.dimmedKeys, {
+        'BV1fuzzy',
+        'BV1excluded',
+        'BV1wrongTag',
+        'BV1wrongUp',
+      });
     });
   });
 }
