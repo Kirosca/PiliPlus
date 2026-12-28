@@ -31,10 +31,18 @@ class HomeController extends GetxController
   late final RxString defaultSearch = ''.obs;
   late int lateCheckSearchAt = 0;
 
-  ScrollOrRefreshMixin get controller => tabEntries[tabController.index].ctr();
+  late final ScrollController _emptyScrollController = ScrollController();
+
+  bool get isEmptyTabs => tabEntries.isEmpty;
+
+  ScrollOrRefreshMixin? get _currentController =>
+      (tabEntries.isNotEmpty && tabController.index < tabEntries.length)
+      ? tabEntries[tabController.index].ctr()
+      : null;
 
   @override
-  ScrollController get scrollController => controller.scrollController;
+  ScrollController get scrollController =>
+      _currentController?.scrollController ?? _emptyScrollController;
 
   AccountService accountService = Get.find<AccountService>();
 
@@ -62,13 +70,20 @@ class HomeController extends GetxController
   }
 
   @override
-  void animateToTop() => controller.animateToTop();
+  void animateToTop() => _currentController?.animateToTop();
 
   @override
-  Future<void> onRefresh() => controller.onRefresh();
+  Future<void> onRefresh() => _currentController?.onRefresh() ?? Future.value();
 
   @override
-  Future<void> showRefresh() => controller.showRefresh();
+  Future<void> showRefresh() =>
+      _currentController?.showRefresh() ?? Future.value();
+
+  @override
+  void toTopOrRefresh() {
+    if (isEmptyTabs) return;
+    super.toTopOrRefresh();
+  }
 
   List<HomeTabEntry> _buildTabEntries() {
     final rawSort = GStorage.setting.get(SettingBoxKey.tabBarSort) as List?;
@@ -111,16 +126,6 @@ class HomeController extends GetxController
       }
     }
 
-    if (entries.isEmpty) {
-      entries.add(
-        HomeTabEntry(
-          type: HomeTabType.rcmd,
-          label: HomeTabType.rcmd.label,
-          ctr: HomeTabType.rcmd.ctr,
-          pageBuilder: () => HomeTabType.rcmd.page,
-        ),
-      );
-    }
     return entries;
   }
 
@@ -173,6 +178,7 @@ class HomeController extends GetxController
   void dispose() {
     tabController.removeListener(_onTabChanged);
     tabController.dispose();
+    _emptyScrollController.dispose();
     super.dispose();
   }
 

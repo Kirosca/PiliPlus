@@ -338,7 +338,9 @@ class MainController extends GetxController
 
   bool refreshRecommendations() {
     if (navigationBars[selectedIndex.value] == NavigationBarType.home &&
-        homeController.tabs[homeController.tabController.index] ==
+        homeController.tabEntries.isNotEmpty &&
+        homeController.tabController.index < homeController.tabEntries.length &&
+        homeController.tabEntries[homeController.tabController.index].type ==
             HomeTabType.rcmd) {
       homeController.showRefresh();
       return true;

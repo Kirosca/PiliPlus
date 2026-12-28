@@ -94,22 +94,26 @@ class _HomePageState extends CommonPageState<HomePage>
         children: [
           if (!_mainController.useSideBar && MediaQuery.isPortraitOf(context))
             customAppBar(),
-          tabBar,
-          Expanded(
-            child: onBuild(
-              tabBarView(
-                controller: _homeController.tabController,
-                children: _homeController.tabEntries
-                    .map(
-                      (e) => KeyedSubtree(
-                        key: ValueKey(e.entryKey),
-                        child: e.pageBuilder(),
-                      ),
-                    )
-                    .toList(),
+          if (_homeController.isEmptyTabs)
+            const Expanded(child: SizedBox.shrink())
+          else ...[
+            tabBar,
+            Expanded(
+              child: onBuild(
+                tabBarView(
+                  controller: _homeController.tabController,
+                  children: _homeController.tabEntries
+                      .map(
+                        (e) => KeyedSubtree(
+                          key: ValueKey(e.entryKey),
+                          child: e.pageBuilder(),
+                        ),
+                      )
+                      .toList(),
+                ),
               ),
             ),
-          ),
+          ],
         ],
       );
     });
