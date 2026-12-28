@@ -1,4 +1,4 @@
-param(
+﻿param(
     [ValidateSet('', 'android', 'windows', 'ios', 'macos', 'linux')]
     [string]$Platform = '',
     [string]$Env = '',

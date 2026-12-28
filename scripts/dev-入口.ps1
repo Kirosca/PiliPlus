@@ -1,5 +1,5 @@
 ﻿param(
-    [ValidateSet('', 'desktop', 'phone', 'phone-tcpip', 'emulator', 'patch-android', 'patch-windows', 'check', 'build-windows')]
+    [ValidateSet('', 'desktop', 'phone', 'phone-profile', 'phone-tcpip', 'emulator', 'patch-android', 'patch-windows', 'check', 'build-windows')]
     [string]$Action = '',
     [string]$Env = ''
 )
@@ -37,9 +37,10 @@ if ($Action -eq '') {
     Write-Host '  [6] 环境检查 + 打补丁（Windows）'
     Write-Host '  [7] 仅检查开发环境（不改动）'
     Write-Host '  [8] 编译 Windows Debug 版'
+    Write-Host '  [9] 启动真机测试（Profile 模式，无热重载/独立包名）'
     Write-Host '  [0] 退出'
     Write-Host ''
-    $choice = (Read-Host '请输入 0-8（直接回车默认 1）').Trim()
+    $choice = (Read-Host '请输入 0-9（直接回车默认 1）').Trim()
     switch ($choice) {
         '0' { exit 0 }
         '2' { $Action = 'phone' }
@@ -49,6 +50,7 @@ if ($Action -eq '') {
         '6' { $Action = 'patch-windows' }
         '7' { $Action = 'check' }
         '8' { $Action = 'build-windows' }
+        '9' { $Action = 'phone-profile' }
         default { $Action = 'desktop' }
     }
     Write-Host ''
@@ -57,6 +59,7 @@ if ($Action -eq '') {
 switch ($Action) {
     'desktop'       { Invoke-DevScript 'run-desktop.ps1' }
     'phone'         { Invoke-DevScript 'run-phone.ps1' }
+    'phone-profile' { Invoke-DevScript 'run-phone.ps1' @{ Profile = $true } }
     'phone-tcpip'   { Invoke-DevScript 'run-phone.ps1' @{ TcpIp = $true } }
     'emulator'      { Invoke-DevScript 'run-emulator.ps1' }
     'patch-android' { Invoke-DevScript 'check-and-patch.ps1' @{ Platform = 'android' } }

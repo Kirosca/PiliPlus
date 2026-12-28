@@ -140,6 +140,7 @@ if ($InstallRelease) {
 }
 
 Write-Host ''
+$workDir = Resolve-AsciiWorkDir
 $flutterArgs = @('run', '-d', $target)
 if ($Profile) {
     $flutterArgs += '--profile'
@@ -150,4 +151,10 @@ if ($Profile) {
     Write-Host "Tips: press 'r' for 0.5s Hot Reload, 'R' for Hot Restart, 'q' to quit." -ForegroundColor Green
 }
 Write-Host ''
-& $script:FlutterBin @flutterArgs
+Push-Location $workDir
+try {
+    & $script:FlutterBin @flutterArgs
+    exit $LASTEXITCODE
+} finally {
+    Pop-Location
+}

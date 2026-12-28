@@ -79,6 +79,7 @@ if (-not $Device) {
     $Device = $onlineDevices[0]
 }
 
+$workDir = Resolve-AsciiWorkDir
 $runArgs = @('run', '-d', $Device)
 if ($Release) {
     $runArgs += '--release'
@@ -87,5 +88,10 @@ if ($Release) {
 }
 
 Write-Host "Starting PiliPlus on [$Device]: flutter $($runArgs -join ' ')" -ForegroundColor Green
-& $script:FlutterBin @runArgs
-exit $LASTEXITCODE
+Push-Location $workDir
+try {
+    & $script:FlutterBin @runArgs
+    exit $LASTEXITCODE
+} finally {
+    Pop-Location
+}

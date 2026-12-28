@@ -60,3 +60,44 @@ $script:EmulatorBin = if ($env:ANDROID_HOME) { Join-Path $env:ANDROID_HOME 'emul
 
 Set-Location $script:RepoRoot
 Write-Host "[Env] Profile: $(Split-Path -Leaf $envFile) (Host: $($env:COMPUTERNAME))" -ForegroundColor DarkGray
+
+function Resolve-AsciiWorkDir {
+    if ($script:RepoRoot -notmatch '[^\x00-\x7F]') {
+        return $script:RepoRoot
+    }
+
+    if ($script:TmpDir -and ($script:TmpDir -notmatch '[^\x00-\x7F]')) {
+        $baseDir = $script:TmpDir
+        $linkPath = Join-Path $baseDir 'piliplus_work'
+    } else {
+        $driveRoot = [System.IO.Path]::GetPathRoot($script:RepoRoot)
+        $baseDir = $driveRoot
+        $linkPath = Join-Path $driveRoot '.piliplus_work'
+    }
+
+    if (-not (Test-Path $baseDir)) {
+        New-Item -ItemType Directory -Force -Path $baseDir | Out-Null
+    }
+
+    $normalizedRepo = $script:RepoRoot.TrimEnd('\')
+    if (Test-Path -LiteralPath $linkPath) {
+        $item = Get-Item -LiteralPath $linkPath -Force
+        if (-not ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
+            Write-Host "ERROR: Expected NTFS junction at '$linkPath', but found a regular directory/file." -ForegroundColor Red
+            exit 1
+        }
+        $currentTarget = ''
+        if ($item.Target) {
+            $currentTarget = ($item.Target | Select-Object -First 1).ToString().TrimEnd('\')
+        }
+        if ($currentTarget -ine $normalizedRepo) {
+            cmd /c rmdir "$linkPath" | Out-Null
+            New-Item -ItemType Junction -Path $linkPath -Target $script:RepoRoot | Out-Null
+        }
+    } else {
+        New-Item -ItemType Junction -Path $linkPath -Target $script:RepoRoot | Out-Null
+    }
+
+    Write-Host "[Env] ASCII junction active: $linkPath" -ForegroundColor DarkGray
+    return $linkPath
+}
