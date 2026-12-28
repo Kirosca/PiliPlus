@@ -105,13 +105,33 @@ class VideoCardV extends StatelessWidget {
                   children: [
                     AspectRatio(
                       aspectRatio: Style.aspectRatio,
-                      child: NetworkImgLayer.adaptive(
-                        src: videoItem.cover,
-                        borderRadius: const .vertical(top: .circular(12)),
-                        fadeInDuration:
-                            imageFadeInDuration ??
-                            const Duration(milliseconds: 120),
-                        placeHolder: imagePlaceholder,
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final width = constraints.maxWidth;
+                          final height = constraints.maxHeight;
+                          final fadeDuration =
+                              imageFadeInDuration ??
+                              const Duration(milliseconds: 120);
+                          if (width.isFinite &&
+                              width > 0 &&
+                              height.isFinite &&
+                              height > 0) {
+                            return NetworkImgLayer(
+                              src: videoItem.cover,
+                              width: width,
+                              height: height,
+                              borderRadius: const .vertical(top: .circular(12)),
+                              fadeInDuration: fadeDuration,
+                              placeHolder: imagePlaceholder,
+                            );
+                          }
+                          return NetworkImgLayer.adaptive(
+                            src: videoItem.cover,
+                            borderRadius: const .vertical(top: .circular(12)),
+                            fadeInDuration: fadeDuration,
+                            placeHolder: imagePlaceholder,
+                          );
+                        },
                       ),
                     ),
                     if (qualityBadge case final qBadge?)

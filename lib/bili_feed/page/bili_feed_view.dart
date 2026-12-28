@@ -928,6 +928,9 @@ class _BiliFeedPageState extends State<BiliFeedPage>
           }
           return HttpError(onReload: controller.onReload);
         }
+        Widget buildCalmPlaceholder() => ColoredBox(
+          color: colorScheme.onInverseSurface.withValues(alpha: 0.35),
+        );
         if (localSearchActive) {
           final localRes = controller.queryLocalStock(
             response,
@@ -970,9 +973,6 @@ class _BiliFeedPageState extends State<BiliFeedPage>
               ),
             );
           }
-          Widget buildCalmPlaceholder() => ColoredBox(
-            color: colorScheme.onInverseSurface.withValues(alpha: 0.35),
-          );
           final itemKeys = <Key, int>{};
           for (int i = 0; i < localRes.results.length; i++) {
             itemKeys[ValueKey(_itemWidgetKey(localRes.results[i], i))] = i;
@@ -986,7 +986,6 @@ class _BiliFeedPageState extends State<BiliFeedPage>
                 return VideoCardV(
                   key: ValueKey(_itemWidgetKey(item, index)),
                   videoItem: item,
-                  imageFadeInDuration: Duration.zero,
                   imagePlaceholder: buildCalmPlaceholder,
                   qualityBadge: showQualityBadge
                       ? QualityBadge.fromData(
@@ -1103,6 +1102,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
                 return VideoCardV(
                   key: ValueKey(_itemWidgetKey(item, actualIndex)),
                   videoItem: item,
+                  imagePlaceholder: buildCalmPlaceholder,
                   qualityBadge: showQualityBadge
                       ? QualityBadge.fromData(
                           QualityVideoData.fromFeedItem(item),
@@ -1118,6 +1118,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
                 return VideoCardV(
                   key: ValueKey(_itemWidgetKey(item, index)),
                   videoItem: item,
+                  imagePlaceholder: buildCalmPlaceholder,
                   qualityBadge: showQualityBadge
                       ? QualityBadge.fromData(
                           QualityVideoData.fromFeedItem(item),
