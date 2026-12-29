@@ -255,7 +255,7 @@ class VideoCardV extends StatelessWidget {
   // 竖版卡片底栏微调：直接写像素数 Offset(左右, 上下)，负值=左/上，正值=右/下（底层自动按字体与缩放自适应）
   static const Offset _danmakuIconOffset = Offset.zero;
   static const Offset _danmakuTextOffset = Offset.zero;
-  static const Offset _pubdateOffset = Offset(1, 2);
+  static const Offset _pubdateOffset = Offset(1, 0);
 
   Widget videoStat(ThemeData theme) {
     final statWidgets = <Widget>[
