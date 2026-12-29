@@ -252,7 +252,7 @@ class VideoCardV extends StatelessWidget {
   static final shortFormat = DateFormat('M-d');
   static final longFormat = DateFormat('yy-M-d');
 
-  // 竖版卡片底栏微调：Offset(左右, 上下)，负值=左/上，正值=右/下（如 Offset(0, -0.5)）
+  // 竖版卡片底栏微调：直接写像素数 Offset(左右, 上下)，负值=左/上，正值=右/下（底层自动按字体与缩放自适应）
   static const Offset _danmakuIconOffset = Offset.zero;
   static const Offset _danmakuTextOffset = Offset.zero;
   static const Offset _pubdateOffset = Offset(1, 2);
@@ -275,24 +275,6 @@ class VideoCardV extends StatelessWidget {
     ];
     if (videoItem is RcmdVideoItemModel ||
         (videoItem.pubdate != null && videoItem.pubdate != 0)) {
-      Widget pubdateWidget = OpticallyCenteredText(
-        DateFormatUtils.dateFormat(
-          videoItem.pubdate,
-          short: shortFormat,
-          long: longFormat,
-        ),
-        maxLines: 1,
-        style: TextStyle(
-          fontSize: theme.textTheme.labelSmall!.fontSize,
-          color: theme.colorScheme.outline.withValues(alpha: 0.8),
-        ),
-      );
-      if (_pubdateOffset != Offset.zero) {
-        pubdateWidget = Transform.translate(
-          offset: _pubdateOffset,
-          child: pubdateWidget,
-        );
-      }
       return Row(
         children: [
           Expanded(
@@ -306,7 +288,19 @@ class VideoCardV extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 4),
-          pubdateWidget,
+          OpticallyCenteredText(
+            DateFormatUtils.dateFormat(
+              videoItem.pubdate,
+              short: shortFormat,
+              long: longFormat,
+            ),
+            maxLines: 1,
+            offset: _pubdateOffset,
+            style: TextStyle(
+              fontSize: theme.textTheme.labelSmall!.fontSize,
+              color: theme.colorScheme.outline.withValues(alpha: 0.8),
+            ),
+          ),
           const SizedBox(width: 2),
         ],
       );
