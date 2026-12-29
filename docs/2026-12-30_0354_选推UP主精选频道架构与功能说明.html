@@ -1,0 +1,1633 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      const saved = localStorage.getItem('pilipick-doc-color-scheme');
+      if (saved === 'light' || saved === 'dark') {
+        document.querySelector('meta[name="color-scheme"]').content = saved;
+      }
+    } catch (_) {}
+  </script>
+  <title>选推「UP 主精选」频道架构与功能说明（2026-12-30）</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: light-dark(#f4f7fb, #0b1120);
+      --surface: light-dark(#ffffff, #111827);
+      --surface-alt: light-dark(#f1f5f9, #1e293b);
+      --surface-elev: light-dark(#f8fafc, #172033);
+      --border: light-dark(#e2e8f0, #293548);
+      --border-strong: light-dark(#cbd5e1, #3b4b63);
+      --text: light-dark(#0f172a, #f1f5f9);
+      --text-sub: light-dark(#475569, #cbd5e1);
+      --text-muted: light-dark(#64748b, #94a3b8);
+
+      --accent: light-dark(#0284c7, #38bdf8);
+      --accent-strong: light-dark(#0369a1, #0ea5e9);
+      --accent-bg: light-dark(#e0f2fe, rgba(56, 189, 248, 0.14));
+      --accent-border: light-dark(#bae6fd, rgba(56, 189, 248, 0.35));
+
+      --violet: light-dark(#6d28d9, #a78bfa);
+      --violet-bg: light-dark(#ede9fe, rgba(167, 139, 250, 0.14));
+      --violet-border: light-dark(#ddd6fe, rgba(167, 139, 250, 0.35));
+
+      --ok: light-dark(#15803d, #4ade80);
+      --ok-bg: light-dark(#dcfce7, rgba(74, 222, 128, 0.14));
+      --ok-border: light-dark(#bbf7d0, rgba(74, 222, 128, 0.35));
+
+      --warn: light-dark(#b45309, #fbbf24);
+      --warn-bg: light-dark(#fef3c7, rgba(251, 191, 36, 0.14));
+      --warn-border: light-dark(#fde68a, rgba(251, 191, 36, 0.35));
+
+      --err: light-dark(#b91c1c, #f87171);
+      --err-bg: light-dark(#fee2e2, rgba(248, 113, 113, 0.14));
+      --err-border: light-dark(#fecaca, rgba(248, 113, 113, 0.35));
+
+      --shadow: light-dark(0 6px 24px rgba(15, 23, 42, 0.06), 0 10px 28px rgba(0, 0, 0, 0.38));
+      --radius: 14px;
+      --radius-sm: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) {
+      color-scheme: dark;
+    }
+    :root:has(> head > meta[name="color-scheme"][content="light"]) {
+      color-scheme: light;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Sticky Topbar */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: color-mix(in srgb, var(--surface) 88%, transparent);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      min-height: 60px;
+      padding: 8px 0;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 15px;
+    }
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent), var(--violet));
+      box-shadow: 0 0 0 4px var(--accent-bg);
+    }
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    nav a {
+      color: var(--text-sub);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 4px 6px;
+      border-radius: 6px;
+      transition: color 0.15s, background 0.15s;
+    }
+    nav a:hover {
+      color: var(--accent);
+      background: var(--surface-alt);
+    }
+    .theme-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .theme-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .theme-btn .opt-light { display: none; }
+    .theme-btn .opt-dark { display: inline-flex; align-items: center; gap: 5px; }
+    @media (prefers-color-scheme: dark) {
+      :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-btn .opt-light {
+        display: inline-flex; align-items: center; gap: 5px;
+      }
+      :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-btn .opt-dark {
+        display: none;
+      }
+    }
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-btn .opt-light {
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-btn .opt-dark {
+      display: none;
+    }
+
+    main { padding: 28px 0 72px; }
+
+    /* Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.45;
+      white-space: nowrap;
+    }
+    .badge-accent { background: var(--accent-bg); color: var(--accent); border: 1px solid var(--accent-border); }
+    .badge-violet { background: var(--violet-bg); color: var(--violet); border: 1px solid var(--violet-border); }
+    .badge-ok { background: var(--ok-bg); color: var(--ok); border: 1px solid var(--ok-border); }
+    .badge-warn { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn-border); }
+    .badge-err { background: var(--err-bg); color: var(--err); border: 1px solid var(--err-border); }
+    .badge-muted { background: var(--surface-alt); color: var(--text-sub); border: 1px solid var(--border); }
+
+    /* Hero */
+    .hero {
+      position: relative;
+      overflow: hidden;
+      background:
+        radial-gradient(620px 260px at 92% -10%, var(--accent-bg), transparent 70%),
+        radial-gradient(520px 240px at 5% 110%, var(--violet-bg), transparent 70%),
+        var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px 30px;
+      box-shadow: var(--shadow);
+      margin-bottom: 24px;
+    }
+    .hero-meta {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .hero h1 {
+      margin: 0 0 10px;
+      font-size: clamp(22px, 3vw, 28px);
+      line-height: 1.3;
+      letter-spacing: -0.02em;
+    }
+    .hero p {
+      margin: 0;
+      color: var(--text-sub);
+      max-width: 780px;
+      font-size: 14.5px;
+    }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+      gap: 14px;
+      margin-top: 22px;
+    }
+    .kpi {
+      background: color-mix(in srgb, var(--surface-elev) 85%, transparent);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 14px 16px;
+    }
+    .kpi-val {
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1.25;
+      color: var(--text);
+    }
+    .kpi-val.accent { color: var(--accent); }
+    .kpi-val.ok { color: var(--ok); }
+    .kpi-val.violet { color: var(--violet); }
+    .kpi-label {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-sub);
+      margin-top: 4px;
+    }
+    .kpi-sub {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    /* Section Card */
+    section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px 26px;
+      margin-bottom: 22px;
+      box-shadow: var(--shadow);
+      scroll-margin-top: 76px;
+    }
+    .sec-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .sec-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+    }
+    .sec-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      background: var(--accent-bg);
+      color: var(--accent);
+      font-size: 13px;
+      font-weight: 800;
+    }
+    .sec-desc {
+      margin: 0 0 18px;
+      color: var(--text-sub);
+      font-size: 13.5px;
+    }
+
+    /* Comparison Cards */
+    .compare-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--surface-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 18px;
+    }
+    .card.good {
+      border-color: var(--ok-border);
+      background: color-mix(in srgb, var(--ok-bg) 35%, var(--surface));
+    }
+    .card.warn {
+      border-color: var(--warn-border);
+      background: color-mix(in srgb, var(--warn-bg) 30%, var(--surface));
+    }
+    .card h3 {
+      margin: 0 0 10px;
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .clean-list {
+      margin: 0;
+      padding-left: 18px;
+      color: var(--text-sub);
+    }
+    .clean-list li { margin-bottom: 6px; }
+    .clean-list strong { color: var(--text); }
+
+    /* Visual Phone Mockup Storyboard */
+    .storyboard {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(235px, 1fr));
+      gap: 16px;
+      margin-top: 8px;
+    }
+    .phone-step {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .step-caption {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 13.5px;
+    }
+    .step-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .phone {
+      flex: 1;
+      background: var(--bg);
+      border: 2px solid var(--border-strong);
+      border-radius: 22px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      min-height: 318px;
+      position: relative;
+    }
+    .phone-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 700;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+    }
+    .phone-icons {
+      display: inline-flex;
+      gap: 6px;
+      color: var(--text-muted);
+      font-weight: 600;
+      font-size: 11px;
+    }
+    .mock-seg {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 2px;
+      font-size: 11.5px;
+      font-weight: 600;
+      text-align: center;
+    }
+    .mock-seg span { padding: 4px 6px; border-radius: 999px; color: var(--text-sub); }
+    .mock-seg .active { background: var(--accent); color: #fff; }
+    .mock-input {
+      border: 1px solid var(--accent-border);
+      background: var(--surface);
+      border-radius: 8px;
+      padding: 7px 9px;
+      font-size: 12px;
+      color: var(--text);
+    }
+    .mock-hint {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.45;
+    }
+    .mock-tile {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 7px 9px;
+      font-size: 11.5px;
+    }
+    .mock-tile.hidden-hint {
+      border-style: dashed;
+      background: transparent;
+      color: var(--text-muted);
+      text-decoration: line-through;
+      justify-content: center;
+      padding: 5px 8px;
+      font-size: 11px;
+    }
+    .mock-avatar {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+      color: #fff;
+      flex-shrink: 0;
+    }
+    .mock-row-left {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+    .mock-name {
+      font-weight: 600;
+      font-size: 11.5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .mock-sub {
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+    .mock-btn {
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 600;
+      background: var(--accent-bg);
+      color: var(--accent);
+      white-space: nowrap;
+    }
+    .mock-btn.done {
+      background: var(--surface-alt);
+      color: var(--text-muted);
+    }
+    .mock-switch {
+      width: 26px;
+      height: 15px;
+      border-radius: 999px;
+      background: var(--ok);
+      position: relative;
+      flex-shrink: 0;
+    }
+    .mock-switch::after {
+      content: "";
+      position: absolute;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: #fff;
+      top: 2px;
+      right: 2px;
+    }
+    .mock-fab {
+      margin-top: auto;
+      align-self: flex-end;
+      background: var(--accent);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 6px 11px;
+      border-radius: 12px;
+      box-shadow: 0 4px 10px color-mix(in srgb, var(--accent) 30%, transparent);
+    }
+    .mock-feed-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+    }
+    .mock-vcard {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      overflow: hidden;
+    }
+    .mock-thumb {
+      height: 54px;
+      padding: 4px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: linear-gradient(135deg, #1e293b, #334155);
+      color: #fff;
+      font-size: 9px;
+    }
+    .mock-qbadge {
+      align-self: flex-start;
+      padding: 1px 5px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 8.5px;
+    }
+    .q-gold { background: #d97706; color: #fff; }
+    .q-blue { background: #0284c7; color: #fff; }
+    .q-cyan { background: #0d9488; color: #fff; }
+    .mock-dur {
+      align-self: flex-end;
+      background: rgba(0, 0, 0, 0.65);
+      padding: 0 4px;
+      border-radius: 3px;
+      font-size: 8.5px;
+    }
+    .mock-vbody {
+      padding: 5px 6px;
+    }
+    .mock-vtitle {
+      font-size: 10px;
+      font-weight: 600;
+      line-height: 1.3;
+      height: 26px;
+      overflow: hidden;
+    }
+    .mock-vmeta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 9px;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+    .mock-tabs {
+      display: flex;
+      gap: 10px;
+      font-size: 11px;
+      color: var(--text-muted);
+      padding-bottom: 4px;
+      border-bottom: 1px solid var(--border);
+    }
+    .mock-tabs .cur {
+      color: var(--accent);
+      font-weight: 700;
+      border-bottom: 2px solid var(--accent);
+      padding-bottom: 2px;
+    }
+
+    /* SVG Diagram Container */
+    .diagram-box {
+      background: var(--surface-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 16px;
+      overflow-x: auto;
+    }
+    .diagram-box svg {
+      display: block;
+      width: 100%;
+      min-width: 780px;
+      height: auto;
+    }
+
+    /* Interactive Batch Simulator */
+    .sim-toolbar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .sim-btn {
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text-sub);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .sim-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .sim-btn[aria-pressed="true"] {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .sim-layout {
+      display: grid;
+      grid-template-columns: 1fr 1.25fr;
+      gap: 16px;
+    }
+    @media (max-width: 820px) {
+      .sim-layout { grid-template-columns: 1fr; }
+    }
+    .sim-panel {
+      background: var(--surface-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 16px;
+    }
+    .sim-panel h4 {
+      margin: 0 0 10px;
+      font-size: 13.5px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .quota-row {
+      margin-bottom: 10px;
+    }
+    .quota-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      margin-bottom: 4px;
+    }
+    .quota-track {
+      height: 10px;
+      border-radius: 999px;
+      background: var(--surface-alt);
+      overflow: hidden;
+    }
+    .quota-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.3s ease;
+    }
+    .sim-feed-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+      gap: 8px;
+    }
+    .sim-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 11.5px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .sim-item-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+    .sim-up-tag {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 999px;
+      color: #fff;
+    }
+    .sim-time {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--text-muted);
+    }
+    .sim-note {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: var(--accent-bg);
+      border: 1px solid var(--accent-border);
+      color: var(--text);
+      font-size: 12.5px;
+    }
+
+    /* Responsive Accessible Tables (Modern Web Guidance) */
+    .table-wrapper {
+      overflow: auto;
+      max-inline-size: 100%;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      container-type: inline-size;
+    }
+    table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 13px;
+    }
+    caption {
+      text-align: left;
+      padding: 10px 14px;
+      font-weight: 700;
+      font-size: 13px;
+      color: var(--text-sub);
+      background: var(--surface-alt);
+      border-bottom: 1px solid var(--border);
+    }
+    thead th {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 1;
+      text-align: left;
+      padding: 10px 12px;
+      background: var(--surface-alt);
+      color: var(--text-sub);
+      font-weight: 700;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    tbody th, tbody td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    tbody th {
+      text-align: left;
+      font-weight: 600;
+      color: var(--text);
+      background: var(--surface);
+    }
+    tbody tr:last-child th, tbody tr:last-child td { border-bottom: none; }
+    tbody tr.highlight-row th, tbody tr.highlight-row td {
+      background: color-mix(in srgb, var(--ok-bg) 35%, var(--surface));
+    }
+
+    @container (width < 640px) {
+      table, thead, tbody, tr, th, td { display: block; }
+      thead { display: none; }
+      tbody tr {
+        margin: 10px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        overflow: hidden;
+      }
+      tbody th {
+        background: var(--surface-alt);
+        border-bottom: 1px solid var(--border);
+      }
+      tbody td {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        border-bottom: 1px solid var(--border);
+      }
+      tbody td::before {
+        content: attr(data-label);
+        font-weight: 600;
+        color: var(--text-muted);
+        flex-shrink: 0;
+      }
+    }
+
+    /* Code & Schema */
+    code {
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+    }
+    pre {
+      margin: 0;
+      padding: 14px 16px;
+      border-radius: var(--radius-sm);
+      background: light-dark(#0f172a, #020617);
+      color: #e2e8f0;
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.6;
+      overflow-x: auto;
+      border: 1px solid var(--border);
+    }
+    .code-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 16px;
+    }
+
+    /* File Cards */
+    .file-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 12px;
+    }
+    .file-card {
+      background: var(--surface-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px 14px;
+    }
+    .file-path {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--accent);
+      word-break: break-all;
+      margin-bottom: 5px;
+    }
+    .file-desc {
+      font-size: 12.5px;
+      color: var(--text-sub);
+    }
+
+    footer {
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 12px;
+      padding: 12px 0 36px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap topbar">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>PiliPick · 选推「UP 主精选」频道说明</span>
+        <span class="badge badge-ok">v2.2.2-v5 已落地</span>
+      </div>
+      <nav aria-label="页面导航">
+        <a href="#arch-choice">架构决策</a>
+        <a href="#ui-flow">交互原型</a>
+        <a href="#pipeline">数据流图</a>
+        <a href="#simulator">混排模拟</a>
+        <a href="#api-quality">接口与品质</a>
+        <a href="#files-test">代码与验证</a>
+        <button type="button" class="theme-btn" id="themeToggle" aria-label="切换浅色或深色主题">
+          <span class="opt-dark">🌙 深色模式</span>
+          <span class="opt-light">☀️ 浅色模式</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- Hero -->
+    <div class="hero">
+      <div class="hero-meta">
+        <span class="badge badge-accent">2026-12-30</span>
+        <span class="badge badge-violet">Commit 36ffbb02f</span>
+        <span class="badge badge-ok">Branch: dev-sync-2.2.2</span>
+        <span class="badge badge-muted">归档探索分支: origin/feat/up主空间直连</span>
+      </div>
+      <h1>选推「UP 主精选」独立频道架构与功能说明</h1>
+      <p>
+        对标 NewPipe Channel Groups / X Lists，在 PiliPick 多选推频道体系中新增<strong>频道级二选一</strong>：
+        <strong>「关键词选推」</strong>与<strong>「UP 主精选」</strong>。UP 主精选频道通过搜索点选头像持久化 <code>mid</code>，
+        直连 B 站空间投稿 gRPC（<code>SpaceGrpc.searchArchive</code>），实现全量投稿不漏片、突破通用搜索 50 页天花板、
+        满血接入视频品质评分与「仅精选」过滤，并以「均衡配额 + 批内发布时间倒序」防止日更号刷屏。
+      </p>
+
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="kpi-val accent">2 种频道</div>
+          <div class="kpi-label">频道级清晰分治</div>
+          <div class="kpi-sub">关键词选推 / UP 主精选，零配置冲突</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-val ok">0 次反查</div>
+          <div class="kpi-label">持久化 UID (mid)</div>
+          <div class="kpi-sub">搜头像点选入库，不怕输错与改名</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-val violet">无 50 页上限</div>
+          <div class="kpi-label">直连空间 gRPC</div>
+          <div class="kpi-sub">支持一路往回补老档，自带置顶容错</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-val ok">5 维满血</div>
+          <div class="kpi-label">品质徽章 &amp; 仅精选</div>
+          <div class="kpi-sub">播/赞/藏/评/弹/分区全齐，附带币/转</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-val">156 / 156</div>
+          <div class="kpi-label">自动化测试全绿</div>
+          <div class="kpi-sub">含 6 项新增单测与端到端 UI 测试</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Section 1: Architecture Decision -->
+    <section id="arch-choice">
+      <div class="sec-head">
+        <h2 class="sec-title"><span class="sec-num">1</span>为什么做成「频道级二选一」而非隐式语法分流？</h2>
+        <span class="badge badge-violet">产品与心智模型</span>
+      </div>
+      <p class="sec-desc">
+        早期探索曾在通用关键词规则中尝试识别 <code>@"UP主名"</code> 自动分流至空间 gRPC（代码保留在 <code>origin/feat/up主空间直连</code>）。
+        经实测与产品对比，最终升级为更清晰的<strong>频道级二选一</strong>，彻底消除隐式特例和外层配置打架。
+      </p>
+      <div class="compare-grid">
+        <div class="card warn">
+          <h3>
+            <span>⚠️ 旧探索：隐式 @"UP主" 语法分流</span>
+            <span class="badge badge-warn">仅存档分支</span>
+          </h3>
+          <ul class="clean-list">
+            <li><strong>隐藏条件过多</strong>：必须同时满足“开语法 + 单引号 <code>@</code> + 无 <code>|</code> + 无 <code>#tag</code> + 全部分区 + 默认/新发布排序”才触发，用户记忆负担高。</li>
+            <li><strong>排序语义突变</strong>：同样在「默认排序」下，不加引号走综合热度，加了引号突然变成时间倒序；换个分区又切回通用搜索。</li>
+            <li><strong>依赖名字反查</strong>：运行时需调用户搜索接口反查 <code>mid</code>，遇到 UP 主改名或重名存在不确定性。</li>
+          </ul>
+        </div>
+        <div class="card good">
+          <h3>
+            <span>✅ 最终方案：独立「UP 主精选」频道类型</span>
+            <span class="badge badge-ok">正式合入 v5</span>
+          </h3>
+          <ul class="clean-list">
+            <li><strong>零冲突、所见即所得</strong>：UP 主频道设置页直接隐藏「筛选语法」「搜索排序」「主分区」，只展示 100% 原生支持的「仅精选」「时间/时长筛选」与 UP 主列表。</li>
+            <li><strong>极简零打字录入</strong>：搜索 UP 主看头像与粉丝数直接点选加入，持久化保存 <code>mid</code> + 头像，不怕输错名也不怕 UP 主改名。</li>
+            <li><strong>搜索页保持纯净</strong>：搜索页不掺杂隐式分流特例；现有「关键词频道」逻辑与历史数据 100% 原样保留。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2: Interactive Visual UI Storyboard -->
+    <section id="ui-flow">
+      <div class="sec-head">
+        <h2 class="sec-title"><span class="sec-num">2</span>核心交互全流程可视化原型</h2>
+        <span class="badge badge-accent">4 步闭环体验</span>
+      </div>
+      <p class="sec-desc">
+        从「选推频道管理」创建 UP 主频道到首页直接开刷，全流程 4 个界面状态保持极简克制，不给关键词频道增加任何额外步骤。
+      </p>
+      <div class="storyboard">
+        <!-- Phone 1 -->
+        <div class="phone-step">
+          <div class="step-caption"><span class="step-pill">1</span>新建弹窗二选一</div>
+          <div class="phone" aria-label="新建选推频道弹窗示意">
+            <div class="phone-bar">
+              <span>新建选推频道</span>
+              <span class="phone-icons">BiliFeedChannelsPage</span>
+            </div>
+            <div class="mock-seg">
+              <span>🔍 关键词</span>
+              <span class="active">👤 UP主</span>
+            </div>
+            <div class="mock-hint">搜索点选喜欢的 UP 主，直连拉取其全量投稿</div>
+            <div class="mock-input">追更</div>
+            <div class="mock-hint">频道名称（显示在首页顶部 Tab，最多 5 字）</div>
+            <div style="margin-top:auto; display:flex; justify-content:flex-end; gap:8px;">
+              <span class="mock-btn done">取消</span>
+              <span class="mock-btn" style="background:var(--accent);color:#fff;">创建 → 自动进入设置页</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Phone 2 -->
+        <div class="phone-step">
+          <div class="step-caption"><span class="step-pill">2</span>UP 主专属设置页</div>
+          <div class="phone" aria-label="UP主管理设置页示意">
+            <div class="phone-bar">
+              <span>追更 - UP 主管理</span>
+              <span class="phone-icons">🏠 🗂 ⋮</span>
+            </div>
+            <div class="mock-tile hidden-hint">已隐藏：筛选语法 / 排序方式 / 主分区 / 重置默认</div>
+            <div class="mock-tile">
+              <span>✅ <strong>仅精选</strong> <span class="mock-sub">仅展示精选品级</span></span>
+              <span class="mock-switch"></span>
+            </div>
+            <div class="mock-tile">
+              <span>🎛 <strong>内容筛选</strong> <span class="mock-sub">仅时间 + 时长</span></span>
+              <span class="mock-sub">›</span>
+            </div>
+            <div class="mock-tile">
+              <div class="mock-row-left">
+                <span class="mock-avatar" style="background:#0284c7;">影</span>
+                <div>
+                  <div class="mock-name">影视飓风</div>
+                  <div class="mock-sub">UID: 946974</div>
+                </div>
+              </div>
+              <span class="mock-switch"></span>
+            </div>
+            <div class="mock-tile">
+              <div class="mock-row-left">
+                <span class="mock-avatar" style="background:#7c3aed;">一</span>
+                <div>
+                  <div class="mock-name">一数</div>
+                  <div class="mock-sub">UID: 20165629</div>
+                </div>
+              </div>
+              <span class="mock-switch"></span>
+            </div>
+            <div class="mock-fab">+ 添加 UP 主</div>
+          </div>
+        </div>
+
+        <!-- Phone 3 -->
+        <div class="phone-step">
+          <div class="step-caption"><span class="step-pill">3</span>搜索点选 UP 主底窗</div>
+          <div class="phone" aria-label="添加UP主搜索弹窗示意">
+            <div class="phone-bar">
+              <span>添加 UP 主</span>
+              <span class="phone-icons">✕</span>
+            </div>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <div class="mock-input" style="flex:1; padding:5px 8px;">🔍 影视飓风</div>
+              <span class="mock-btn">搜索</span>
+            </div>
+            <div class="mock-tile">
+              <div class="mock-row-left">
+                <span class="mock-avatar" style="background:#0284c7;">影</span>
+                <div style="min-width:0;">
+                  <div class="mock-name">影视飓风</div>
+                  <div class="mock-sub">粉丝 1000万 · 投稿 954</div>
+                </div>
+              </div>
+              <span class="mock-btn done">已添加</span>
+            </div>
+            <div class="mock-tile">
+              <div class="mock-row-left">
+                <span class="mock-avatar" style="background:#0d9488;">T</span>
+                <div style="min-width:0;">
+                  <div class="mock-name">飓多多StormCrew</div>
+                  <div class="mock-sub">粉丝 180万 · 投稿 312</div>
+                </div>
+              </div>
+              <span class="mock-btn">添加</span>
+            </div>
+            <div class="mock-hint" style="margin-top:auto;">
+              点选即刻持久化 <code>upMid</code> 与头像，支持连续添加多个 UP 主，点击外部遮罩即可关闭。
+            </div>
+          </div>
+        </div>
+
+        <!-- Phone 4 -->
+        <div class="phone-step">
+          <div class="step-caption"><span class="step-pill">4</span>首页 UP 主精选流</div>
+          <div class="phone" aria-label="首页UP主精选Tab示意">
+            <div class="mock-tabs">
+              <span>学习</span>
+              <span class="cur">追更</span>
+              <span>直播</span>
+              <span>推荐</span>
+            </div>
+            <div class="mock-feed-grid">
+              <div class="mock-vcard">
+                <div class="mock-thumb">
+                  <span class="mock-qbadge q-gold">🏆 殿堂神作 · 94</span>
+                  <span class="mock-dur">18:42</span>
+                </div>
+                <div class="mock-vbody">
+                  <div class="mock-vtitle">影视飓风2026相机颁奖！</div>
+                  <div class="mock-vmeta"><span>影视飓风</span><span>12-30</span></div>
+                </div>
+              </div>
+              <div class="mock-vcard">
+                <div class="mock-thumb" style="background:linear-gradient(135deg,#1e3a5f,#0f766e);">
+                  <span class="mock-qbadge q-blue">💡 硬核干货 · 88</span>
+                  <span class="mock-dur">53:38</span>
+                </div>
+                <div class="mock-vbody">
+                  <div class="mock-vtitle">【零基础】三角函数全串讲</div>
+                  <div class="mock-vmeta"><span>一数</span><span>12-28</span></div>
+                </div>
+              </div>
+              <div class="mock-vcard">
+                <div class="mock-thumb" style="background:linear-gradient(135deg,#312e81,#4338ca);">
+                  <span class="mock-qbadge q-cyan">⭐ 高口碑佳作 · 81</span>
+                  <span class="mock-dur">24:15</span>
+                </div>
+                <div class="mock-vbody">
+                  <div class="mock-vtitle">和Links徒步三天拍最长一期</div>
+                  <div class="mock-vmeta"><span>影视飓风</span><span>12-25</span></div>
+                </div>
+              </div>
+              <div class="mock-vcard">
+                <div class="mock-thumb" style="background:linear-gradient(135deg,#3f3f46,#52525b);">
+                  <span class="mock-qbadge q-gold">🏆 殿堂神作 · 92</span>
+                  <span class="mock-dur">31:08</span>
+                </div>
+                <div class="mock-vbody">
+                  <div class="mock-vtitle">高中物理必修一基础全集</div>
+                  <div class="mock-vmeta"><span>一数</span><span>12-20</span></div>
+                </div>
+              </div>
+            </div>
+            <div style="margin-top:auto; display:flex; align-items:center; gap:6px;">
+              <span class="badge badge-muted" style="font-size:10.5px;">🎛 ↻ 悬浮胶囊</span>
+              <span class="mock-sub">均衡配额 · 批内最新倒序</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: Architecture Pipeline SVG -->
+    <section id="pipeline">
+      <div class="sec-head">
+        <h2 class="sec-title"><span class="sec-num">3</span>端到端数据流与风控调度架构图</h2>
+        <span class="badge badge-ok">复用调度器 &amp; 0 额外反查</span>
+      </div>
+      <p class="sec-desc">
+        UP 主频道完整接入既有 <code>BiliFeedRequestScheduler</code> 串行调度、配额轮转、磁盘缓存与品质评分管道；
+        与关键词频道仅在最底层的「单页数据源拉取」分叉，保证架构高度复用且互不污染。
+      </p>
+      <div class="diagram-box">
+        <svg viewBox="0 0 980 390" role="img" aria-label="UP主精选频道端到端数据流架构图" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor" opacity="0.65"/>
+            </marker>
+          </defs>
+
+          <!-- Background Lanes -->
+          <rect x="12" y="14" width="956" height="104" rx="12" fill="var(--surface)" stroke="var(--border)" stroke-width="1.2"/>
+          <text x="28" y="36" fill="var(--text-muted)" font-size="11.5" font-weight="700">配置与录入层（仅在添加 UP 主时调 1 次用户搜索，后续刷流 0 反查）</text>
+
+          <rect x="12" y="134" width="956" height="122" rx="12" fill="var(--surface)" stroke="var(--accent-border)" stroke-width="1.4"/>
+          <text x="28" y="156" fill="var(--accent)" font-size="11.5" font-weight="700">拉取与防风控调度层（BiliFeedController + BiliFeedRequestScheduler）</text>
+
+          <rect x="12" y="272" width="956" height="104" rx="12" fill="var(--surface)" stroke="var(--ok-border)" stroke-width="1.4"/>
+          <text x="28" y="294" fill="var(--ok)" font-size="11.5" font-weight="700">本地净化、混排与渲染层（质量保障 + 断点续翻持久化）</text>
+
+          <!-- Row 1 Nodes -->
+          <g transform="translate(28,48)">
+            <rect width="195" height="54" rx="9" fill="var(--surface-alt)" stroke="var(--border-strong)"/>
+            <text x="12" y="23" fill="var(--text)" font-size="12.5" font-weight="700">BiliFeedChannelsPage</text>
+            <text x="12" y="41" fill="var(--text-muted)" font-size="11">新建二选一 → channelType: upSpace</text>
+          </g>
+          <g transform="translate(268,48)">
+            <rect width="205" height="54" rx="9" fill="var(--surface-alt)" stroke="var(--border-strong)"/>
+            <text x="12" y="23" fill="var(--text)" font-size="12.5" font-weight="700">BiliFeedSettingPage</text>
+            <text x="12" y="41" fill="var(--text-muted)" font-size="11">搜索 UP 主底窗 · 仅时间/时长/仅精选</text>
+          </g>
+          <g transform="translate(518,48)">
+            <rect width="205" height="54" rx="9" fill="var(--accent-bg)" stroke="var(--accent-border)"/>
+            <text x="12" y="23" fill="var(--accent)" font-size="12.5" font-weight="700">BiliUpSpaceService.searchUsers</text>
+            <text x="12" y="41" fill="var(--text-sub)" font-size="11">SearchType.bili_user → 头像/粉丝</text>
+          </g>
+          <g transform="translate(768,48)">
+            <rect width="184" height="54" rx="9" fill="var(--violet-bg)" stroke="var(--violet-border)"/>
+            <text x="12" y="23" fill="var(--violet)" font-size="12.5" font-weight="700">Hive GStorage.setting</text>
+            <text x="12" y="41" fill="var(--text-sub)" font-size="11">持久化 upMid / upFace / 页码</text>
+          </g>
+
+          <!-- Row 1 Arrows -->
+          <line x1="223" y1="75" x2="264" y2="75" stroke="var(--text-muted)" stroke-width="1.6" marker-end="url(#arrow)"/>
+          <line x1="473" y1="75" x2="514" y2="75" stroke="var(--text-muted)" stroke-width="1.6" marker-end="url(#arrow)"/>
+          <line x1="723" y1="75" x2="764" y2="75" stroke="var(--text-muted)" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+          <!-- Row 2 Nodes -->
+          <g transform="translate(28,172)">
+            <rect width="195" height="66" rx="9" fill="var(--surface-alt)" stroke="var(--border-strong)"/>
+            <text x="12" y="24" fill="var(--text)" font-size="12.5" font-weight="700">跨频道串行调度器</text>
+            <text x="12" y="42" fill="var(--text-muted)" font-size="11">BiliFeedRequestScheduler</text>
+            <text x="12" y="57" fill="var(--text-muted)" font-size="10.5">刷新优先 · 频道间节流 · 可取消</text>
+          </g>
+          <g transform="translate(265,172)">
+            <rect width="205" height="66" rx="9" fill="var(--surface-alt)" stroke="var(--border-strong)"/>
+            <text x="12" y="24" fill="var(--text)" font-size="12.5" font-weight="700">均衡配额与预算保护</text>
+            <text x="12" y="42" fill="var(--text-muted)" font-size="11">allocateFeedQuotas(15条)</text>
+            <text x="12" y="57" fill="var(--text-muted)" font-size="10.5">单批 ≤ 5 UP · ≤ 8 请求 · 300-480ms</text>
+          </g>
+          <g transform="translate(512,172)">
+            <rect width="228" height="66" rx="9" fill="var(--accent-bg)" stroke="var(--accent-border)"/>
+            <text x="12" y="24" fill="var(--accent)" font-size="12.5" font-weight="700">SpaceGrpc.searchArchive</text>
+            <text x="12" y="42" fill="var(--text-sub)" font-size="11">mid=upMid, keyword="", pn, ps=20</text>
+            <text x="12" y="57" fill="var(--text-sub)" font-size="10.5">突破 50 页上限 · 完整 stat + typeName</text>
+          </g>
+          <g transform="translate(782,172)">
+            <rect width="170" height="66" rx="9" fill="var(--surface-alt)" stroke="var(--border-strong)"/>
+            <text x="12" y="24" fill="var(--text)" font-size="12.5" font-weight="700">时间边界提前截断</text>
+            <text x="12" y="42" fill="var(--text-muted)" font-size="11">filterByPubTime()</text>
+            <text x="12" y="57" fill="var(--text-muted)" font-size="10.5">置顶旧片容错 · 越界即停翻</text>
+          </g>
+
+          <!-- Vertical Connector Row 1 -> Row 2 -->
+          <path d="M 860 102 L 860 124 L 125 124 L 125 168" fill="none" stroke="var(--violet)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
+
+          <!-- Row 2 Arrows -->
+          <line x1="223" y1="205" x2="261" y2="205" stroke="var(--accent)" stroke-width="1.6" marker-end="url(#arrow)"/>
+          <line x1="470" y1="205" x2="508" y2="205" stroke="var(--accent)" stroke-width="1.6" marker-end="url(#arrow)"/>
+          <line x1="740" y1="205" x2="778" y2="205" stroke="var(--accent)" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+          <!-- Row 3 Nodes -->
+          <g transform="translate(28,308)">
+            <rect width="210" height="54" rx="9" fill="var(--surface-alt)" stroke="var(--border-strong)"/>
+            <text x="12" y="23" fill="var(--text)" font-size="12.5" font-weight="700">本地净化 &amp; 去重</text>
+            <text x="12" y="41" fill="var(--text-muted)" font-size="11">黑名单 · 课堂/充电 · 时长 · 全局去重</text>
+          </g>
+          <g transform="translate(278,308)">
+            <rect width="215" height="54" rx="9" fill="var(--ok-bg)" stroke="var(--ok-border)"/>
+            <text x="12" y="23" fill="var(--ok)" font-size="12.5" font-weight="700">批内发布时间倒序</text>
+            <text x="12" y="41" fill="var(--text-sub)" font-size="11">sortFeedBatch(batch, pubdate)</text>
+          </g>
+          <g transform="translate(533,308)">
+            <rect width="205" height="54" rx="9" fill="var(--ok-bg)" stroke="var(--ok-border)"/>
+            <text x="12" y="23" fill="var(--ok)" font-size="12.5" font-weight="700">品质评分 &amp; 仅精选</text>
+            <text x="12" y="41" fill="var(--text-sub)" font-size="11">12 档品级徽章 · 仅精选即时过滤</text>
+          </g>
+          <g transform="translate(778,308)">
+            <rect width="174" height="54" rx="9" fill="var(--violet-bg)" stroke="var(--violet-border)"/>
+            <text x="12" y="23" fill="var(--violet)" font-size="12.5" font-weight="700">首页 Tab + 磁盘缓存</text>
+            <text x="12" y="41" fill="var(--text-sub)" font-size="11">秒开快照 · 独立文件库存</text>
+          </g>
+
+          <!-- Vertical Connector Row 2 -> Row 3 -->
+          <path d="M 867 238 L 867 262 L 133 262 L 133 304" fill="none" stroke="var(--ok)" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+          <!-- Row 3 Arrows -->
+          <line x1="238" y1="335" x2="274" y2="335" stroke="var(--ok)" stroke-width="1.6" marker-end="url(#arrow)"/>
+          <line x1="493" y1="335" x2="529" y2="335" stroke="var(--ok)" stroke-width="1.6" marker-end="url(#arrow)"/>
+          <line x1="738" y1="335" x2="774" y2="335" stroke="var(--ok)" stroke-width="1.6" marker-end="url(#arrow)"/>
+        </svg>
+      </div>
+    </section>
+
+    <!-- Section 4: Interactive Quota & Batch Sort Simulator -->
+    <section id="simulator">
+      <div class="sec-head">
+        <h2 class="sec-title"><span class="sec-num">4</span>多 UP 主「均衡配额 + 批内时间倒序」交互演示</h2>
+        <span class="badge badge-accent">点击切换场景</span>
+      </div>
+      <p class="sec-desc">
+        为什么不用“所有 UP 主一起按全局时间线硬排”？点击下方 3 个典型场景，直观对比配额分配、单批请求数与最终展示顺序：
+      </p>
+      <div class="sim-toolbar" role="group" aria-label="选择 UP 主数量场景">
+        <button type="button" class="sim-btn" data-scenario="single" aria-pressed="true">场景 A：1 位 UP 主（单人追更）</button>
+        <button type="button" class="sim-btn" data-scenario="three" aria-pressed="false">场景 B：3 位 UP 主（1 日更 + 2 月更）</button>
+        <button type="button" class="sim-btn" data-scenario="twelve" aria-pressed="false">场景 C：12 位 UP 主（大合集轮转）</button>
+      </div>
+
+      <div class="sim-layout">
+        <div class="sim-panel">
+          <h4>
+            <span>本批配额分配（总额 15 条）</span>
+            <span class="badge badge-ok" id="simBudgetBadge">激活 1 UP · 1 次请求</span>
+          </h4>
+          <div id="simQuotaBars"></div>
+          <div class="sim-note" id="simNote"></div>
+        </div>
+        <div class="sim-panel">
+          <h4>
+            <span>最终展示批次（批内按 pubdate 倒序）</span>
+            <span class="badge badge-muted">共 15 条</span>
+          </h4>
+          <div class="sim-feed-list" id="simFeedList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 5: API Comparison & Quality Scoring Fields -->
+    <section id="api-quality">
+      <div class="sec-head">
+        <h2 class="sec-title"><span class="sec-num">5</span>B 站 4 大接口对比与视频品质评分数据核对</h2>
+        <span class="badge badge-ok">品质评分满血可用</span>
+      </div>
+      <p class="sec-desc">
+        之所以选用 <code>SpaceGrpc.searchArchive</code> 而不是 Web 或 App 空间投稿列表接口，核心原因是只有它同时满足「完整 5 维品质统计 + 无 50 页限制 + 低风控」。
+      </p>
+
+      <div tabindex="0" role="region" aria-labelledby="api-table-cap" class="table-wrapper" style="margin-bottom:18px;">
+        <table>
+          <caption id="api-table-cap">表 1：B 站 4 个视频/空间接口能力对比</caption>
+          <thead>
+            <tr>
+              <th>接口名称</th>
+              <th>应用场景</th>
+              <th>品质评分（赞/藏/评/弹）</th>
+              <th>50 页限制</th>
+              <th>分区 / 排序 / #tag</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="highlight-row">
+              <th>1. 空间 gRPC 搜索<br><code>SpaceGrpc.searchArchive</code></th>
+              <td data-label="应用场景"><strong>UP 主精选频道（本次落地）</strong> &amp; 空间放大镜</td>
+              <td data-label="品质评分"><span class="badge badge-ok">✅ 全齐（含币/转）</span></td>
+              <td data-label="50 页限制"><span class="badge badge-ok">无上限</span></td>
+              <td data-label="分区/排序/#tag">固定最新倒序；无主分区与 tag</td>
+            </tr>
+            <tr>
+              <th>2. App 空间投稿列表<br><code>/x/v2/space/archive/cursor</code></th>
+              <td data-label="应用场景">UP 主空间「投稿」Tab</td>
+              <td data-label="品质评分"><span class="badge badge-err">❌ 缺赞、藏</span></td>
+              <td data-label="50 页限制">无上限</td>
+              <td data-label="分区/排序/#tag">支持播放/最新排序；无 tag</td>
+            </tr>
+            <tr>
+              <th>3. Web 空间投稿<br><code>/x/space/wbi/arc/search</code></th>
+              <td data-label="应用场景">Web 端空间页（风控最严）</td>
+              <td data-label="品质评分"><span class="badge badge-err">❌ 缺赞、藏</span></td>
+              <td data-label="50 页限制">无上限</td>
+              <td data-label="分区/排序/#tag">支持 tid/排序；无 tag</td>
+            </tr>
+            <tr>
+              <th>4. 全站通用搜索<br><code>/x/web-interface/wbi/search/type</code></th>
+              <td data-label="应用场景">搜索页 &amp; 关键词选推频道</td>
+              <td data-label="品质评分"><span class="badge badge-ok">✅ 5 维齐全</span></td>
+              <td data-label="50 页限制"><span class="badge badge-warn">上限 50 页</span></td>
+              <td data-label="分区/排序/#tag">全部支持（含完整 tag）</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div tabindex="0" role="region" aria-labelledby="quality-table-cap" class="table-wrapper">
+        <table>
+          <caption id="quality-table-cap">表 2：UP 主直连数据对品质评分引擎（QualityVideoData）字段支撑核对</caption>
+          <thead>
+            <tr>
+              <th>字段分类</th>
+              <th>具体字段</th>
+              <th>gRPC 返回状态</th>
+              <th>对品质徽章与「仅精选」的影响</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="highlight-row">
+              <th>核心 5 维统计</th>
+              <td data-label="具体字段"><code>play</code> <code>like</code> <code>favorites</code> <code>review</code> <code>danmaku</code></td>
+              <td data-label="返回状态"><span class="badge badge-ok">✅ 100% 齐全</span></td>
+              <td data-label="影响">赞播比、藏播比、评赞比、弹幕密度、健康分与 12 档品级完整计算</td>
+            </tr>
+            <tr class="highlight-row">
+              <th>基础元数据</th>
+              <td data-label="具体字段"><code>duration</code> <code>pubdate</code> <code>title</code> <code>typename</code></td>
+              <td data-label="返回状态"><span class="badge badge-ok">✅ 100% 齐全</span></td>
+              <td data-label="影响">时长加权、短片判定、干货/娱乐分区门槛与标题加减分全部生效</td>
+            </tr>
+            <tr>
+              <th>辅助标签</th>
+              <td data-label="具体字段"><code>tag</code></td>
+              <td data-label="返回状态"><span class="badge badge-warn">⚠️ 返回空串</span></td>
+              <td data-label="影响">与热门/排行榜/相关推荐一致，仅极少数依赖 tag 词条的微调不触发，不影响核心评级</td>
+            </tr>
+            <tr>
+              <th>未来满血扩展</th>
+              <td data-label="具体字段"><code>coin</code>（投币） <code>share</code>（转发）</td>
+              <td data-label="返回状态"><span class="badge badge-violet">✨ 接口自带</span></td>
+              <td data-label="影响">比通用搜索数据更全，未来升级 7 维满血评分模型可直接零额外请求启用</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Section 6: Persistence, Files & Verification -->
+    <section id="files-test">
+      <div class="sec-head">
+        <h2 class="sec-title"><span class="sec-num">6</span>数据结构兼容、改动文件与验证结果</h2>
+        <span class="badge badge-ok">0 Error · 0 Warning · 156/156 Pass</span>
+      </div>
+
+      <div class="code-grid" style="margin-bottom:18px;">
+        <div>
+          <h3 style="margin:0 0 8px; font-size:14px;">UP 主频道持久化 JSON（向下兼容旧备份）</h3>
+          <pre>{
+  "channel": {
+    "id": "1798574100000",
+    "name": "追更",
+    "enabled": true,
+    "order": 1,
+    "channelTypeName": "upSpace",
+    "onlyCuratedQuality": true,
+    "durationTypeName": "halfHour"
+  },
+  "rules": [
+    {
+      "id": "up_946974_1798574123",
+      "keyword": "影视飓风",
+      "upMid": 946974,
+      "upFace": "https://i0.hdslb.com/...",
+      "enabled": true,
+      "order": 0,
+      "currentPage": 1
+    }
+  ]
+}</pre>
+        </div>
+        <div>
+          <h3 style="margin:0 0 8px; font-size:14px;">兼容性与安全护栏</h3>
+          <div class="card" style="height:calc(100% - 28px);">
+            <ul class="clean-list">
+              <li><strong>旧数据无损升级</strong>：缺省 <code>channelTypeName</code> 均识别为 <code>keyword</code>，旧版关键词频道序列化 JSON 保持一字不变。</li>
+              <li><strong>防跨类型误导入</strong>：单频道导入时自动校验 <code>channelTypeName</code>，禁止把 UP 主文件导入关键词频道（反之亦然），并在导入 UP 频道时按 <code>upMid</code> 自动去重、清理非法分区字段。</li>
+              <li><strong>独立缓存指纹</strong>：UP 主频道指纹格式为 <code>type:upSpace|filter:&lt;pubTime+duration&gt;</code>，避免与关键词缓存混淆。</li>
+              <li><strong>WebDAV 同步</strong>：随现有 <code>curatedFeedChannels</code> 与分频道规则键自动纳入全量备份恢复。</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <h3 style="margin:0 0 10px; font-size:14px;">本次核心改动文件清单（Commit <code>36ffbb02f</code>）</h3>
+      <div class="file-grid">
+        <div class="file-card">
+          <div class="file-path">lib/bili_feed/core/bili_up_space_service.dart <span class="badge badge-ok">NEW</span></div>
+          <div class="file-desc">封装 <code>searchUsers</code>（用户搜索去重/清标签/头像协议补全）与 <code>fetchSpacePage</code>（直连 <code>SpaceGrpc.searchArchive</code>、Arc 转换、置顶容错时间截断）。</div>
+        </div>
+        <div class="file-card">
+          <div class="file-path">lib/bili_feed/model/bili_feed_channel.dart</div>
+          <div class="file-desc">新增 <code>BiliFeedChannelType</code> 与 <code>channelTypeName</code>；UP 主频道固定 <code>resolvedSortOrder = pubdate</code>、<code>resolvedZoneType = all</code> 及独立配置指纹。</div>
+        </div>
+        <div class="file-card">
+          <div class="file-path">lib/bili_feed/model/bili_feed_rule.dart</div>
+          <div class="file-desc">新增 <code>upMid</code> / <code>upFace</code> / <code>isUpRule</code>；完善单频道与全频道导入导出的跨类型校验与按 <code>mid</code> 去重。</div>
+        </div>
+        <div class="file-card">
+          <div class="file-path">lib/bili_feed/page/bili_feed_controller.dart</div>
+          <div class="file-desc"><code>_KeywordWorker</code> 支持 UP 主空间直连分支（突破 50 页上限）、完整本地过滤、均衡配额与批内发布时间倒序。</div>
+        </div>
+        <div class="file-card">
+          <div class="file-path">lib/bili_feed/page/bili_feed_channels_view.dart</div>
+          <div class="file-desc">「新建选推」弹窗顶部二选一 <code>关键词 / UP主</code>，创建后直达设置页；频道卡片增加 <code>UP主</code> 徽章与「X 位 UP 主」文案。</div>
+        </div>
+        <div class="file-card">
+          <div class="file-path">lib/bili_feed/page/bili_feed_setting_view.dart</div>
+          <div class="file-desc">UP 主模式隐藏语法/排序/分区/重置，新增「添加 UP 主」搜索点选底窗（头像+粉丝+投稿+连续添加）与带头像拖拽列表。</div>
+        </div>
+        <div class="file-card">
+          <div class="file-path">lib/pages/search_panel/video/widgets/video_search_filter_sheet.dart</div>
+          <div class="file-desc"><code>VideoSearchFilterSections</code> 与 <code>showBiliFeedSearchFilterSheet</code> 新增 <code>showZoneFilter</code> 参数，UP 主频道隐藏分区区块。</div>
+        </div>
+        <div class="file-card">
+          <div class="file-path">lib/bili_feed/page/bili_feed_view.dart</div>
+          <div class="file-desc">空态引导文案与左下角悬浮胶囊 Tooltip 按频道类型自适应切换。</div>
+        </div>
+        <div class="file-card">
+          <div class="file-path">test/bili_feed/bili_up_space_channel_test.dart <span class="badge badge-ok">NEW</span></div>
+          <div class="file-desc">6 项单测与 Widget 端到端测试（模型兼容、跨类型拦截、服务解析、突破 50 页与混排倒序、新建并搜索点选添加 UP 主），全量 <code>test/bili_feed/</code> 156/156 通过。</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    PiliPick（原 PiliPlus Custom）· 文档路径：<code>docs/2026-12-30_0354_选推UP主精选频道架构与功能说明.html</code> · 生成日期：2026-12-30
+  </footer>
+
+  <script>
+    // 1. Two-state Dark Mode Toggle (follows Modern Web Guidance)
+    (function initThemeToggle() {
+      const KEY = 'pilipick-doc-color-scheme';
+      const meta = document.querySelector('meta[name="color-scheme"]');
+      const btn = document.getElementById('themeToggle');
+      const mql = window.matchMedia('(prefers-color-scheme: dark)');
+
+      function getSystemScheme() {
+        return mql.matches ? 'dark' : 'light';
+      }
+      function getStoredScheme() {
+        try {
+          const v = localStorage.getItem(KEY);
+          return v === 'light' || v === 'dark' ? v : null;
+        } catch (_) {
+          return null;
+        }
+      }
+      function applyMeta(val) {
+        meta.content = val ?? 'light dark';
+      }
+
+      btn.addEventListener('click', () => {
+        const current = getStoredScheme() ?? getSystemScheme();
+        const target = current === 'dark' ? 'light' : 'dark';
+        if (target === getSystemScheme()) {
+          try { localStorage.removeItem(KEY); } catch (_) {}
+          applyMeta(null);
+        } else {
+          try { localStorage.setItem(KEY, target); } catch (_) {}
+          applyMeta(target);
+        }
+      });
+
+      window.addEventListener('storage', (e) => {
+        if (e.key === KEY) applyMeta(getStoredScheme());
+      });
+    })();
+
+    // 2. Interactive Balanced Quota + Newest-First Batch Simulator
+    (function initSimulator() {
+      const SCENARIOS = {
+        single: {
+          badge: '激活 1 UP · 1 次请求',
+          note: '仅 1 位 UP 主时，15 条配额全部分配给该 UP 主，100% 等价于严格全时间线倒序，从最新一路刷到最老且无 50 页上限。',
+          ups: [
+            { name: '影视飓风', color: '#0284c7', quota: 15, active: true, tag: '周更精品' },
+          ],
+          feed: [
+            { up: '影视飓风', color: '#0284c7', time: '12-30', title: '2026相机年度颁奖' },
+            { up: '影视飓风', color: '#0284c7', time: '12-27', title: '和毕导一起找出AI视频' },
+            { up: '影视飓风', color: '#0284c7', time: '12-24', title: '徒步三天拍最长一期' },
+            { up: '影视飓风', color: '#0284c7', time: '12-20', title: '2026工作室全新升级' },
+            { up: '影视飓风', color: '#0284c7', time: '12-16', title: '千万级电影机拆解实测' },
+            { up: '影视飓风', color: '#0284c7', time: '12-11', title: '高帧率高速摄影幕后' },
+            { up: '影视飓风', color: '#0284c7', time: '12-06', title: '自制1亿像素微距镜头' },
+            { up: '影视飓风', color: '#0284c7', time: '12-01', title: '为什么你的视频不够通透' },
+            { up: '影视飓风', color: '#0284c7', time: '11-26', title: '荒岛48小时极限拍摄' },
+            { up: '影视飓风', color: '#0284c7', time: '11-20', title: '把无人机飞到平流层' },
+            { up: '影视飓风', color: '#0284c7', time: '11-14', title: '从零搭建虚拟影棚' },
+            { up: '影视飓风', color: '#0284c7', time: '11-08', title: '老镜头转接现代机身横评' },
+            { up: '影视飓风', color: '#0284c7', time: '11-02', title: '揭秘电影级调色工作流' },
+            { up: '影视飓风', color: '#0284c7', time: '10-27', title: '十万元声学录音棚评测' },
+            { up: '影视飓风', color: '#0284c7', time: '10-21', title: '2025年末技术复盘特辑' },
+          ],
+        },
+        three: {
+          badge: '激活 3 UP · 3 次请求',
+          note: '关键优势：即便「科技快讯」每天发 3 条，本批也只占 5 个名额；「影视飓风」与「毕导」各保底 5 条，随后 15 条按发布时间倒序展示，兼顾时效且绝不被日更号刷屏！',
+          ups: [
+            { name: '科技快讯(日更)', color: '#d97706', quota: 5, active: true, tag: '每日 3 更' },
+            { name: '影视飓风(周更)', color: '#0284c7', quota: 5, active: true, tag: '每周 1 更' },
+            { name: '毕导(月更)', color: '#7c3aed', quota: 5, active: true, tag: '每月 1 更' },
+          ],
+          feed: [
+            { up: '科技快讯', color: '#d97706', time: '12-30', title: '今日芯片行业速报 #105' },
+            { up: '影视飓风', color: '#0284c7', time: '12-30', title: '2026相机年度颁奖' },
+            { up: '科技快讯', color: '#d97706', time: '12-29', title: '开源大模型最新基准测试' },
+            { up: '科技快讯', color: '#d97706', time: '12-29', title: '新旗舰影像模组曝光' },
+            { up: '科技快讯', color: '#d97706', time: '12-28', title: '桌面端显卡价格周报' },
+            { up: '科技快讯', color: '#d97706', time: '12-28', title: 'Wi-Fi 7 路由器横评快讯' },
+            { up: '影视飓风', color: '#0284c7', time: '12-27', title: '和毕导一起找出AI视频' },
+            { up: '影视飓风', color: '#0284c7', time: '12-24', title: '徒步三天拍最长一期' },
+            { up: '毕导', color: '#7c3aed', time: '12-22', title: '用数学建模算最佳排队策略' },
+            { up: '影视飓风', color: '#0284c7', time: '12-20', title: '2026工作室全新升级' },
+            { up: '影视飓风', color: '#0284c7', time: '12-16', title: '千万级电影机拆解实测' },
+            { up: '毕导', color: '#7c3aed', time: '11-28', title: '我花了30天验证一个反直觉物理题' },
+            { up: '毕导', color: '#7c3aed', time: '10-30', title: '为什么洗衣机总是吞掉一只袜子' },
+            { up: '毕导', color: '#7c3aed', time: '09-25', title: '用高速相机拍水滴皇冠实验' },
+            { up: '毕导', color: '#7c3aed', time: '08-19', title: '硬核拆解生活中的贝叶斯定理' },
+          ],
+        },
+        twelve: {
+          badge: '本批轮转激活 5 / 12 UP · ≤ 5 次请求',
+          note: '大合集防风控护栏：当频道添加 12 位 UP 主时，单批最多只激活 5 位 UP 主（各分 3 条）并顺延游标，3 批即可均匀覆盖全部 12 位 UP 主，彻底杜绝一次刷新轰炸 12 次接口触发风控。',
+          ups: [
+            { name: 'UP #1 影视飓风', color: '#0284c7', quota: 3, active: true, tag: '本批激活' },
+            { name: 'UP #2 一数', color: '#0d9488', quota: 3, active: true, tag: '本批激活' },
+            { name: 'UP #3 毕导', color: '#7c3aed', quota: 3, active: true, tag: '本批激活' },
+            { name: 'UP #4 LKS', color: '#db2777', quota: 3, active: true, tag: '本批激活' },
+            { name: 'UP #5 老师好我叫何同学', color: '#d97706', quota: 3, active: true, tag: '本批激活' },
+            { name: 'UP #6 ~ #12（其余 7 位）', color: '#64748b', quota: 0, active: false, tag: '下批顺延轮转' },
+          ],
+          feed: [
+            { up: '影视飓风', color: '#0284c7', time: '12-30', title: '2026相机年度颁奖' },
+            { up: 'LKS', color: '#db2777', time: '12-29', title: '年度最离谱数码好物合集' },
+            { up: '一数', color: '#0d9488', time: '12-28', title: '三角函数一节课搞定' },
+            { up: '影视飓风', color: '#0284c7', time: '12-27', title: '和毕导一起找出AI视频' },
+            { up: '何同学', color: '#d97706', time: '12-26', title: '我做了一个自动整理桌面的机械臂' },
+            { up: 'LKS', color: '#db2777', time: '12-25', title: '实测 10 个冷门高效网站' },
+            { up: '影视飓风', color: '#0284c7', time: '12-24', title: '徒步三天拍最长一期' },
+            { up: '毕导', color: '#7c3aed', time: '12-22', title: '用数学建模算最佳排队策略' },
+            { up: '一数', color: '#0d9488', time: '12-20', title: '导数压轴题通用破题思路' },
+            { up: 'LKS', color: '#db2777', time: '12-18', title: '挑战用 500 元配齐桌面音频' },
+            { up: '一数', color: '#0d9488', time: '12-15', title: '等差等比数列大串讲' },
+            { up: '何同学', color: '#d97706', time: '12-10', title: '用一万颗LED拼出的像素屏' },
+            { up: '毕导', color: '#7c3aed', time: '11-28', title: '验证反直觉物理题' },
+            { up: '何同学', color: '#d97706', time: '11-15', title: '如果把键盘做成乐高积木' },
+            { up: '毕导', color: '#7c3aed', time: '10-30', title: '为什么洗衣机总吞袜子' },
+          ],
+        },
+      };
+
+      const buttons = document.querySelectorAll('.sim-btn');
+      const badgeEl = document.getElementById('simBudgetBadge');
+      const barsEl = document.getElementById('simQuotaBars');
+      const noteEl = document.getElementById('simNote');
+      const feedEl = document.getElementById('simFeedList');
+
+      function render(key) {
+        const s = SCENARIOS[key];
+        badgeEl.textContent = s.badge;
+        noteEl.textContent = s.note;
+
+        barsEl.innerHTML = s.ups.map((u) => {
+          const pct = Math.round((u.quota / 15) * 100);
+          return `
+            <div class="quota-row" style="opacity:${u.active ? 1 : 0.6}">
+              <div class="quota-head">
+                <span><strong>${u.name}</strong> <span style="color:var(--text-muted)">(${u.tag})</span></span>
+                <span><strong>${u.quota}</strong> / 15 条</span>
+              </div>
+              <div class="quota-track">
+                <div class="quota-fill" style="width:${pct}%; background:${u.color};"></div>
+              </div>
+            </div>`;
+        }).join('');
+
+        feedEl.innerHTML = s.feed.map((f, idx) => `
+          <div class="sim-item">
+            <div class="sim-item-top">
+              <span class="sim-up-tag" style="background:${f.color};">#${idx + 1} ${f.up}</span>
+              <span class="sim-time">${f.time}</span>
+            </div>
+            <div style="font-weight:600; color:var(--text); line-height:1.35;">${f.title}</div>
+          </div>
+        `).join('');
+
+        buttons.forEach((b) => {
+          b.setAttribute('aria-pressed', b.dataset.scenario === key ? 'true' : 'false');
+        });
+      }
+
+      buttons.forEach((b) => b.addEventListener('click', () => render(b.dataset.scenario)));
+      render('single');
+    })();
+  </script>
+</body>
+</html>
