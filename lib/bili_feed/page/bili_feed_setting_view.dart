@@ -17,12 +17,12 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 进入选推规则管理页的来源，决定顶栏导入/导出按钮左侧的快捷跳转功能
+/// 进入选推规则管理页的来源，用于决定点击「选推频道管理」时是回退上一页还是压栈打开管理页
 enum BiliFeedSettingEntrySource {
-  /// 从首页选推 Tab 进入：显示「前往选推频道管理」
+  /// 从首页选推 Tab 进入：点「选推频道管理」压栈打开管理页
   curatedTab,
 
-  /// 从选推频道管理页进入：显示「前往该选推 Tab」
+  /// 从选推频道管理页进入：点「选推频道管理」直接返回上一页管理页，避免重复压栈
   channelsPage,
 }
 
@@ -452,10 +452,16 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
     }
   }
 
-  /// 从首页选推 Tab 进入时：压栈进入选推频道管理页，返回时同步最新频道状态（若当前频道已被删除则自动退出）
+  /// 前往选推频道管理页：若原本即从管理页进入则直接返回上一页避免重复压栈，
+  /// 否则压栈进入管理页并在返回时同步最新频道状态（若当前频道已被删除则自动退出）。
   void _openChannelsManager() {
     SmartDialog.dismiss(tag: 'feed_rule_reset_undo');
     _flushPendingChanges();
+    if (widget.entrySource == BiliFeedSettingEntrySource.channelsPage &&
+        Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+      return;
+    }
     Navigator.of(context)
         .push(
           MaterialPageRoute(
@@ -493,8 +499,21 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
     SmartDialog.dismiss(tag: 'feed_rule_reset_undo');
     _flushPendingChanges();
 
+    // 等顶层规则页退场露出首页后，再以柔和动效模拟人手滑至目标选推 Tab
+    final currentRoute = ModalRoute.of(context);
+    Duration animationDelay = Duration.zero;
+    if (currentRoute != null) {
+      final reverseMs = currentRoute.reverseTransitionDuration.inMilliseconds;
+      if (reverseMs > 0) {
+        final halfMs = reverseMs ~/ 2;
+        animationDelay = Duration(milliseconds: halfMs > 120 ? 120 : halfMs);
+      }
+    }
+
     final result = HomeController.jumpToCuratedChannelFromAnywhere(
       widget.channelId,
+      animate: true,
+      animationDelay: animationDelay,
     );
     if (!result.isSuccess) {
       SmartDialog.showToast(result.message);
@@ -910,31 +929,54 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
       appBar: AppBar(
         title: Text('$_channelName - 规则管理'),
         actions: [
-          if (widget.entrySource == BiliFeedSettingEntrySource.curatedTab)
-            IconButton(
-              icon: const Icon(Icons.auto_awesome_motion_outlined),
-              tooltip: '选推频道管理',
-              onPressed: _openChannelsManager,
-            )
-          else
-            IconButton(
-              icon: Icon(
-                Icons.home_outlined,
-                color: _channelEnabled ? null : colorScheme.outline,
-              ),
-              tooltip: _channelEnabled ? '前往选推 Tab' : '前往选推 Tab（该频道未启用）',
-              onPressed: _jumpToCuratedTab,
-            ),
           IconButton(
-            icon: const Icon(Icons.import_export_outlined),
-            tooltip: '导入/导出规则文件',
-            onPressed: _showImportExport,
+            icon: Icon(
+              Icons.home_outlined,
+              color: _channelEnabled ? null : colorScheme.outline,
+            ),
+            tooltip: _channelEnabled ? '前往选推 Tab' : '前往选推 Tab（该频道未启用）',
+            onPressed: _jumpToCuratedTab,
           ),
-          TextButton(
-            onPressed: _resetDefaults,
-            child: const Text('重置默认'),
+          IconButton(
+            icon: const Icon(Icons.auto_awesome_motion_outlined),
+            tooltip: '选推频道管理',
+            onPressed: _openChannelsManager,
           ),
-          const SizedBox(width: 8),
+          PopupMenuButton<String>(
+            tooltip: '更多操作',
+            icon: const Icon(Icons.more_vert_rounded),
+            onSelected: (action) {
+              switch (action) {
+                case 'import_export':
+                  _showImportExport();
+                case 'reset':
+                  _resetDefaults();
+              }
+            },
+            itemBuilder: (context) => const [
+              PopupMenuItem(
+                value: 'import_export',
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    Icon(Icons.import_export_outlined, size: 18),
+                    Text('导入/导出规则'),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 'reset',
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    Icon(Icons.restart_alt_rounded, size: 18),
+                    Text('重置默认规则'),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(width: 4),
         ],
       ),
       fab: Padding(

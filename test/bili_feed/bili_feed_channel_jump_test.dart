@@ -144,8 +144,8 @@ void main() {
     });
   });
 
-  group('BiliFeedSettingPage 顶栏双向跳转按钮', () {
-    testWidgets('从选推 Tab 进入时，导入导出左侧显示「选推频道管理」，压栈进入管理页且返回回到规则页', (
+  group('BiliFeedSettingPage 顶栏固定导航按钮与更多菜单', () {
+    testWidgets('从选推 Tab 进入时，顶栏固定依次显示「前往选推 Tab」「选推频道管理」「更多」，且压栈进管理页可返回规则页', (
       tester,
     ) async {
       await tester.runAsync(() async {
@@ -187,14 +187,27 @@ void main() {
       await tester.pumpAndSettle();
 
       final channelsBtn = find.byIcon(Icons.auto_awesome_motion_outlined);
-      final importExportBtn = find.byIcon(Icons.import_export_outlined);
+      final jumpTabBtn = find.byIcon(Icons.home_outlined);
+      final moreBtn = find.byIcon(Icons.more_vert_rounded);
       expect(channelsBtn, findsOneWidget);
-      expect(importExportBtn, findsOneWidget);
-      expect(find.byIcon(Icons.home_outlined), findsNothing);
+      expect(jumpTabBtn, findsOneWidget);
+      expect(moreBtn, findsOneWidget);
+      expect(
+        tester.getCenter(jumpTabBtn).dx,
+        lessThan(tester.getCenter(channelsBtn).dx),
+      );
       expect(
         tester.getCenter(channelsBtn).dx,
-        lessThan(tester.getCenter(importExportBtn).dx),
+        lessThan(tester.getCenter(moreBtn).dx),
       );
+
+      // 展开「更多操作」菜单应包含「导入/导出规则」与「重置默认规则」
+      await tester.tap(moreBtn);
+      await tester.pumpAndSettle();
+      expect(find.text('导入/导出规则'), findsOneWidget);
+      expect(find.text('重置默认规则'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
 
       await tester.tap(channelsBtn);
       await tester.pumpAndSettle();
@@ -253,31 +266,109 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(BiliFeedSettingPage), findsOneWidget);
 
-      // 2. 点导入导出左侧的「选推频道管理」图标进入管理页
+      // 2. 点顶栏「选推频道管理」图标进入管理页
       await tester.tap(find.byIcon(Icons.auto_awesome_motion_outlined));
       await tester.pumpAndSettle();
       expect(find.byType(BiliFeedChannelsPage), findsOneWidget);
 
-      // 3. 从管理页点「理科」进入规则页，确认导入导出左侧切换为「前往选推 Tab」
+      // 3. 从管理页点「理科」进入规则页，确认顶栏仍按固定顺序显示「前往选推 Tab」「选推频道管理」「更多」
       await tester.tap(find.text('理科'));
       await tester.pumpAndSettle();
       expect(find.byType(BiliFeedSettingPage), findsOneWidget);
 
+      final channelsBtn = find.byIcon(Icons.auto_awesome_motion_outlined);
       final jumpTabBtn = find.byIcon(Icons.home_outlined);
-      final importExportBtn = find.byIcon(Icons.import_export_outlined);
+      final moreBtn = find.byIcon(Icons.more_vert_rounded);
+      expect(channelsBtn, findsOneWidget);
       expect(jumpTabBtn, findsOneWidget);
-      expect(importExportBtn, findsOneWidget);
-      expect(find.byIcon(Icons.auto_awesome_motion_outlined), findsNothing);
+      expect(moreBtn, findsOneWidget);
       expect(
         tester.getCenter(jumpTabBtn).dx,
-        lessThan(tester.getCenter(importExportBtn).dx),
+        lessThan(tester.getCenter(channelsBtn).dx),
+      );
+      expect(
+        tester.getCenter(channelsBtn).dx,
+        lessThan(tester.getCenter(moreBtn).dx),
       );
 
-      // 4. 点「前往选推 Tab」：中间的选推频道管理页被静默抽走，退场第 1 帧即不再出现管理页
-      await tester.tap(jumpTabBtn);
+      // 从管理页进入规则页后再点「选推频道管理」应直接回到管理页（不重复压栈），再点「理科」继续验证直达首页
+      await tester.tap(channelsBtn);
+      await tester.pumpAndSettle();
+      expect(find.byType(BiliFeedChannelsPage), findsOneWidget);
+      expect(find.byType(BiliFeedSettingPage), findsNothing);
+
+      await tester.tap(find.text('理科'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BiliFeedSettingPage), findsOneWidget);
+
+      // 4. 点「前往选推 Tab」：中间的规则页A与选推频道管理页都被静默抽走，退场第 1 帧即不再出现管理页且仅剩当前退场规则页
+      await tester.tap(find.byIcon(Icons.home_outlined));
       await tester.pump();
       expect(find.byType(BiliFeedChannelsPage), findsNothing);
+      expect(find.byType(BiliFeedSettingPage), findsOneWidget);
 
+      await tester.pumpAndSettle();
+
+      expect(find.text('首页根节点'), findsOneWidget);
+      expect(find.byType(BiliFeedSettingPage), findsNothing);
+      expect(find.byType(BiliFeedChannelsPage), findsNothing);
+
+      final expectedIdx = homeCtr.tabEntries.indexWhere(
+        (e) => e.type == HomeTabType.curated && e.channelId == 'ch_science',
+      );
+      expect(homeCtr.tabController.index, expectedIdx);
+      expect(homeCtr.activeTabIndex.value, expectedIdx);
+    });
+
+    testWidgets('热重载缺失根路由记录时，4 层栈点「前往选推 Tab」仍直达首页而非停在上一层规则页', (
+      tester,
+    ) async {
+      await tester.runAsync(() async {
+        await BiliFeedStorage.saveChannels([
+          BiliFeedChannel(id: 'ch_study', name: '学习', enabled: true, order: 0),
+          BiliFeedChannel(id: 'ch_science', name: '理科', enabled: true, order: 1),
+        ]);
+      });
+      Get.put(AccountService());
+      final homeCtr = Get.put(HomeController());
+
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorObservers: [BiliRouteHistoryObserver.instance],
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const BiliFeedSettingPage(
+                          channelId: 'ch_study',
+                          channelName: '学习',
+                          entrySource: BiliFeedSettingEntrySource.curatedTab,
+                        ),
+                      ),
+                    );
+                  },
+                  child: const Text('首页根节点'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // 模拟热重载后 observer 漏记首页根路由
+      BiliRouteHistoryObserver.instance.clearForTest();
+
+      await tester.tap(find.text('首页根节点'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.auto_awesome_motion_outlined));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('理科'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.home_outlined));
       await tester.pumpAndSettle();
 
       expect(find.text('首页根节点'), findsOneWidget);

@@ -49,8 +49,11 @@ class BiliRouteHistoryObserver extends NavigatorObserver {
     if (currentRoute == null || currentRoute.isFirst) return;
 
     final currentIdx = _stack.lastIndexOf(currentRoute);
-    if (currentIdx > 1) {
-      final middleRoutes = _stack.sublist(1, currentIdx).reversed.toList();
+    if (currentIdx > 0) {
+      final hasRootInStack = _stack
+          .take(currentIdx)
+          .any((r) => r.navigator == navigator && r.isFirst);
+      final middleRoutes = _stack.sublist(0, currentIdx).reversed.toList();
       for (final route in middleRoutes) {
         if (route.navigator == navigator &&
             !route.isFirst &&
@@ -58,8 +61,10 @@ class BiliRouteHistoryObserver extends NavigatorObserver {
           navigator.removeRoute(route);
         }
       }
-      navigator.pop();
-      return;
+      if (hasRootInStack) {
+        navigator.pop();
+        return;
+      }
     }
 
     navigator.popUntil((route) => route.isFirst);
