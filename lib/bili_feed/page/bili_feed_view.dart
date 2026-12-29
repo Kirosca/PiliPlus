@@ -273,6 +273,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
         builder: (_) => BiliFeedSettingPage(
           channelId: widget.channelId,
           channelName: channelName,
+          entrySource: BiliFeedSettingEntrySource.curatedTab,
         ),
       ),
     );

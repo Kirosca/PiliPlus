@@ -1,0 +1,67 @@
+import 'package:material_ui/material_ui.dart';
+
+/// 轻量路由栈记录器：支持在保留顶层退场动画的同时静默移除所有中间路由，
+/// 避免 `popUntil` 逐层 pop 时短暂露出中间页（如从规则页直达首页选推 Tab 时闪过频道管理页）。
+class BiliRouteHistoryObserver extends NavigatorObserver {
+  static final BiliRouteHistoryObserver instance = BiliRouteHistoryObserver._();
+
+  BiliRouteHistoryObserver._();
+
+  final List<Route<dynamic>> _stack = <Route<dynamic>>[];
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _stack.add(route);
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _stack.remove(route);
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _stack.remove(route);
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    final idx = oldRoute != null ? _stack.indexOf(oldRoute) : -1;
+    if (idx >= 0) {
+      if (newRoute != null) {
+        _stack[idx] = newRoute;
+      } else {
+        _stack.removeAt(idx);
+      }
+    } else if (newRoute != null) {
+      _stack.add(newRoute);
+    }
+  }
+
+  /// 清理测试间残留状态
+  void clearForTest() => _stack.clear();
+
+  /// 静默移除当前顶层页与首页根路由之间的全部中间页，再仅对顶层页执行一次 pop。
+  /// 顶层页退场动画拉开的第 0 帧即为首页，彻底消除中间页闪现。
+  void popDirectlyToFirst(BuildContext context) {
+    final navigator = Navigator.of(context);
+    final currentRoute = ModalRoute.of(context);
+    if (currentRoute == null || currentRoute.isFirst) return;
+
+    final currentIdx = _stack.lastIndexOf(currentRoute);
+    if (currentIdx > 1) {
+      final middleRoutes = _stack.sublist(1, currentIdx).reversed.toList();
+      for (final route in middleRoutes) {
+        if (route.navigator == navigator &&
+            !route.isFirst &&
+            !route.isCurrent) {
+          navigator.removeRoute(route);
+        }
+      }
+      navigator.pop();
+      return;
+    }
+
+    navigator.popUntil((route) => route.isFirst);
+  }
+}

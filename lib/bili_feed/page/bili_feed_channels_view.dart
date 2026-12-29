@@ -65,6 +65,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     }
     if (Get.isRegistered<HomeController>()) {
       Get.find<HomeController>().reloadTabs();
+      _hasChanged = false;
     }
   }
 
@@ -103,6 +104,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
             builder: (_) => BiliFeedSettingPage(
               channelId: channel.id,
               channelName: channel.name,
+              entrySource: BiliFeedSettingEntrySource.channelsPage,
             ),
           ),
         )

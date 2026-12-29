@@ -1,11 +1,14 @@
 import 'package:PiliPlus/bili_feed/core/bili_feed_request_scheduler.dart';
 import 'package:PiliPlus/bili_feed/core/bili_filter_engine.dart';
+import 'package:PiliPlus/bili_feed/core/bili_route_history_observer.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_channel.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
+import 'package:PiliPlus/bili_feed/page/bili_feed_channels_view.dart';
 import 'package:PiliPlus/bili_feed/page/bili_feed_controller.dart';
 import 'package:PiliPlus/common/widgets/dialog/export_import.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/models/common/search/video_search_type.dart';
+import 'package:PiliPlus/pages/home/controller.dart';
 import 'package:PiliPlus/pages/search_panel/video/widgets/video_search_filter_sheet.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
@@ -14,16 +17,27 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// 进入选推规则管理页的来源，决定顶栏导入/导出按钮左侧的快捷跳转功能
+enum BiliFeedSettingEntrySource {
+  /// 从首页选推 Tab 进入：显示「前往选推频道管理」
+  curatedTab,
+
+  /// 从选推频道管理页进入：显示「前往该选推 Tab」
+  channelsPage,
+}
+
 /// 选推规则管理设置页（按 [channelId] 隔离，支持单个频道独立配置规则）
 /// 支持规则增删改、开关启停、拖拽排序、语法实时解析预览及 JSON 导入导出。
 class BiliFeedSettingPage extends StatefulWidget {
   final String channelId;
   final String channelName;
+  final BiliFeedSettingEntrySource entrySource;
 
   const BiliFeedSettingPage({
     super.key,
     this.channelId = BiliFeedStorage.defaultChannelId,
     this.channelName = '选推',
+    this.entrySource = BiliFeedSettingEntrySource.curatedTab,
   });
 
   @override
@@ -388,6 +402,8 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
   List<BiliFeedRule> rules = [];
   bool _hasChanged = false;
   bool _needFullReload = false;
+  late String _channelName;
+  late bool _channelEnabled;
   late bool _useFilterSyntax;
   late bool _onlyCuratedQuality;
   late VideoSearchFilterSelection _searchFilter;
@@ -398,6 +414,8 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
   void initState() {
     super.initState();
     final channel = BiliFeedStorage.getChannel(widget.channelId);
+    _channelName = channel?.name ?? widget.channelName;
+    _channelEnabled = channel?.enabled ?? true;
     _useFilterSyntax = channel?.filterSyntaxEnabled ?? true;
     _onlyCuratedQuality = channel?.curatedOnlyEnabled ?? false;
     _searchFilter =
@@ -409,19 +427,22 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
 
   String get _controllerTag => 'curated_${widget.channelId}';
 
-  @override
-  void dispose() {
-    SmartDialog.dismiss(tag: 'feed_rule_reset_undo');
-    // 退出设置页时若规则或排序方式有改动，在帧结束后通知对应频道控制器：
-    // 单条规则增删改/开关走增量同步（只影响该规则），重置/导入/排序变更走全量重载
+  /// 幂等提交规则与排序变更至本地缓存及已注册的频道控制器
+  void _flushPendingChanges() {
     final sortOrderChanged = _sortOrder != _initialSortOrder;
     final shouldNotify = _hasChanged || sortOrderChanged;
     final fullReload = _needFullReload || sortOrderChanged;
-    if (shouldNotify) {
-      if (fullReload) {
-        BiliFeedStorage.clearLastFeedItems(channelId: widget.channelId);
-        BiliFeedStorage.resetRulePages(channelId: widget.channelId);
-      }
+    if (!shouldNotify) return;
+
+    _hasChanged = false;
+    _needFullReload = false;
+    _initialSortOrder = _sortOrder;
+
+    if (fullReload) {
+      BiliFeedStorage.clearLastFeedItems(channelId: widget.channelId);
+      BiliFeedStorage.resetRulePages(channelId: widget.channelId);
+    }
+    if (Get.isRegistered<BiliFeedController>(tag: _controllerTag)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (Get.isRegistered<BiliFeedController>(tag: _controllerTag)) {
           Get.find<BiliFeedController>(tag: _controllerTag)
@@ -429,6 +450,65 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
         }
       });
     }
+  }
+
+  /// 从首页选推 Tab 进入时：压栈进入选推频道管理页，返回时同步最新频道状态（若当前频道已被删除则自动退出）
+  void _openChannelsManager() {
+    SmartDialog.dismiss(tag: 'feed_rule_reset_undo');
+    _flushPendingChanges();
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute(
+            builder: (_) => const BiliFeedChannelsPage(),
+          ),
+        )
+        .then((_) {
+          if (!mounted) return;
+          final channel = BiliFeedStorage.getChannel(widget.channelId);
+          if (channel == null) {
+            Navigator.of(context).pop();
+            return;
+          }
+          setState(() {
+            _channelName = channel.name;
+            _channelEnabled = channel.enabled;
+            _useFilterSyntax = channel.filterSyntaxEnabled;
+            _onlyCuratedQuality = channel.curatedOnlyEnabled;
+            _searchFilter = channel.searchFilterSelection;
+            _sortOrder = channel.resolvedSortOrder;
+            _initialSortOrder = _sortOrder;
+            rules = BiliFeedStorage.getRules(channelId: widget.channelId);
+          });
+        });
+  }
+
+  /// 从选推频道管理页进入时：一键跳回首页对应的选推 Tab
+  void _jumpToCuratedTab() {
+    final channel = BiliFeedStorage.getChannel(widget.channelId);
+    if (channel == null || !channel.enabled) {
+      SmartDialog.showToast(CuratedChannelJumpResult.channelDisabled.message);
+      return;
+    }
+
+    SmartDialog.dismiss(tag: 'feed_rule_reset_undo');
+    _flushPendingChanges();
+
+    final result = HomeController.jumpToCuratedChannelFromAnywhere(
+      widget.channelId,
+    );
+    if (!result.isSuccess) {
+      SmartDialog.showToast(result.message);
+      return;
+    }
+    BiliRouteHistoryObserver.instance.popDirectlyToFirst(context);
+  }
+
+  @override
+  void dispose() {
+    SmartDialog.dismiss(tag: 'feed_rule_reset_undo');
+    // 退出设置页时若规则或排序方式有改动，在帧结束后通知对应频道控制器：
+    // 单条规则增删改/开关走增量同步（只影响该规则），重置/导入/排序变更走全量重载
+    _flushPendingChanges();
     super.dispose();
   }
 
@@ -828,8 +908,23 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
 
     return SimpleScaffold(
       appBar: AppBar(
-        title: Text('${widget.channelName} - 规则管理'),
+        title: Text('$_channelName - 规则管理'),
         actions: [
+          if (widget.entrySource == BiliFeedSettingEntrySource.curatedTab)
+            IconButton(
+              icon: const Icon(Icons.auto_awesome_motion_outlined),
+              tooltip: '选推频道管理',
+              onPressed: _openChannelsManager,
+            )
+          else
+            IconButton(
+              icon: Icon(
+                Icons.home_outlined,
+                color: _channelEnabled ? null : colorScheme.outline,
+              ),
+              tooltip: _channelEnabled ? '前往选推 Tab' : '前往选推 Tab（该频道未启用）',
+              onPressed: _jumpToCuratedTab,
+            ),
           IconButton(
             icon: const Icon(Icons.import_export_outlined),
             tooltip: '导入/导出规则文件',

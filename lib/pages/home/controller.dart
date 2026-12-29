@@ -5,6 +5,7 @@ import 'package:PiliPlus/bili_feed/bili_feed_hook.dart';
 import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/models/common/home_tab_type.dart';
+import 'package:PiliPlus/models/common/nav_bar_config.dart';
 import 'package:PiliPlus/pages/common/common_controller.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
 import 'package:PiliPlus/services/account_service.dart';
@@ -15,6 +16,21 @@ import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/wbi_sign.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
+
+/// 从设置页或频道管理页跳转至首页对应选推 Tab 的结果
+enum CuratedChannelJumpResult {
+  success(''),
+  channelDisabled('该频道未启用，请先在选推频道管理中开启'),
+  curatedTabHidden('首页标签页未开启「选推」，请在首页标签页设置中启用'),
+  homeNavHidden('底部导航栏未开启「首页」，无法跳转'),
+  homeUnavailable('首页尚未初始化，请返回首页查看')
+  ;
+
+  final String message;
+  const CuratedChannelJumpResult(this.message);
+
+  bool get isSuccess => this == CuratedChannelJumpResult.success;
+}
 
 class HomeController extends GetxController
     with GetTickerProviderStateMixin, ScrollOrRefreshMixin {
@@ -147,12 +163,19 @@ class HomeController extends GetxController
     activeTabIndex.value = initIdx;
   }
 
+  bool _isCuratedTabEnabledInHome() {
+    final rawSort = GStorage.setting.get(SettingBoxKey.tabBarSort) as List?;
+    if (rawSort == null) return true;
+    return rawSort.contains(HomeTabType.curated.index);
+  }
+
   /// 热更新首页 Tab 栏（在选推频道增删、改名、排序或启停后调用，无需重启 App）
-  void reloadTabs() {
+  void reloadTabs({String? targetEntryKey}) {
     final currentKey =
-        (tabEntries.isNotEmpty && tabController.index < tabEntries.length)
+        targetEntryKey ??
+        ((tabEntries.isNotEmpty && tabController.index < tabEntries.length)
             ? tabEntries[tabController.index].entryKey
-            : null;
+            : null);
     final newEntries = _buildTabEntries();
     int newIndex = currentKey != null
         ? newEntries.indexWhere((e) => e.entryKey == currentKey)
@@ -172,6 +195,69 @@ class HomeController extends GetxController
     activeTabIndex.value = newIndex;
     tabsRevision.value++;
     WidgetsBinding.instance.addPostFrameCallback((_) => oldController.dispose());
+  }
+
+  /// 切换到首页对应的选推频道 Tab（必要时先热同步 Tab 列表并切回首页主导航）
+  CuratedChannelJumpResult jumpToCuratedChannel(String channelId) {
+    if (!_isCuratedTabEnabledInHome()) {
+      return CuratedChannelJumpResult.curatedTabHidden;
+    }
+
+    MainController? mainCtr;
+    int homeNavIdx = -1;
+    if (Get.isRegistered<MainController>()) {
+      mainCtr = Get.find<MainController>();
+      homeNavIdx = mainCtr.navigationBars.indexOf(NavigationBarType.home);
+      if (homeNavIdx == -1) {
+        return CuratedChannelJumpResult.homeNavHidden;
+      }
+    }
+
+    int targetIdx = tabEntries.indexWhere(
+      (e) => e.type == HomeTabType.curated && e.channelId == channelId,
+    );
+    if (targetIdx < 0) {
+      reloadTabs(targetEntryKey: 'curated_$channelId');
+      targetIdx = tabEntries.indexWhere(
+        (e) => e.type == HomeTabType.curated && e.channelId == channelId,
+      );
+      if (targetIdx < 0) {
+        return CuratedChannelJumpResult.channelDisabled;
+      }
+    }
+
+    if (mainCtr != null) {
+      if (mainCtr.selectedIndex.value != homeNavIdx) {
+        mainCtr.setIndex(homeNavIdx, animate: false);
+      }
+      showTopBar?.value = true;
+      mainCtr.barOffset?.value = 0.0;
+    }
+
+    if (tabController.index != targetIdx) {
+      tabController.index = targetIdx;
+    }
+    if (activeTabIndex.value != targetIdx) {
+      activeTabIndex.value = targetIdx;
+    }
+    return CuratedChannelJumpResult.success;
+  }
+
+  /// 从任意页面直达首页对应选推 Tab（兼容默认页非首页导致 HomeController 尚未初始化的场景）
+  static CuratedChannelJumpResult jumpToCuratedChannelFromAnywhere(
+    String channelId,
+  ) {
+    if (Get.isRegistered<MainController>()) {
+      final mainCtr = Get.find<MainController>();
+      if (!mainCtr.navigationBars.contains(NavigationBarType.home)) {
+        return CuratedChannelJumpResult.homeNavHidden;
+      }
+      return mainCtr.homeController.jumpToCuratedChannel(channelId);
+    }
+    if (Get.isRegistered<HomeController>()) {
+      return Get.find<HomeController>().jumpToCuratedChannel(channelId);
+    }
+    return CuratedChannelJumpResult.homeUnavailable;
   }
 
   @override

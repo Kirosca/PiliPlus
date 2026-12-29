@@ -266,14 +266,20 @@ class MainController extends GetxController
     }
   }
 
-  void setIndex(int value) {
-    feedBack();
+  void setIndex(int value, {bool animate = true}) {
+    if (animate) {
+      feedBack();
+    }
 
     final currentNav = navigationBars[value];
     if (value != selectedIndex.value) {
       selectedIndex.value = value;
       if (mainTabBarView) {
-        controller.animateTo(value);
+        if (animate) {
+          controller.animateTo(value);
+        } else {
+          controller.index = value;
+        }
       } else {
         controller.jumpToPage(value);
       }
