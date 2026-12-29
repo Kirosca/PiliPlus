@@ -1,6 +1,6 @@
 # Antigravity 会话与跨机交接文档 (Project Handover)
 
-> **更新时间**：2026-12-28  
+> **更新时间**：2026-12-29  
 > **当前分支**：`dev-sync-2.2.1`（本地最新基线含 `5d794cb6d`；`v2.2.1-v5` 暂缓打 tag，待发版前收尾完成后统一发布）  
 > **分支现状总览**：
 > - `dev-sync-2.2.1`：**当前主力开发分支**（已合入上游官方 `upstream/main`，升级至 Flutter 3.50.4 / Dart 3.14.4 / AGP 9.1.1 / Java 21）；
@@ -179,3 +179,18 @@
      - 风控一票熔断（遇任意 `412` / `-352` / `v_voucher` / 频率错误立即停机并提示，绝不硬重试）；
      - 每批自动断点落盘（保留已拉视频与各规则 `currentPage`，随时支持断点续抓）；
   4. **后续扩展「定时增量追新」**：在同一张卡片增加定期追新开关，仅拉各规则**第 1 页最新投稿**去重插顶（桌面端定时触发；手机端采用冷启动/切回前台按 6h/12h/24h 冷却间隔自动静默追新，无需后台常驻保活）。
+
+### 📌 备忘需求 21：空降助手（SponsorBlock）节点选择器与跳过体验增强（参考 `Starfallan/PiliNara`，GPL-3.0）
+- **背景**：当前已继承上游 `PiliPlus` 原生空降助手（入口：`我的 → 设置 → 其它设置 → 空降助手`，默认关闭，默认节点 `https://bsb.prts.cc`）。社区同协议（GPL-3.0）衍生项目 `Starfallan/PiliNara` 在节点选择、跳过精度和标签适配上做了较成熟的增强，后续可按需定向移植（移植时保留原项目归属与致谢声明）。
+- **可移植方向（按推荐优先级）**：
+  1. **节点选择器与测速切换（独立、低耦合）**：
+     - 参考 `PiliNara` 的 `sponsor_block_server_store.dart` + `server_select_dialog.dart`，内置 `BilibiliSponsorBlock/server_list`（对应 `servers.v4.json`）本地快照保底，支持多源回退手动刷新（jsDelivr / gh-proxy / raw），展示节点地区/主站或镜像/可读写与 IP 栈信息，支持单节点点按测延迟（带 `CancelToken`）、自定义输入及重置默认；
+     - 连通探测先探 `/api/ready`，404 时兜底 `/api/status/uptime`；
+     - **顺手修复本仓隐患**：将 [sponsor_block.dart](lib/http/sponsor_block.dart) 第 23 行的 `extra: const {'account': NoAccount()}` 改为每次请求返回新非 `const` Map（`extra: {'account': const NoAccount()}`），避免 `RetryInterceptor` 写入 `_rt` 时修改常量 Map 报错。
+  2. **播放器跳过引擎增强（`block_mixin.dart`）**：
+     - 移除 `await player?.stream.buffer.first`（避免离线/已缓冲视频收不到无重放广播流而漏监听），直接监听 `position` 并校验 `duration > Duration.zero`；
+     - 毫秒级 `_lastPosMs` + 倍速感知跨度窗口（`1000ms × max(1.0, rate)`）；
+     - 新增「快进至片段中间时跳过」开关，区分自然播入片段与用户手动拖入片段；
+     - 相邻/重叠自动跳过片段合并一次 `seek` 到终局并对齐 `prevPosMs`，区分手动/自动跳过。
+  3. **（可选）AIGC 整片标签与子项提交**：参考 `PiliNara` 的 `segment_type.dart` 新增 `SegmentType.aigc`（`0–0` 整片标记，默认仅展示标签不跳过），细分 `aigc_voiceover` / `aigc_script` / `aigc_video` / `aigc_overall` 4 个子项。
+  4. **（可选）入口可发现性优化**：在「其它设置」副标题补充「空降助手」，或在「定制设置 / FAQ」提供按需开启引导（仍维持默认关闭）。
