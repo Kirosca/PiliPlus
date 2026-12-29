@@ -481,7 +481,6 @@ class SearchVideoController
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
-      isDismissible: false,
       showDragHandle: true,
       constraints: BoxConstraints(
         maxHeight: MediaQuery.sizeOf(context).height * 0.9,
