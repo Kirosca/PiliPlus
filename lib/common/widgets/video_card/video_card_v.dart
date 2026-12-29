@@ -266,7 +266,8 @@ class VideoCardV extends StatelessWidget {
         ),
       ],
     ];
-    if (videoItem is RcmdVideoItemModel) {
+    if (videoItem is RcmdVideoItemModel ||
+        (videoItem.pubdate != null && videoItem.pubdate != 0)) {
       return Row(
         children: [
           Expanded(

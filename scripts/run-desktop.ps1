@@ -44,14 +44,29 @@ if (-not $hasVsCpp) {
 $workDir = Resolve-AsciiWorkDir
 
 # If an existing CMakeCache.txt was generated from a different source path (e.g. legacy non-ASCII path),
-# clear only CMakeCache.txt once so CMake reconfigures cleanly against $workDir while keeping obj/libs.
+# clear CMakeCache.txt and build\.last_build_id so CMake reconfigures cleanly against $workDir
+# and Flutter's stale-output cleanup does not delete freshly unpacked ephemeral files across the junction.
 $cmakeCache = Join-Path $workDir 'build\windows\x64\CMakeCache.txt'
 if (Test-Path -LiteralPath $cmakeCache) {
     $expectedHome = ($workDir -replace '\\', '/') + '/windows'
     $homeLine = Select-String -LiteralPath $cmakeCache -Pattern '^CMAKE_HOME_DIRECTORY:INTERNAL=(.+)$' -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($homeLine -and ($homeLine.Matches[0].Groups[1].Value.Trim() -ine $expectedHome)) {
         Remove-Item -Force -LiteralPath $cmakeCache
-        Write-Host '[Env] Cleared stale build\windows\x64\CMakeCache.txt (switched to ASCII junction path)' -ForegroundColor DarkGray
+        $lastBuildId = Join-Path $workDir 'build\.last_build_id'
+        if (Test-Path -LiteralPath $lastBuildId) {
+            Remove-Item -Force -LiteralPath $lastBuildId
+        }
+        Write-Host '[Env] Cleared stale CMakeCache.txt & .last_build_id (switched to ASCII junction path)' -ForegroundColor DarkGray
+    }
+}
+
+# Self-heal if windows\flutter\ephemeral wrapper sources are missing (e.g. deleted by stale-output cleanup)
+$wrapperCore = Join-Path $workDir 'windows\flutter\ephemeral\cpp_client_wrapper\core_implementations.cc'
+if (-not (Test-Path -LiteralPath $wrapperCore)) {
+    $flutterBuildDir = Join-Path $workDir '.dart_tool\flutter_build'
+    if (Test-Path -LiteralPath $flutterBuildDir) {
+        Get-ChildItem -LiteralPath $flutterBuildDir -Recurse -Filter 'unpack_windows.stamp' -ErrorAction SilentlyContinue |
+            Remove-Item -Force -ErrorAction SilentlyContinue
     }
 }
 
