@@ -13,6 +13,52 @@ enum BiliFeedChannelType {
 /// 选推频道配置模型：首页每个独立的「选推」Tab 对应一个频道实例
 class BiliFeedChannel {
   static const Object _unset = Object();
+  static int _fallbackIdSeq = 0;
+
+  /// 生成全局单调递增的兜底频道 ID，避免循环反序列化时因同毫秒碰撞
+  static String generateFallbackId() =>
+      '${DateTime.now().millisecondsSinceEpoch}_${++_fallbackIdSeq}';
+
+  static String? _parseString(dynamic value) {
+    if (value == null) return null;
+    if (value is String) return value;
+    if (value is num || value is bool) return value.toString();
+    return null;
+  }
+
+  static String? _parseNonEmptyString(dynamic value) {
+    final s = _parseString(value)?.trim();
+    return (s != null && s.isNotEmpty) ? s : null;
+  }
+
+  static String? _parseEnumName(dynamic value) {
+    if (value is! String) return null;
+    final trimmed = value.trim();
+    return trimmed.isNotEmpty ? trimmed : null;
+  }
+
+  static int? _parseInt(dynamic value) {
+    if (value == null) return null;
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    if (value is String) {
+      final trimmed = value.trim();
+      return int.tryParse(trimmed) ?? double.tryParse(trimmed)?.toInt();
+    }
+    return null;
+  }
+
+  static bool? _parseBool(dynamic value) {
+    if (value == null) return null;
+    if (value is bool) return value;
+    if (value is num) return value != 0;
+    if (value is String) {
+      final lower = value.trim().toLowerCase();
+      if (lower == 'true' || lower == '1') return true;
+      if (lower == 'false' || lower == '0') return false;
+    }
+    return null;
+  }
 
   /// 频道名称最大字数（含默认频道）
   static const int maxNameLength = 5;
@@ -342,32 +388,27 @@ class BiliFeedChannel {
     if (customPubBeginMs != null) 'customPubBeginMs': customPubBeginMs,
     if (customPubEndMs != null) 'customPubEndMs': customPubEndMs,
     if (durationTypeName != null) 'durationTypeName': durationTypeName,
-    if (zoneTypeName != null) 'zoneTypeName': zoneTypeName,
-    if (sortOrderName != null) 'sortOrderName': sortOrderName,
+    if (!isUpSpaceChannel && zoneTypeName != null) 'zoneTypeName': zoneTypeName,
+    if (!isUpSpaceChannel && sortOrderName != null)
+      'sortOrderName': sortOrderName,
     if (isUpSpaceChannel) 'channelTypeName': BiliFeedChannelType.upSpace.name,
   };
 
   factory BiliFeedChannel.fromJson(Map<String, dynamic> json) =>
       BiliFeedChannel(
-        id:
-            json['id'] as String? ??
-            DateTime.now().millisecondsSinceEpoch.toString(),
-        name: normalizeName(json['name'] as String?),
-        enabled: json['enabled'] as bool? ?? true,
-        order: json['order'] as int? ?? 0,
-        useFilterSyntax: json['useFilterSyntax'] as bool?,
-        onlyCuratedQuality: json['onlyCuratedQuality'] as bool?,
-        pubTimeTypeName: json['pubTimeTypeName'] as String?,
-        customPubBeginMs: (json['customPubBeginMs'] as num?)?.toInt(),
-        customPubEndMs: (json['customPubEndMs'] as num?)?.toInt(),
-        durationTypeName: json['durationTypeName'] as String?,
-        zoneTypeName: json['zoneTypeName'] as String?,
-        sortOrderName: json['sortOrderName'] is String
-            ? json['sortOrderName'] as String
-            : null,
-        channelTypeName: json['channelTypeName'] is String
-            ? json['channelTypeName'] as String
-            : null,
+        id: _parseNonEmptyString(json['id']) ?? generateFallbackId(),
+        name: normalizeName(_parseString(json['name'])),
+        enabled: _parseBool(json['enabled']) ?? true,
+        order: _parseInt(json['order']) ?? 0,
+        useFilterSyntax: _parseBool(json['useFilterSyntax']),
+        onlyCuratedQuality: _parseBool(json['onlyCuratedQuality']),
+        pubTimeTypeName: _parseEnumName(json['pubTimeTypeName']),
+        customPubBeginMs: _parseInt(json['customPubBeginMs']),
+        customPubEndMs: _parseInt(json['customPubEndMs']),
+        durationTypeName: _parseEnumName(json['durationTypeName']),
+        zoneTypeName: _parseEnumName(json['zoneTypeName']),
+        sortOrderName: _parseEnumName(json['sortOrderName']),
+        channelTypeName: _parseEnumName(json['channelTypeName']),
       );
 
   /// 规范化频道名称：去除首尾空白、空值回退为「选推」并截断至 [maxNameLength]

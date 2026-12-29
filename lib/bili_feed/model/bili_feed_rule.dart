@@ -8,6 +8,47 @@ import 'package:PiliPlus/utils/storage_key.dart';
 
 /// 选推单条订阅规则模型（对应设置页中的一条关键词/语法规则）
 class BiliFeedRule {
+  static int _fallbackIdSeq = 0;
+
+  /// 生成全局单调递增的兜底规则 ID，避免循环反序列化时因同毫秒碰撞
+  static String generateFallbackId() =>
+      '${DateTime.now().millisecondsSinceEpoch}_${++_fallbackIdSeq}';
+
+  static String? _parseString(dynamic value) {
+    if (value == null) return null;
+    if (value is String) return value;
+    if (value is num || value is bool) return value.toString();
+    return null;
+  }
+
+  static String? _parseNonEmptyString(dynamic value) {
+    final s = _parseString(value)?.trim();
+    return (s != null && s.isNotEmpty) ? s : null;
+  }
+
+  static int? _parseInt(dynamic value) {
+    if (value == null) return null;
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    if (value is String) {
+      final trimmed = value.trim();
+      return int.tryParse(trimmed) ?? double.tryParse(trimmed)?.toInt();
+    }
+    return null;
+  }
+
+  static bool? _parseBool(dynamic value) {
+    if (value == null) return null;
+    if (value is bool) return value;
+    if (value is num) return value != 0;
+    if (value is String) {
+      final lower = value.trim().toLowerCase();
+      if (lower == 'true' || lower == '1') return true;
+      if (lower == 'false' || lower == '0') return false;
+    }
+    return null;
+  }
+
   /// 规则唯一标识
   final String id;
 
@@ -52,17 +93,19 @@ class BiliFeedRule {
     if (upFace != null && upFace!.isNotEmpty) 'upFace': upFace,
   };
 
-  factory BiliFeedRule.fromJson(Map<String, dynamic> json) => BiliFeedRule(
-    id:
-        json['id'] as String? ??
-        DateTime.now().millisecondsSinceEpoch.toString(),
-    keyword: json['keyword'] as String? ?? '',
-    enabled: json['enabled'] as bool? ?? true,
-    order: json['order'] as int? ?? 0,
-    currentPage: json['currentPage'] as int? ?? 1,
-    upMid: (json['upMid'] as num?)?.toInt(),
-    upFace: json['upFace'] as String?,
-  );
+  factory BiliFeedRule.fromJson(Map<String, dynamic> json) {
+    final rawPage = _parseInt(json['currentPage']) ?? 1;
+    final rawUpMid = _parseInt(json['upMid']);
+    return BiliFeedRule(
+      id: _parseNonEmptyString(json['id']) ?? generateFallbackId(),
+      keyword: _parseString(json['keyword']) ?? '',
+      enabled: _parseBool(json['enabled']) ?? true,
+      order: _parseInt(json['order']) ?? 0,
+      currentPage: rawPage < 1 ? 1 : rawPage,
+      upMid: (rawUpMid != null && rawUpMid > 0) ? rawUpMid : null,
+      upFace: _parseNonEmptyString(json['upFace']),
+    );
+  }
 }
 
 /// 选推规则与缓存的本地持久化管理（基于 Hive `GStorage.setting`）
@@ -304,7 +347,7 @@ class BiliFeedStorage {
       } else if (item is String && item.trim().isNotEmpty) {
         newRules.add(
           BiliFeedRule(
-            id: '${DateTime.now().microsecondsSinceEpoch}_$i',
+            id: BiliFeedRule.generateFallbackId(),
             keyword: item.trim(),
             order: i,
           ),
@@ -320,6 +363,34 @@ class BiliFeedStorage {
       sortOrder: sortOrder,
       channelType: channelType,
     );
+  }
+
+  static List<BiliFeedRule> _ensureUniqueRuleIds(List<BiliFeedRule> rules) {
+    final seenIds = <String>{};
+    final result = <BiliFeedRule>[];
+    for (final rule in rules) {
+      final rawId = rule.id.trim();
+      if (rawId.isNotEmpty && seenIds.add(rawId)) {
+        result.add(rule);
+      } else {
+        String nextId;
+        do {
+          nextId = BiliFeedRule.generateFallbackId();
+        } while (!seenIds.add(nextId));
+        result.add(
+          BiliFeedRule(
+            id: nextId,
+            keyword: rule.keyword,
+            enabled: rule.enabled,
+            order: rule.order,
+            currentPage: rule.currentPage,
+            upMid: rule.upMid,
+            upFace: rule.upFace,
+          ),
+        );
+      }
+    }
+    return result;
   }
 
   /// 导入单频道规则及可选的筛选与排序配置并持久化
@@ -356,7 +427,11 @@ class BiliFeedStorage {
         throw '未找到有效的 UP 主配置（需包含 UP 主 UID）';
       }
       for (int i = 0; i < effectiveRules.length; i++) {
-        effectiveRules[i].order = i;
+        final rule = effectiveRules[i];
+        if (rule.keyword.trim().isEmpty) {
+          rule.keyword = 'UID:${rule.upMid}';
+        }
+        rule.order = i;
       }
       if (effectiveFilter != null) {
         effectiveFilter = VideoSearchFilterSelection(
@@ -371,6 +446,8 @@ class BiliFeedStorage {
     } else if (parsed.channelType == BiliFeedChannelType.upSpace) {
       throw '该配置属于「UP 主精选」频道，请导入到 UP 主频道';
     }
+
+    effectiveRules = _ensureUniqueRuleIds(effectiveRules);
 
     await saveRules(effectiveRules, channelId: channelId);
     if (effectiveFilter != null) {
@@ -423,43 +500,88 @@ class BiliFeedStorage {
       throw '数据格式错误，须为频道数组';
     }
 
-    final newChannels = <BiliFeedChannel>[];
+    final prepared = <({BiliFeedChannel channel, List<BiliFeedRule> rules})>[];
+    final seenChannelIds = <String>{};
+
     for (int i = 0; i < list.length; i++) {
       final entry = list[i];
       if (entry is! Map) continue;
       final channelMap = entry['channel'] is Map
           ? Map<String, dynamic>.from(entry['channel'] as Map)
           : Map<String, dynamic>.from(entry);
-      final channel = BiliFeedChannel.fromJson(channelMap);
-      channel.order = i;
-      newChannels.add(channel);
+      BiliFeedChannel channel = BiliFeedChannel.fromJson(channelMap);
+
+      final rawChId = channel.id.trim();
+      if (rawChId.isEmpty || !seenChannelIds.add(rawChId)) {
+        String nextId;
+        do {
+          nextId = BiliFeedChannel.generateFallbackId();
+        } while (!seenChannelIds.add(nextId));
+        channel = channel.copyWith(id: nextId);
+      } else if (rawChId != channel.id) {
+        channel = channel.copyWith(id: rawChId);
+      }
+      channel.order = prepared.length;
+
+      if (channel.isUpSpaceChannel) {
+        channel
+          ..zoneTypeName = null
+          ..sortOrderName = null;
+      }
 
       final rawRules = entry['rules'];
-      final parsedRules = <BiliFeedRule>[];
+      List<BiliFeedRule> parsedRules = <BiliFeedRule>[];
       if (rawRules is List) {
         for (int j = 0; j < rawRules.length; j++) {
           final r = rawRules[j];
           if (r is Map) {
-            final rule = BiliFeedRule.fromJson(Map<String, dynamic>.from(r));
-            rule.order = j;
+            final rule = BiliFeedRule.fromJson(Map<String, dynamic>.from(r))
+              ..order = parsedRules.length;
             parsedRules.add(rule);
           } else if (r is String && r.trim().isNotEmpty) {
             parsedRules.add(
               BiliFeedRule(
-                id: '${DateTime.now().microsecondsSinceEpoch}_${i}_$j',
+                id: BiliFeedRule.generateFallbackId(),
                 keyword: r.trim(),
-                order: j,
+                order: parsedRules.length,
               ),
             );
           }
         }
       }
-      await saveRules(parsedRules, channelId: channel.id);
+
+      if (channel.isUpSpaceChannel) {
+        final seenMids = <int>{};
+        parsedRules = [
+          for (final r in parsedRules)
+            if (r.isUpRule && seenMids.add(r.upMid!)) r,
+        ];
+        for (int j = 0; j < parsedRules.length; j++) {
+          final rule = parsedRules[j];
+          if (rule.keyword.trim().isEmpty) {
+            rule.keyword = 'UID:${rule.upMid}';
+          }
+          rule.order = j;
+        }
+      } else {
+        for (int j = 0; j < parsedRules.length; j++) {
+          parsedRules[j].order = j;
+        }
+      }
+
+      parsedRules = _ensureUniqueRuleIds(parsedRules);
+      prepared.add((channel: channel, rules: parsedRules));
     }
 
-    if (newChannels.isEmpty) {
+    if (prepared.isEmpty) {
       throw '未找到有效的选推频道配置';
     }
+
+    // 全部频道与规则在内存中校验并规范化完成后再统一写入 Hive，避免中途异常导致部分脏写
+    for (final item in prepared) {
+      await saveRules(item.rules, channelId: item.channel.id);
+    }
+    final newChannels = prepared.map((e) => e.channel).toList();
     await saveChannels(newChannels);
     return newChannels;
   }
@@ -477,12 +599,12 @@ class BiliFeedStorage {
             return BiliFeedRule.fromJson(Map<String, dynamic>.from(item));
           } else if (item is String) {
             return BiliFeedRule(
-              id: DateTime.now().microsecondsSinceEpoch.toString(),
+              id: BiliFeedRule.generateFallbackId(),
               keyword: item,
             );
           }
           return BiliFeedRule(
-            id: DateTime.now().microsecondsSinceEpoch.toString(),
+            id: BiliFeedRule.generateFallbackId(),
             keyword: item.toString(),
           );
         }).toList()..sort((a, b) => a.order.compareTo(b.order));
