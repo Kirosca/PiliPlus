@@ -969,7 +969,7 @@
             </div>
             <div class="mock-hint">搜索点选喜欢的 UP 主，直连拉取其全量投稿</div>
             <div class="mock-input">追更</div>
-            <div class="mock-hint">频道名称（显示在首页顶部 Tab，最多 5 字）</div>
+            <div class="mock-hint">频道名称（显示在首页顶部 Tab）· 2/5</div>
             <div style="margin-top:auto; display:flex; justify-content:flex-end; gap:8px;">
               <span class="mock-btn done">取消</span>
               <span class="mock-btn" style="background:var(--accent);color:#fff;">创建 → 自动进入设置页</span>
@@ -987,11 +987,11 @@
             </div>
             <div class="mock-tile hidden-hint">已隐藏：筛选语法 / 排序方式 / 主分区 / 重置默认</div>
             <div class="mock-tile">
-              <span>✅ <strong>仅精选</strong> <span class="mock-sub">仅展示精选品级</span></span>
+              <span>✅ <strong>仅精选</strong> <span class="mock-sub">仅展示精选品级视频</span></span>
               <span class="mock-switch"></span>
             </div>
             <div class="mock-tile">
-              <span>🎛 <strong>内容筛选</strong> <span class="mock-sub">仅时间 + 时长</span></span>
+              <span>🎛 <strong>内容筛选</strong> <span class="mock-sub">不限 · 全部时长</span></span>
               <span class="mock-sub">›</span>
             </div>
             <div class="mock-tile">
@@ -1378,29 +1378,31 @@
 
       <div class="code-grid" style="margin-bottom:18px;">
         <div>
-          <h3 style="margin:0 0 8px; font-size:14px;">UP 主频道持久化 JSON（向下兼容旧备份）</h3>
+          <h3 style="margin:0 0 8px; font-size:14px;">全频道导出 / 本地存储结构示例（<code>{channel, rules}</code>，向下兼容旧备份）</h3>
           <pre>{
   "channel": {
     "id": "1798574100000",
     "name": "追更",
     "enabled": true,
     "order": 1,
-    "channelTypeName": "upSpace",
+    "useFilterSyntax": true,
     "onlyCuratedQuality": true,
-    "durationTypeName": "halfHour"
+    "durationTypeName": "halfHour",
+    "channelTypeName": "upSpace"
   },
   "rules": [
     {
       "id": "up_946974_1798574123",
       "keyword": "影视飓风",
-      "upMid": 946974,
-      "upFace": "https://i0.hdslb.com/...",
       "enabled": true,
       "order": 0,
-      "currentPage": 1
+      "currentPage": 1,
+      "upMid": 946974,
+      "upFace": "https://i0.hdslb.com/..."
     }
   ]
 }</pre>
+          <p style="margin:6px 0 0; font-size:12px; color:var(--text-muted);">注：上图展示全频道导出（<code>exportAllChannelsData</code>）数组项与本地 <code>{channel, rules}</code> 存储结构；单频道导出（<code>exportSingleChannelData</code>）格式为 <code>{channelTypeName, rules, filter}</code>。</p>
         </div>
         <div>
           <h3 style="margin:0 0 8px; font-size:14px;">兼容性与安全护栏</h3>
@@ -1408,7 +1410,7 @@
             <ul class="clean-list">
               <li><strong>旧数据无损升级</strong>：缺省 <code>channelTypeName</code> 均识别为 <code>keyword</code>，旧版关键词频道序列化 JSON 保持一字不变。</li>
               <li><strong>防跨类型误导入</strong>：单频道导入时自动校验 <code>channelTypeName</code>，禁止把 UP 主文件导入关键词频道（反之亦然），并在导入 UP 频道时按 <code>upMid</code> 自动去重、清理非法分区字段。</li>
-              <li><strong>独立缓存指纹</strong>：UP 主频道指纹格式为 <code>type:upSpace|filter:&lt;pubTime+duration&gt;</code>，避免与关键词缓存混淆。</li>
+              <li><strong>独立缓存指纹</strong>：UP 主频道指纹格式为 <code>type:upSpace|filter:&lt;pubKey&gt;|&lt;beginKey&gt;|&lt;endKey&gt;|&lt;duration&gt;|all</code>（末尾固定带 <code>|all</code> 分区段），避免与关键词缓存混淆。</li>
               <li><strong>WebDAV 同步</strong>：随现有 <code>curatedFeedChannels</code> 与分频道规则键自动纳入全量备份恢复。</li>
             </ul>
           </div>
@@ -1439,7 +1441,7 @@
         </div>
         <div class="file-card">
           <div class="file-path">lib/bili_feed/page/bili_feed_setting_view.dart</div>
-          <div class="file-desc">UP 主模式隐藏语法/排序/分区/重置，新增「添加 UP 主」搜索点选底窗（头像+粉丝+投稿+连续添加）与带头像拖拽列表。</div>
+          <div class="file-desc">UP 主模式隐藏语法/排序/分区/重置，<code>内容筛选</code>副标题省略隐藏分区段（如「不限 · 全部时长」），新增「添加 UP 主」搜索点选底窗（头像+粉丝+投稿+连续添加）与带头像拖拽列表。</div>
         </div>
         <div class="file-card">
           <div class="file-path">lib/pages/search_panel/video/widgets/video_search_filter_sheet.dart</div>
@@ -1555,8 +1557,8 @@
           ],
         },
         twelve: {
-          badge: '本批轮转激活 5 / 12 UP · ≤ 5 次请求',
-          note: '大合集防风控护栏：当频道添加 12 位 UP 主时，单批最多只激活 5 位 UP 主（各分 3 条）并顺延游标，3 批即可均匀覆盖全部 12 位 UP 主，彻底杜绝一次刷新轰炸 12 次接口触发风控。',
+          badge: '本批轮转激活 5 / 12 UP · ≤ 8 次请求',
+          note: '大合集防风控护栏：当频道添加 12 位 UP 主时，主配额阶段单批最多激活 5 位 UP 主（各分 3 条）并顺延游标，3 批即可均匀覆盖全部 12 位 UP 主；若激活 UP 主库存不足，Step 5b 补仓可在单批 ≤ 8 次请求上限内轮询溢出至其余 UP 主借调补位，彻底杜绝一次刷新轰炸全部接口触发风控。',
           ups: [
             { name: 'UP #1 影视飓风', color: '#0284c7', quota: 3, active: true, tag: '本批激活' },
             { name: 'UP #2 一数', color: '#0d9488', quota: 3, active: true, tag: '本批激活' },
