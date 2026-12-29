@@ -1,0 +1,3016 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      const saved = localStorage.getItem('pilipick-audit-color-scheme');
+      if (saved === 'light' || saved === 'dark') {
+        document.querySelector('meta[name="color-scheme"]').content = saved;
+      }
+    } catch (_) {}
+  </script>
+  <title>选推「UP 主精选」频道深度审查与 10 项修复说明（2026-12-30）</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+
+      /* Raw color tokens for light/dark & non-light-dark() fallback */
+      --bg-light: #f4f7fb;
+      --bg-dark: #0b1120;
+      --surface-light: #ffffff;
+      --surface-dark: #111827;
+      --surface-alt-light: #f1f5f9;
+      --surface-alt-dark: #1e293b;
+      --surface-elev-light: #f8fafc;
+      --surface-elev-dark: #172033;
+      --border-light: #e2e8f0;
+      --border-dark: #293548;
+      --border-strong-light: #cbd5e1;
+      --border-strong-dark: #3b4b63;
+      --text-light: #0f172a;
+      --text-dark: #f1f5f9;
+      --text-sub-light: #475569;
+      --text-sub-dark: #cbd5e1;
+      --text-muted-light: #64748b;
+      --text-muted-dark: #94a3b8;
+
+      --accent-light: #0284c7;
+      --accent-dark: #38bdf8;
+      --accent-strong-light: #0369a1;
+      --accent-strong-dark: #0ea5e9;
+      --accent-bg-light: #e0f2fe;
+      --accent-bg-dark: rgba(56, 189, 248, 0.14);
+      --accent-border-light: #bae6fd;
+      --accent-border-dark: rgba(56, 189, 248, 0.36);
+
+      --violet-light: #6d28d9;
+      --violet-dark: #a78bfa;
+      --violet-bg-light: #ede9fe;
+      --violet-bg-dark: rgba(167, 139, 250, 0.14);
+      --violet-border-light: #ddd6fe;
+      --violet-border-dark: rgba(167, 139, 250, 0.36);
+
+      --ok-light: #15803d;
+      --ok-dark: #4ade80;
+      --ok-bg-light: #dcfce7;
+      --ok-bg-dark: rgba(74, 222, 128, 0.14);
+      --ok-border-light: #bbf7d0;
+      --ok-border-dark: rgba(74, 222, 128, 0.36);
+
+      --warn-light: #b45309;
+      --warn-dark: #fbbf24;
+      --warn-bg-light: #fef3c7;
+      --warn-bg-dark: rgba(251, 191, 36, 0.14);
+      --warn-border-light: #fde68a;
+      --warn-border-dark: rgba(251, 191, 36, 0.36);
+
+      --err-light: #b91c1c;
+      --err-dark: #f87171;
+      --err-bg-light: #fee2e2;
+      --err-bg-dark: rgba(248, 113, 113, 0.14);
+      --err-border-light: #fecaca;
+      --err-border-dark: rgba(248, 113, 113, 0.36);
+
+      --shadow-light: 0 6px 24px rgba(15, 23, 42, 0.06);
+      --shadow-dark: 0 10px 28px rgba(0, 0, 0, 0.40);
+
+      /* Light defaults (fallback for browsers without light-dark()) */
+      --bg: var(--bg-light);
+      --surface: var(--surface-light);
+      --surface-alt: var(--surface-alt-light);
+      --surface-elev: var(--surface-elev-light);
+      --border: var(--border-light);
+      --border-strong: var(--border-strong-light);
+      --text: var(--text-light);
+      --text-sub: var(--text-sub-light);
+      --text-muted: var(--text-muted-light);
+      --accent: var(--accent-light);
+      --accent-strong: var(--accent-strong-light);
+      --accent-bg: var(--accent-bg-light);
+      --accent-border: var(--accent-border-light);
+      --violet: var(--violet-light);
+      --violet-bg: var(--violet-bg-light);
+      --violet-border: var(--violet-border-light);
+      --ok: var(--ok-light);
+      --ok-bg: var(--ok-bg-light);
+      --ok-border: var(--ok-border-light);
+      --warn: var(--warn-light);
+      --warn-bg: var(--warn-bg-light);
+      --warn-border: var(--warn-border-light);
+      --err: var(--err-light);
+      --err-bg: var(--err-bg-light);
+      --err-border: var(--err-border-light);
+      --shadow: var(--shadow-light);
+
+      --radius: 14px;
+      --radius-sm: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: var(--bg-dark);
+        --surface: var(--surface-dark);
+        --surface-alt: var(--surface-alt-dark);
+        --surface-elev: var(--surface-elev-dark);
+        --border: var(--border-dark);
+        --border-strong: var(--border-strong-dark);
+        --text: var(--text-dark);
+        --text-sub: var(--text-sub-dark);
+        --text-muted: var(--text-muted-dark);
+        --accent: var(--accent-dark);
+        --accent-strong: var(--accent-strong-dark);
+        --accent-bg: var(--accent-bg-dark);
+        --accent-border: var(--accent-border-dark);
+        --violet: var(--violet-dark);
+        --violet-bg: var(--violet-bg-dark);
+        --violet-border: var(--violet-border-dark);
+        --ok: var(--ok-dark);
+        --ok-bg: var(--ok-bg-dark);
+        --ok-border: var(--ok-border-dark);
+        --warn: var(--warn-dark);
+        --warn-bg: var(--warn-bg-dark);
+        --warn-border: var(--warn-border-dark);
+        --err: var(--err-dark);
+        --err-bg: var(--err-bg-dark);
+        --err-border: var(--err-border-dark);
+        --shadow: var(--shadow-dark);
+      }
+    }
+
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) {
+      color-scheme: dark;
+      --bg: var(--bg-dark);
+      --surface: var(--surface-dark);
+      --surface-alt: var(--surface-alt-dark);
+      --surface-elev: var(--surface-elev-dark);
+      --border: var(--border-dark);
+      --border-strong: var(--border-strong-dark);
+      --text: var(--text-dark);
+      --text-sub: var(--text-sub-dark);
+      --text-muted: var(--text-muted-dark);
+      --accent: var(--accent-dark);
+      --accent-strong: var(--accent-strong-dark);
+      --accent-bg: var(--accent-bg-dark);
+      --accent-border: var(--accent-border-dark);
+      --violet: var(--violet-dark);
+      --violet-bg: var(--violet-bg-dark);
+      --violet-border: var(--violet-border-dark);
+      --ok: var(--ok-dark);
+      --ok-bg: var(--ok-bg-dark);
+      --ok-border: var(--ok-border-dark);
+      --warn: var(--warn-dark);
+      --warn-bg: var(--warn-bg-dark);
+      --warn-border: var(--warn-border-dark);
+      --err: var(--err-dark);
+      --err-bg: var(--err-bg-dark);
+      --err-border: var(--err-border-dark);
+      --shadow: var(--shadow-dark);
+    }
+
+    :root:has(> head > meta[name="color-scheme"][content="light"]) {
+      color-scheme: light;
+      --bg: var(--bg-light);
+      --surface: var(--surface-light);
+      --surface-alt: var(--surface-alt-light);
+      --surface-elev: var(--surface-elev-light);
+      --border: var(--border-light);
+      --border-strong: var(--border-strong-light);
+      --text: var(--text-light);
+      --text-sub: var(--text-sub-light);
+      --text-muted: var(--text-muted-light);
+      --accent: var(--accent-light);
+      --accent-strong: var(--accent-strong-light);
+      --accent-bg: var(--accent-bg-light);
+      --accent-border: var(--accent-border-light);
+      --violet: var(--violet-light);
+      --violet-bg: var(--violet-bg-light);
+      --violet-border: var(--violet-border-light);
+      --ok: var(--ok-light);
+      --ok-bg: var(--ok-bg-light);
+      --ok-border: var(--ok-border-light);
+      --warn: var(--warn-light);
+      --warn-bg: var(--warn-bg-light);
+      --warn-border: var(--warn-border-light);
+      --err: var(--err-light);
+      --err-bg: var(--err-bg-light);
+      --err-border: var(--err-border-light);
+      --shadow: var(--shadow-light);
+    }
+
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --bg: light-dark(var(--bg-light), var(--bg-dark));
+        --surface: light-dark(var(--surface-light), var(--surface-dark));
+        --surface-alt: light-dark(var(--surface-alt-light), var(--surface-alt-dark));
+        --surface-elev: light-dark(var(--surface-elev-light), var(--surface-elev-dark));
+        --border: light-dark(var(--border-light), var(--border-dark));
+        --border-strong: light-dark(var(--border-strong-light), var(--border-strong-dark));
+        --text: light-dark(var(--text-light), var(--text-dark));
+        --text-sub: light-dark(var(--text-sub-light), var(--text-sub-dark));
+        --text-muted: light-dark(var(--text-muted-light), var(--text-muted-dark));
+        --accent: light-dark(var(--accent-light), var(--accent-dark));
+        --accent-strong: light-dark(var(--accent-strong-light), var(--accent-strong-dark));
+        --accent-bg: light-dark(var(--accent-bg-light), var(--accent-bg-dark));
+        --accent-border: light-dark(var(--accent-border-light), var(--accent-border-dark));
+        --violet: light-dark(var(--violet-light), var(--violet-dark));
+        --violet-bg: light-dark(var(--violet-bg-light), var(--violet-bg-dark));
+        --violet-border: light-dark(var(--violet-border-light), var(--violet-border-dark));
+        --ok: light-dark(var(--ok-light), var(--ok-dark));
+        --ok-bg: light-dark(var(--ok-bg-light), var(--ok-bg-dark));
+        --ok-border: light-dark(var(--ok-border-light), var(--ok-border-dark));
+        --warn: light-dark(var(--warn-light), var(--warn-dark));
+        --warn-bg: light-dark(var(--warn-bg-light), var(--warn-bg-dark));
+        --warn-border: light-dark(var(--warn-border-light), var(--warn-border-dark));
+        --err: light-dark(var(--err-light), var(--err-dark));
+        --err-bg: light-dark(var(--err-bg-light), var(--err-bg-dark));
+        --err-border: light-dark(var(--err-border-light), var(--err-border-dark));
+        --shadow: light-dark(var(--shadow-light), var(--shadow-dark));
+      }
+    }
+
+    * { box-sizing: border-box; }
+    html {
+      scroll-behavior: smooth;
+      accent-color: var(--accent);
+    }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    code, pre, .mono {
+      font-family: var(--mono);
+    }
+    code {
+      font-size: 12.5px;
+      padding: 1px 6px;
+      border-radius: 6px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      color: var(--text);
+      word-break: break-word;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    /* Sticky Topbar */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--surface);
+      background: color-mix(in srgb, var(--surface) 88%, transparent);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .wrap {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 60px;
+      padding: 8px 0;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 15px;
+      color: var(--text);
+      text-decoration: none;
+    }
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent), var(--violet));
+      box-shadow: 0 0 0 4px var(--accent-bg);
+      flex: none;
+    }
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    nav a {
+      color: var(--text-sub);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 5px 8px;
+      border-radius: 7px;
+      transition: color 0.15s, background 0.15s;
+    }
+    nav a:hover, nav a:focus-visible {
+      color: var(--accent);
+      background: var(--surface-alt);
+      outline: none;
+    }
+
+    /* Two-state Theme Toggle with CSS-driven icon visibility */
+    .theme-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .theme-btn:hover, .theme-btn:focus-visible {
+      border-color: var(--accent);
+      background: var(--accent-bg);
+      outline: none;
+    }
+    .theme-opt-light { display: none; }
+    .theme-opt-dark { display: inline-flex; align-items: center; gap: 5px; }
+    @media (prefers-color-scheme: dark) {
+      .theme-opt-dark { display: none; }
+      .theme-opt-light { display: inline-flex; align-items: center; gap: 5px; }
+    }
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-opt-dark { display: none; }
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-opt-light { display: inline-flex; align-items: center; gap: 5px; }
+    :root:has(> head > meta[name="color-scheme"][content="light"]) .theme-opt-light { display: none; }
+    :root:has(> head > meta[name="color-scheme"][content="light"]) .theme-opt-dark { display: inline-flex; align-items: center; gap: 5px; }
+
+    /* Main Layout */
+    main {
+      padding: 28px 0 64px;
+    }
+    section {
+      margin-bottom: 42px;
+      scroll-margin-top: 76px;
+    }
+    .sec-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .sec-head h2 {
+      margin: 0;
+      font-size: 20px;
+      letter-spacing: -0.01em;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    .sec-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--accent-bg);
+      color: var(--accent);
+      border: 1px solid var(--accent-border);
+      font-family: var(--mono);
+    }
+    .sec-sub {
+      color: var(--text-muted);
+      font-size: 13px;
+      margin: 0;
+    }
+
+    /* Hero */
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 28px;
+      box-shadow: var(--shadow);
+      position: relative;
+      overflow: hidden;
+    }
+    .hero::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 4px;
+      background: linear-gradient(90deg, var(--accent), var(--violet), var(--ok));
+    }
+    .hero-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text-sub);
+    }
+    .badge.accent { background: var(--accent-bg); border-color: var(--accent-border); color: var(--accent); }
+    .badge.violet { background: var(--violet-bg); border-color: var(--violet-border); color: var(--violet); }
+    .badge.ok { background: var(--ok-bg); border-color: var(--ok-border); color: var(--ok); }
+    .badge.warn { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn); }
+    .badge.err { background: var(--err-bg); border-color: var(--err-border); color: var(--err); }
+
+    .hero h1 {
+      margin: 0 0 10px;
+      font-size: clamp(22px, 3vw, 30px);
+      line-height: 1.25;
+      letter-spacing: -0.015em;
+    }
+    .hero-lead {
+      margin: 0 0 22px;
+      color: var(--text-sub);
+      font-size: 14.5px;
+      max-width: 88ch;
+    }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .kpi-card {
+      background: var(--surface-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+    .kpi-val {
+      font-size: 22px;
+      font-weight: 800;
+      line-height: 1.2;
+      margin-bottom: 4px;
+      font-family: var(--mono);
+    }
+    .kpi-val.accent { color: var(--accent); }
+    .kpi-val.ok { color: var(--ok); }
+    .kpi-val.err { color: var(--err); }
+    .kpi-val.violet { color: var(--violet); }
+    .kpi-label {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .kpi-note {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    /* Scope + Tracks */
+    .tracks-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+      margin-top: 16px;
+    }
+    .track-card {
+      background: var(--surface-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .track-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .track-title {
+      font-weight: 700;
+      font-size: 14.5px;
+    }
+    .track-card p {
+      margin: 0;
+      color: var(--text-sub);
+      font-size: 13px;
+    }
+    .scope-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px dashed var(--border-strong);
+      font-size: 12.5px;
+      color: var(--text-sub);
+      align-items: center;
+    }
+    .scope-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 8px;
+    }
+
+    /* Interactive Commit Explorer */
+    .filter-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      margin-bottom: 16px;
+      box-shadow: var(--shadow);
+    }
+    .filter-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .filter-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text-sub);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+    .filter-btn:hover {
+      border-color: var(--accent-border);
+      color: var(--text);
+    }
+    .filter-btn[aria-pressed="true"] {
+      background: var(--accent-bg);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    /* WCAG 1.4.1 non-color active indicator */
+    .filter-btn[aria-pressed="true"]::after {
+      content: "";
+      position: absolute;
+      inset: auto 10px -1px 10px;
+      border-block-end: 3px solid var(--accent);
+      border-radius: 2px;
+    }
+    .filter-count {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+    .filter-btn[aria-pressed="true"] .filter-count {
+      border-color: var(--accent-border);
+      color: var(--accent);
+    }
+
+    .search-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 220px;
+      flex: 0 1 280px;
+    }
+    .search-box input {
+      width: 100%;
+      padding: 7px 11px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      font-size: 13px;
+      font-family: var(--sans);
+    }
+    .search-box input:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+      border-color: var(--accent);
+    }
+    .filter-status {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+    }
+
+    .commits-container {
+      container-type: inline-size;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .commit-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      box-shadow: var(--shadow);
+      transition: border-color 0.15s;
+    }
+    .commit-card:hover {
+      border-color: var(--border-strong);
+    }
+    .commit-card[hidden] {
+      display: none;
+    }
+    .commit-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .commit-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .commit-idx {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: var(--surface-alt);
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+    }
+    .commit-sha {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: var(--accent-bg);
+      color: var(--accent);
+      border: 1px solid var(--accent-border);
+    }
+    .commit-title {
+      margin: 0;
+      font-size: 15.5px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .commit-tags {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .commit-files {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .diff-stat {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 1px 7px;
+      border-radius: 6px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+    }
+    .diff-stat .add { color: var(--ok); }
+    .diff-stat .del { color: var(--err); }
+
+    .ba-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+    @container (min-width: 720px) {
+      .ba-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+    .ba-box {
+      border-radius: var(--radius-sm);
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      background: var(--surface-elev);
+    }
+    .ba-box.before {
+      border-left: 4px solid var(--err);
+    }
+    .ba-box.after {
+      border-left: 4px solid var(--ok);
+    }
+    .ba-label {
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .ba-box.before .ba-label { color: var(--err); }
+    .ba-box.after .ba-label { color: var(--ok); }
+    .ba-box ul {
+      margin: 0;
+      padding-left: 17px;
+      font-size: 13px;
+      color: var(--text-sub);
+    }
+    .ba-box li + li {
+      margin-top: 4px;
+    }
+    .empty-filter {
+      text-align: center;
+      padding: 36px 20px;
+      background: var(--surface);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius);
+      color: var(--text-muted);
+    }
+
+    /* Diagram Cards */
+    .diagram-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+      margin-bottom: 20px;
+    }
+    .diagram-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .diagram-head h3 {
+      margin: 0 0 4px;
+      font-size: 16.5px;
+    }
+    .diagram-head p {
+      margin: 0;
+      color: var(--text-sub);
+      font-size: 13px;
+    }
+    .svg-scroll {
+      overflow-x: auto;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-elev);
+      padding: 12px;
+    }
+    .svg-scroll svg {
+      display: block;
+      width: 100%;
+      min-width: 780px;
+      height: auto;
+    }
+    .diagram-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-top: 12px;
+      font-size: 12.5px;
+      color: var(--text-sub);
+    }
+    .legend-dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      margin-right: 6px;
+      vertical-align: -1px;
+    }
+
+    /* Interactive Step 5b Simulator */
+    .sim-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px;
+      box-shadow: var(--shadow);
+    }
+    .sim-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      background: var(--surface-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      margin-bottom: 18px;
+    }
+    .sim-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .sim-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-right: 4px;
+    }
+    .sim-btn {
+      position: relative;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-sub);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .sim-btn:hover {
+      border-color: var(--accent-border);
+      color: var(--text);
+    }
+    .sim-btn[aria-pressed="true"] {
+      background: var(--accent-bg);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .sim-btn[aria-pressed="true"]::after {
+      content: "";
+      position: absolute;
+      inset: auto 8px -1px 8px;
+      border-block-end: 2.5px solid var(--accent);
+    }
+    .sim-btn.mode-before[aria-pressed="true"] {
+      background: var(--err-bg);
+      border-color: var(--err);
+      color: var(--err);
+    }
+    .sim-btn.mode-before[aria-pressed="true"]::after {
+      border-block-end-color: var(--err);
+    }
+    .sim-btn.mode-after[aria-pressed="true"] {
+      background: var(--ok-bg);
+      border-color: var(--ok);
+      color: var(--ok);
+    }
+    .sim-btn.mode-after[aria-pressed="true"]::after {
+      border-block-end-color: var(--ok);
+    }
+    .offset-ctrl {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--text-sub);
+    }
+    .offset-ctrl input[type="range"] {
+      width: 110px;
+      cursor: pointer;
+    }
+
+    .sim-summary {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .sim-stat {
+      background: var(--surface-elev);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+    }
+    .sim-stat-k { font-size: 12px; color: var(--text-muted); }
+    .sim-stat-v { font-size: 17px; font-weight: 800; font-family: var(--mono); margin-top: 2px; }
+
+    .sim-layout {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 18px;
+    }
+    @media (min-width: 860px) {
+      .sim-layout {
+        grid-template-columns: 1fr 1.25fr;
+      }
+    }
+    .sim-panel {
+      background: var(--surface-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .sim-panel h4 {
+      margin: 0 0 10px;
+      font-size: 13.5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .up-bar-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .up-bar-row {
+      display: grid;
+      grid-template-columns: 96px 1fr 56px;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+    }
+    .up-bar-name {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-weight: 600;
+    }
+    .up-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      flex: none;
+    }
+    .up-bar-track {
+      height: 16px;
+      border-radius: 999px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      overflow: hidden;
+      position: relative;
+    }
+    .up-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.28s ease;
+    }
+    .up-bar-val {
+      text-align: right;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--text-sub);
+    }
+    .up-bar-row.exhausted {
+      opacity: 0.55;
+    }
+
+    .slot-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+      gap: 8px;
+    }
+    .slot-tile {
+      border-radius: 9px;
+      padding: 8px 9px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--accent);
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .slot-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .slot-up {
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .slot-meta {
+      font-size: 11px;
+      color: var(--text-sub);
+    }
+    .sim-explain {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 9px;
+      font-size: 12.5px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-sub);
+    }
+
+    /* UI Mockup Comparison Cards */
+    .mockups-container {
+      container-type: inline-size;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .mockup-pair-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+    .mockup-pair-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .mockup-pair-head h3 {
+      margin: 0;
+      font-size: 16px;
+    }
+    .phones-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 18px;
+    }
+    @container (min-width: 720px) {
+      .phones-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+    .phone-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .phone-caption {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 13px;
+    }
+    .phone-caption.before { color: var(--err); }
+    .phone-caption.after { color: var(--ok); }
+    .phone-frame {
+      border-radius: 20px;
+      border: 2px solid var(--border-strong);
+      background: var(--surface-elev);
+      overflow: hidden;
+      max-width: 380px;
+      width: 100%;
+      margin: 0 auto;
+      box-shadow: var(--shadow);
+    }
+    .phone-status {
+      display: flex;
+      justify-content: space-between;
+      padding: 6px 14px;
+      font-size: 11px;
+      font-family: var(--mono);
+      color: var(--text-muted);
+      background: var(--surface-alt);
+      border-bottom: 1px solid var(--border);
+    }
+    .phone-body {
+      padding: 12px;
+      position: relative;
+    }
+    .sheet-mock {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px 14px 0 0;
+      padding: 12px;
+    }
+    .sheet-handle {
+      width: 34px;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--border-strong);
+      margin: 0 auto 10px;
+    }
+    .sheet-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 700;
+      font-size: 13.5px;
+      margin-bottom: 8px;
+    }
+    .mock-input-row {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .mock-input {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--accent);
+      background: var(--surface-alt);
+      font-size: 12px;
+      color: var(--text);
+    }
+    .mock-btn {
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .mock-state-box {
+      text-align: center;
+      padding: 18px 10px;
+      border-radius: 8px;
+      background: var(--surface-elev);
+      color: var(--text-muted);
+      font-size: 12px;
+      border: 1px dashed var(--border);
+    }
+    .overflow-stripe {
+      margin-top: 8px;
+      padding: 4px 8px;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 800;
+      color: #111;
+      text-align: center;
+      border-radius: 4px;
+      background: repeating-linear-gradient(
+        -45deg,
+        #facc15,
+        #facc15 8px,
+        #1f2937 8px,
+        #1f2937 16px
+      );
+    }
+    .overflow-stripe span {
+      background: rgba(254, 240, 138, 0.94);
+      padding: 1px 6px;
+      border-radius: 3px;
+    }
+    .ime-mock {
+      margin-top: 8px;
+      background: var(--surface-alt);
+      border-top: 1px solid var(--border-strong);
+      padding: 8px 10px;
+      text-align: center;
+      font-size: 11px;
+      color: var(--text-muted);
+      font-family: var(--mono);
+    }
+    .safe-area-mock {
+      margin-top: 8px;
+      padding: 5px 8px;
+      border-radius: 6px;
+      background: var(--ok-bg);
+      border: 1px dashed var(--ok-border);
+      color: var(--ok);
+      font-size: 11px;
+      text-align: center;
+      font-family: var(--mono);
+    }
+
+    /* Settings Tile Mockup */
+    .mock-setting-tile {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      margin-bottom: 10px;
+    }
+    .mock-setting-title { font-weight: 700; font-size: 13px; }
+    .mock-setting-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+    .mock-setting-sub .bad {
+      color: var(--err);
+      font-weight: 700;
+      text-decoration: underline wavy var(--err);
+    }
+    .mock-setting-sub .good {
+      color: var(--ok);
+      font-weight: 700;
+    }
+    .mock-up-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+    .mock-avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent), var(--violet));
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+      flex: none;
+    }
+    .mock-up-info {
+      min-width: 0;
+      flex: 1;
+    }
+    .mock-up-info.cramped {
+      max-width: 82px;
+    }
+    .mock-up-name {
+      font-weight: 700;
+      font-size: 12.5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .mock-up-uid {
+      font-size: 11px;
+      font-family: var(--mono);
+      color: var(--text-muted);
+    }
+    .mock-up-uid.wrap-bad {
+      color: var(--err);
+      word-break: break-all;
+      line-height: 1.25;
+    }
+    .mock-up-uid.ellipsis-good {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: var(--ok);
+    }
+    .mock-switch {
+      width: 44px;
+      height: 24px;
+      border-radius: 999px;
+      background: var(--accent);
+      position: relative;
+      flex: none;
+    }
+    .mock-switch::after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      right: 3px;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #fff;
+    }
+    .mock-switch.compact {
+      transform: scale(0.8);
+      transform-origin: center;
+    }
+    .mock-del {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      flex: none;
+    }
+    .mock-del.wide { width: 44px; height: 44px; }
+    .mock-notes {
+      margin: 0;
+      padding-left: 16px;
+      font-size: 12.5px;
+      color: var(--text-sub);
+    }
+
+    /* Responsive @container Data Tables (Modern Web Guidance) */
+    .table-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      box-shadow: var(--shadow);
+      margin-bottom: 20px;
+    }
+    .table-card h3 {
+      margin: 0 0 6px;
+      font-size: 16.5px;
+    }
+    .table-card p.table-desc {
+      margin: 0 0 14px;
+      font-size: 13px;
+      color: var(--text-sub);
+    }
+    .table-wrapper {
+      overflow: auto;
+      max-inline-size: 100%;
+      max-block-size: min(560px, 75vh);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      container-type: inline-size;
+      background: var(--surface);
+    }
+    .table-wrapper:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    table.data-table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 13px;
+      text-align: left;
+    }
+    table.data-table caption {
+      caption-side: top;
+      text-align: left;
+      padding: 10px 14px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: var(--surface-alt);
+      border-bottom: 1px solid var(--border);
+    }
+    table.data-table thead {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 3;
+    }
+    table.data-table thead th {
+      background: var(--surface-alt);
+      color: var(--text);
+      font-weight: 700;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border-strong);
+      white-space: nowrap;
+    }
+    table.data-table tbody th,
+    table.data-table tbody td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    table.data-table tbody th {
+      position: sticky;
+      inset-inline-start: 0;
+      z-index: 1;
+      background: var(--surface);
+      font-weight: 700;
+      color: var(--text);
+    }
+    table.data-table tbody tr:hover th,
+    table.data-table tbody tr:hover td {
+      background: var(--surface-elev);
+    }
+    table.data-table tbody tr:last-child th,
+    table.data-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    /* Atomicity table labels for stacked @container layout */
+    table.atomicity-table {
+      --label-2: "单频道导入（修后）";
+      --label-3: "全量导入（修前）";
+      --label-4: "全量导入（修后 414ef73ea）";
+    }
+    /* Regression test table labels for stacked @container layout */
+    table.tests-table {
+      --label-2: "所属分组";
+      --label-3: "测试用例名称";
+      --label-4: "来源状态";
+      --label-5: "守护提交";
+    }
+
+    @container (width < 680px) {
+      table.data-table,
+      table.data-table thead,
+      table.data-table tbody,
+      table.data-table tr,
+      table.data-table th,
+      table.data-table td {
+        display: block;
+      }
+      table.data-table thead {
+        display: none;
+      }
+      table.data-table tr {
+        margin: 10px;
+        border: 1px solid var(--border-strong);
+        border-radius: 10px;
+        overflow: hidden;
+        background: var(--surface);
+      }
+      table.data-table tbody th {
+        position: sticky;
+        inset-block-start: 0;
+        z-index: 2;
+        background: var(--surface-alt);
+        border-bottom: 1px solid var(--border);
+      }
+      table.data-table tbody td {
+        border-bottom: 1px dashed var(--border);
+      }
+      table.data-table tbody td:last-child {
+        border-bottom: none;
+      }
+      table.data-table td:nth-child(2)::before { content: var(--label-2) "："; font-weight: 700; color: var(--text-muted); }
+      table.data-table td:nth-child(3)::before { content: var(--label-3) "："; font-weight: 700; color: var(--text-muted); }
+      table.data-table td:nth-child(4)::before { content: var(--label-4) "："; font-weight: 700; color: var(--text-muted); }
+      table.data-table td:nth-child(5)::before { content: var(--label-5) "："; font-weight: 700; color: var(--text-muted); }
+    }
+
+    /* Verified Clean Grid */
+    .clean-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 14px;
+    }
+    .clean-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--ok);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow);
+    }
+    .clean-card h3 {
+      margin: 0 0 6px;
+      font-size: 14.5px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .clean-card p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--text-sub);
+    }
+    .callout-note {
+      margin-top: 16px;
+      padding: 14px 16px;
+      border-radius: 12px;
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+      color: var(--text);
+      font-size: 13px;
+    }
+    .callout-note strong { color: var(--warn); }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 24px 0 40px;
+      color: var(--text-muted);
+      font-size: 12.5px;
+      text-align: center;
+    }
+
+    @media (max-width: 640px) {
+      .hero { padding: 18px; }
+      .commit-card, .diagram-card, .sim-card, .mockup-pair-card, .table-card { padding: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap topbar">
+      <a class="brand" href="#overview">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>选推「UP 主精选」深度审查与 10 项修复报告</span>
+      </a>
+      <nav aria-label="文档章节导航">
+        <a href="#overview">审查总览</a>
+        <a href="#commits">10 项提交</a>
+        <a href="#diagrams">链路图解</a>
+        <a href="#simulator">补位模拟器</a>
+        <a href="#ui-compare">UI 对比</a>
+        <a href="#matrix">原子性与测试</a>
+        <a href="#clean">已验无问题</a>
+      </nav>
+      <button type="button" id="themeToggle" class="theme-btn" aria-label="切换浅色或深色主题">
+        <span class="theme-opt-dark" aria-hidden="true">🌙 切换深色</span>
+        <span class="theme-opt-light" aria-hidden="true">☀️ 切换浅色</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- 1. Hero & KPI Overview -->
+    <section id="overview">
+      <div class="hero">
+        <div class="hero-badges">
+          <span class="badge accent">分支 dev-sync-2.2.2</span>
+          <span class="badge violet">HEAD e2894c790</span>
+          <span class="badge ok">10 原子提交 · 零回归</span>
+          <span class="badge">2026-12-30</span>
+        </div>
+        <h1>选推「UP 主精选」频道 Swarm 三轨深度审查与 10 项原子修复</h1>
+        <p class="hero-lead">
+          针对「UP 主精选」频道上线、遮罩关闭筛选弹窗与架构说明文档，Swarm 启动 <strong>core-auditor</strong>、<strong>ui-auditor</strong>、<strong>test-doc-verifier</strong> 三条独立审查轨道并行排查，共收敛并闭环修复 <strong>6 项 P1 高优 + 6 项 P2 中优</strong> 问题，按关注点拆分为 <strong>10 个可独立回溯的原子提交</strong>（<code>7c8413f3d..e2894c790</code>），最终实现 <code>flutter analyze</code> 0 错 0 警与 <code>test/bili_feed/</code> <strong>165/165</strong> 全量绿灯。
+        </p>
+
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-val accent">10</div>
+            <div class="kpi-label">原子修复提交</div>
+            <div class="kpi-note mono">7c8413f3d..e2894c790</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-val err">6 P1 + 6 P2</div>
+            <div class="kpi-label">高/中优缺陷闭环</div>
+            <div class="kpi-note">0 项 P0 严重阻塞</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-val ok">0 / 0</div>
+            <div class="kpi-label">静态分析 Errors / Warnings</div>
+            <div class="kpi-note">flutter analyze --no-pub</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-val ok">165 / 165</div>
+            <div class="kpi-label">bili_feed 测试全通过</div>
+            <div class="kpi-note">退出码 0 · 耗时 11s</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-val violet">+9 → 15/15</div>
+            <div class="kpi-label">UP 精选回归用例</div>
+            <div class="kpi-note">bili_up_space_channel_test</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-val accent">3-Track</div>
+            <div class="kpi-label">Swarm 并行审查</div>
+            <div class="kpi-note">核心 · UI · 测试与文档</div>
+          </div>
+        </div>
+
+        <div class="tracks-grid">
+          <article class="track-card">
+            <div class="track-head">
+              <span class="track-title">Track A · core-auditor</span>
+              <span class="badge accent">4 项核心提交</span>
+            </div>
+            <p>
+              深度审查 <code>BiliUpSpaceService</code>、模型存储与 <code>BiliFeedController</code>。捕获首屏客户端筛选 1~4 页死循环与吞错、Release gRPC 错误码丢失、全量导入非原子脏写与 ID 撞车、Step 5b 单 UP 垄断及字段/HTML 实体漏映射，由 <code>core-fixer</code> 拆分 4 个原子提交彻底修复。
+            </p>
+          </article>
+          <article class="track-card">
+            <div class="track-head">
+              <span class="track-title">Track B · ui-auditor</span>
+              <span class="badge violet">4 项 UI 提交</span>
+            </div>
+            <p>
+              聚焦状态同步与窄屏交互体验。定位 <code>_saveRules</code> 提前置位 <code>needReload</code> 导致增量同步被全量 <code>onReload()</code> 劫持、小屏键盘弹起 <code>RenderFlex overflow</code>、UP 筛选副标题残留分区、360dp 列表挤压折行与弹窗双击竞态，由 <code>ui-fixer</code> 拆为 4 个原子提交闭环。
+            </p>
+          </article>
+          <article class="track-card">
+            <div class="track-head">
+              <span class="track-title">Track C · test-doc-verifier</span>
+              <span class="badge ok">2 项文档/测试提交</span>
+            </div>
+            <p>
+              交叉核验单测覆盖率与架构说明文档。发现 <code>filterByPubTime</code> 边界恒真式缺陷、6 项关键测试缺口与文档 5 处细节偏差；联合 <code>doc-fixer</code> 校准架构文档并补齐 <strong>+9 条</strong>端到端及 Widget 回归测试，执行全量分析与测试收口。
+            </p>
+          </article>
+        </div>
+
+        <div class="scope-strip" aria-label="本次审查覆盖的基准提交范围">
+          <strong>审查基准范围：</strong>
+          <span class="scope-item"><code>36ffbb02f</code> UP 主精选频道主功能</span>
+          <span class="scope-item"><code>b93414031</code> 点击外部遮罩关闭筛选弹窗</span>
+          <span class="scope-item"><code>1f505fe4d</code> 架构与功能可视化说明文档</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Interactive Commit & Issue Filterable Explorer -->
+    <section id="commits">
+      <div class="sec-head">
+        <h2><span class="sec-num">01</span>10 项原子修复交互浏览器</h2>
+        <p class="sec-sub">按优先级或领域筛选提交，支持关键词实时检索 SHA、文件名与修复细节</p>
+      </div>
+
+      <div class="filter-bar" role="region" aria-label="提交筛选工具栏">
+        <div class="filter-group" id="filterButtons" role="group" aria-label="分类筛选">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">
+            全部 <span class="filter-count">10</span>
+          </button>
+          <button type="button" class="filter-btn" data-filter="p1" aria-pressed="false">
+            P1 高优 <span class="filter-count">6</span>
+          </button>
+          <button type="button" class="filter-btn" data-filter="p2" aria-pressed="false">
+            P2 中优 <span class="filter-count">6</span>
+          </button>
+          <button type="button" class="filter-btn" data-filter="core" aria-pressed="false">
+            核心逻辑 <span class="filter-count">4</span>
+          </button>
+          <button type="button" class="filter-btn" data-filter="ui" aria-pressed="false">
+            UI 交互 <span class="filter-count">4</span>
+          </button>
+          <button type="button" class="filter-btn" data-filter="doc-test" aria-pressed="false">
+            文档与测试 <span class="filter-count">2</span>
+          </button>
+        </div>
+        <div class="search-box">
+          <label for="commitSearch" class="sr-only">搜索提交或关键词</label>
+          <input id="commitSearch" type="search" placeholder="搜索 SHA、文件或关键字（如 needReload / 5b）…">
+        </div>
+      </div>
+
+      <div id="filterStatus" class="filter-status" aria-live="polite">当前显示 10 / 10 项提交（按提交顺序由旧到新排列）</div>
+
+      <div class="commits-container" id="commitsList">
+        <!-- Commit #01 -->
+        <article class="commit-card" data-tags="p1 core" data-search="7c8413f3d bili_up_space_service.dart grpc 错误码 -352 -412 -509 filterByPubTime 置顶旧视频 恒真式">
+          <div class="commit-top">
+            <div class="commit-title-wrap">
+              <span class="commit-idx">#01</span>
+              <span class="commit-sha">7c8413f3d</span>
+              <h3 class="commit-title">fix(选推): 修复 UP 主服务 gRPC 错误码丢失与置顶旧视频时间边界误判</h3>
+            </div>
+            <div class="commit-tags">
+              <span class="badge err">P1 高优</span>
+              <span class="badge accent">核心逻辑</span>
+            </div>
+          </div>
+          <div class="commit-files">
+            <span>涉及文件：<code>lib/bili_feed/core/bili_up_space_service.dart</code></span>
+            <span class="diff-stat"><span class="add">+29</span> / <span class="del">-8</span></span>
+          </div>
+          <div class="ba-grid">
+            <div class="ba-box before">
+              <div class="ba-label">✕ 修前问题 (Before)</div>
+              <ul>
+                <li><code>fetchSpacePage</code> / <code>searchUsers</code> 透传 <code>Error(res.errMsg)</code> 时直接丢弃 <code>res.code</code>；Release 构建中 gRPC 风控码（<code>-352/-412/-509</code>）仅存放在 <code>Error.code</code>，导致风控熔断漏判；<code>Error(null)</code> 或 <code>Error('')</code> 还会令 <code>lastErrorMsg</code> 置空或弹出空白吐司。</li>
+                <li><code>filterByPubTime</code> 中 <code>lastIsOlder &amp;&amp; (items.length &gt; 1 || olderThanBeginCount &gt; 0)</code> 构成逻辑恒真式（末条越界时计数必 ≥ 1），单条置顶旧视频页会误判 <code>reachedPubBeginBoundary = true</code> 而提前停翻。</li>
+              </ul>
+            </div>
+            <div class="ba-box after">
+              <div class="ba-label">✓ 修后方案 (After)</div>
+              <ul>
+                <li>新增 <code>BiliUpSpaceService.formatErrorMessage</code> 与 <code>_normalizeError</code>，完整保留 <code>Error.code</code>，自动拼接缺失数字错误码并兜底非空文案（<code>'空间投稿请求失败'</code> / <code>'搜索 UP 主失败'</code>）。</li>
+                <li>将时间下界判断收紧为 <code>items.length &gt; 1 &amp;&amp; lastIsOlder</code>（移除冗余计数），单条置顶旧视频不再误触发停翻。</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- Commit #02 -->
+        <article class="commit-card" data-tags="p2 core" data-search="1414d5e46 bili_up_space_service.dart arcToSearchVideoItem aid firstCid tag tags redirectUrl 充电 ugcPay badges HTML 实体 searchUsers">
+          <div class="commit-top">
+            <div class="commit-title-wrap">
+              <span class="commit-idx">#02</span>
+              <span class="commit-sha">1414d5e46</span>
+              <h3 class="commit-title">fix(选推): 补齐 UP 主空间视频字段映射并解码搜索结果 HTML 实体</h3>
+            </div>
+            <div class="commit-tags">
+              <span class="badge warn">P2 中优</span>
+              <span class="badge accent">核心逻辑</span>
+            </div>
+          </div>
+          <div class="commit-files">
+            <span>涉及文件：<code>lib/bili_feed/core/bili_up_space_service.dart</code></span>
+            <span class="diff-stat"><span class="add">+33</span> / <span class="del">-5</span></span>
+          </div>
+          <div class="ba-grid">
+            <div class="ba-box before">
+              <div class="ba-label">✕ 修前问题 (Before)</div>
+              <ul>
+                <li><code>arcToSearchVideoItem</code> 未拦截 <code>aid &lt;= 0</code>（会算出伪 BV 号）；遗漏 <code>firstCid</code>（触发详情页多余请求并隐藏 AI 总结）、<code>tag/tags</code>、<code>uri/redirectUrl</code>；充电视频仅看 <code>arcPay == 1</code>，漏掉 <code>ugcPay == 1</code> 与徽标 <code>'充电专属'</code>。</li>
+                <li><code>searchUsers</code> 仅用正则去标签但未解码 HTML 实体，<code>&amp;amp;</code>/<code>&amp;#39;</code> 原样入库；签名 <code>usign</code> 未清洗。</li>
+              </ul>
+            </div>
+            <div class="ba-box after">
+              <div class="ba-label">✓ 修后方案 (After)</div>
+              <ul>
+                <li>增加 <code>aid &lt;= 0</code> 守卫；完整映射 <code>cid</code>、<code>tag</code>（回退 <code>tags.join(',')</code>）、<code>arcurl</code> 与 <code>redirectUrl</code>；充电识别扩展为 <code>arcPay == 1 || ugcPay == 1 || badges.any(含'充电')</code>。</li>
+                <li>新增 <code>_sanitizeSearchText</code>（去标签 → <code>Em.parseHtml</code> + <code>&amp;#39;</code> 解码 → <code>trim</code>），统一净化 <code>uname</code> 与 <code>usign</code>。</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- Commit #03 -->
+        <article class="commit-card" data-tags="p1 core" data-search="414ef73ea bili_feed_channel.dart bili_feed_rule.dart importAllChannelsData 原子性 ID 冲突 generateFallbackId upMid 去重 toJson">
+          <div class="commit-top">
+            <div class="commit-title-wrap">
+              <span class="commit-idx">#03</span>
+              <span class="commit-sha">414ef73ea</span>
+              <h3 class="commit-title">fix(选推): 修复全量频道导入的 UP 主校验、ID 冲突与写入原子性</h3>
+            </div>
+            <div class="commit-tags">
+              <span class="badge err">P1 高优</span>
+              <span class="badge accent">核心逻辑</span>
+            </div>
+          </div>
+          <div class="commit-files">
+            <span>涉及文件：<code>lib/bili_feed/model/bili_feed_channel.dart</code> · <code>lib/bili_feed/model/bili_feed_rule.dart</code></span>
+            <span class="diff-stat"><span class="add">+210</span> / <span class="del">-47</span></span>
+          </div>
+          <div class="ba-grid">
+            <div class="ba-box before">
+              <div class="ba-label">✕ 修前问题 (Before)</div>
+              <ul>
+                <li><code>importAllChannelsData</code> 在循环中逐条 <code>await saveRules</code>，中途遇到损坏条目抛错会导致前序频道已被脏写覆盖，破坏原子性。</li>
+                <li>缺少 UP 频道不变式校验（不去重 <code>upMid</code>、未过滤非 UP 规则、未清 <code>zoneTypeName</code>/<code>sortOrderName</code>）；紧循环缺省 <code>id</code> 共用同毫秒时间戳引发 <code>ValueKey</code> 崩溃与规则互覆；强转 <code>as int?</code>/<code>as String?</code> 对 <code>"upMid":"946974"</code> 等轻微漂移直接 <code>TypeError</code>。</li>
+              </ul>
+            </div>
+            <div class="ba-box after">
+              <div class="ba-label">✓ 修后方案 (After)</div>
+              <ul>
+                <li>先在内存中完成全部频道与规则的容错解析、唯一 ID 分配（单调计数器 <code>generateFallbackId()</code>）与不变式规范化，全量校验通过后再统一落盘 Hive。</li>
+                <li>强校验 UP 主频道（仅留合法 <code>isUpRule</code>、按 <code>upMid</code> 去重、清空分区/排序、空白昵称兜底 <code>UID:&lt;mid&gt;</code>）；<code>toJson()</code> 同步不输出 <code>upSpace</code> 脏字段。</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- Commit #04 -->
+        <article class="commit-card" data-tags="p1 p2 core" data-search="69c3b1abb bili_feed_controller.dart onLoadMore 首屏 死循环 吞错 maxScanRounds Step 5b Round-Robin 补位 均摊 rawCount -509 _syncRulesIncrementally">
+          <div class="commit-top">
+            <div class="commit-title-wrap">
+              <span class="commit-idx">#04</span>
+              <span class="commit-sha">69c3b1abb</span>
+              <h3 class="commit-title">fix(选推): 修复 UP 主首屏筛选空循环、错误吞没与多 UP 补位均摊</h3>
+            </div>
+            <div class="commit-tags">
+              <span class="badge err">P1 高优</span>
+              <span class="badge warn">P2 中优</span>
+              <span class="badge accent">核心逻辑</span>
+            </div>
+          </div>
+          <div class="commit-files">
+            <span>涉及文件：<code>lib/bili_feed/page/bili_feed_controller.dart</code></span>
+            <span class="diff-stat"><span class="add">+149</span> / <span class="del">-56</span></span>
+          </div>
+          <div class="ba-grid">
+            <div class="ba-box before">
+              <div class="ba-label">✕ 修前问题 (Before)</div>
+              <ul>
+                <li><code>onLoadMore</code> 将 <code>if (items.isEmpty) { loadingState = Success([]); break; }</code> 写在 <code>errMsg</code> 与 <code>maxScanRounds</code> 之前：客户端时间/时长筛空前 4 页后卡死「重试→重扫 1~4 页」死循环；首屏 gRPC 报错被吞成空白页。</li>
+                <li>Step 5b 补位从索引 0 贪心抽干单个 UP 占满 15 条；<code>rawCount == 0</code> 仍递增 <code>currentPage</code>；<code>isRiskControlError</code> 遗漏 <code>-509</code>；批量增 UP 缺请求预算封顶。</li>
+              </ul>
+            </div>
+            <div class="ba-box after">
+              <div class="ba-label">✓ 修后方案 (After)</div>
+              <ul>
+                <li>调整判定顺序：优先透出 <code>Error(errMsg)</code>（同步覆盖 <code>onRefresh</code>），无错且 <code>hasMore</code> 时正常跨 <code>maxScanRounds</code> 深度扫描。</li>
+                <li>Step 5b 改为快照 <code>_workers</code> + 从 <code>_remainderOffset</code> 轮转补页与 Round-Robin 均摊抽取 + 延时后 <code>isCancelled()</code> 校验；补齐 <code>-509</code>、停止 <code>rawCount==0</code> 递增页码、增量同步共享 <code>8</code> 次请求上限。</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- Commit #05 -->
+        <article class="commit-card" data-tags="p1 ui" data-search="a985c3a94 bili_feed_setting_view.dart bili_feed_view.dart needReload 增量同步 全量刷新 onReload _saveRules _flushPendingChanges mounted isClosed">
+          <div class="commit-top">
+            <div class="commit-title-wrap">
+              <span class="commit-idx">#05</span>
+              <span class="commit-sha">a985c3a94</span>
+              <h3 class="commit-title">fix(选推): 修复增量修改 UP 主或规则时被全量刷新劫持的问题</h3>
+            </div>
+            <div class="commit-tags">
+              <span class="badge err">P1 高优</span>
+              <span class="badge violet">UI 交互</span>
+            </div>
+          </div>
+          <div class="commit-files">
+            <span>涉及文件：<code>lib/bili_feed/page/bili_feed_setting_view.dart</code> · <code>lib/bili_feed/page/bili_feed_view.dart</code></span>
+            <span class="diff-stat"><span class="add">+18</span> / <span class="del">-14</span></span>
+          </div>
+          <div class="ba-grid">
+            <div class="ba-box before">
+              <div class="ba-label">✕ 修前问题 (Before)</div>
+              <ul>
+                <li><code>_saveRules()</code> 无条件调用 <code>controller.markNeedReload()</code>，导致跳回首页或返回过渡重建帧中，<code>BiliFeedPage.build()</code> 读到 <code>needReload == true</code> 直接调度全量 <code>onReload()</code>，劫持增量同步并清零所有 UP 的翻页进度。</li>
+                <li><code>_showImportExport</code> 在 <code>await</code> 后调用 <code>setState</code> 缺少 <code>if (mounted)</code>；<code>BiliFeedPage</code> 帧回调缺少 <code>controller.isClosed</code> 防护。</li>
+              </ul>
+            </div>
+            <div class="ba-box after">
+              <div class="ba-label">✓ 修后方案 (After)</div>
+              <ul>
+                <li>移除 <code>_saveRules()</code> / <code>_setUseFilterSyntax()</code> 等处的提前 <code>markNeedReload()</code>，统一由 <code>_flushPendingChanges()</code> 精准派发 <code>onRulesChanged(fullReload: false)</code> 或全量刷新，并在调度前同步清零 <code>needReload = false</code>。</li>
+                <li>补齐 <code>if (mounted)</code> 与 <code>if (!mounted || controller.isClosed) return;</code> 生命周期护卫。</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- Commit #06 -->
+        <article class="commit-card" data-tags="p1 p2 ui" data-search="0eb6e65ed bili_feed_setting_view.dart _showAddUpDialog _AddUpSearchSheet RenderFlex overflow 键盘 安全区 viewPadding dispose clear searchSeq">
+          <div class="commit-top">
+            <div class="commit-title-wrap">
+              <span class="commit-idx">#06</span>
+              <span class="commit-sha">0eb6e65ed</span>
+              <h3 class="commit-title">fix(选推): 修复添加 UP 主弹窗小屏键盘溢出、安全区缺失与搜索体验</h3>
+            </div>
+            <div class="commit-tags">
+              <span class="badge err">P1 高优</span>
+              <span class="badge warn">P2 中优</span>
+              <span class="badge violet">UI 交互</span>
+            </div>
+          </div>
+          <div class="commit-files">
+            <span>涉及文件：<code>lib/bili_feed/page/bili_feed_setting_view.dart</code></span>
+            <span class="diff-stat"><span class="add">+363</span> / <span class="del">-260</span></span>
+          </div>
+          <div class="ba-grid">
+            <div class="ba-box before">
+              <div class="ba-label">✕ 修前问题 (Before)</div>
+              <ul>
+                <li>弹窗内 4 种非列表状态不可滚动且垂直 padding 过大，360×600 小屏或横屏弹出 320dp 键盘必现 <code>RenderFlex overflow</code>；键盘收起后缺少 <code>viewPadding.bottom</code> 避让手势条。</li>
+                <li>提交搜索不收起键盘；缺少一键清空按钮；空提交不递增 <code>searchSeq</code> 无法取消在途旧请求；用硬编码 <code>300ms</code> 延迟销毁 <code>TextEditingController</code> 在慢动画下易报错。</li>
+              </ul>
+            </div>
+            <div class="ba-box after">
+              <div class="ba-label">✓ 修后方案 (After)</div>
+              <ul>
+                <li>抽离独立 <code>_AddUpSearchSheet</code> <code>StatefulWidget</code> 于 <code>State.dispose()</code> 规范释放控制器；非列表态外包 <code>SingleChildScrollView</code> + <code>LayoutBuilder</code> 紧凑高度自适应，零溢出；底部内边距取 <code>math.max(viewInsets.bottom, viewPadding.bottom)</code>。</li>
+                <li>提交搜索自动 <code>unfocus()</code> 收起键盘、添加 <code>Icons.clear</code> 按钮、空提交/清空均递增 <code>_searchSeq++</code> 彻底屏蔽迟到旧结果。</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- Commit #07 -->
+        <article class="commit-card" data-tags="p2 ui" data-search="73583415b bili_feed_setting_view.dart video_search_filter_sheet.dart includeZone 副标题 分区 窄屏 Switch UID 省略">
+          <div class="commit-top">
+            <div class="commit-title-wrap">
+              <span class="commit-idx">#07</span>
+              <span class="commit-sha">73583415b</span>
+              <h3 class="commit-title">fix(选推): 修复 UP 主频道筛选副标题残留分区及窄屏列表行拥挤</h3>
+            </div>
+            <div class="commit-tags">
+              <span class="badge warn">P2 中优</span>
+              <span class="badge violet">UI 交互</span>
+            </div>
+          </div>
+          <div class="commit-files">
+            <span>涉及文件：<code>lib/bili_feed/page/bili_feed_setting_view.dart</code> · <code>lib/pages/search_panel/video/widgets/video_search_filter_sheet.dart</code></span>
+            <span class="diff-stat"><span class="add">+51</span> / <span class="del">-24</span></span>
+          </div>
+          <div class="ba-grid">
+            <div class="ba-box before">
+              <div class="ba-label">✕ 修前问题 (Before)</div>
+              <ul>
+                <li>UP 主频道隐藏了「内容分区」，但设置页 <code>内容筛选</code> 副标题仍显示 <code>不限 · 全部时长 · 全部</code>，误导用户存在分区筛选。</li>
+                <li>360dp 窄屏下 UP 主 <code>ListTile</code> 的原尺寸 <code>Switch</code> 与 48dp 删除键占满右侧，挤压 <code>UID:</code> 副标题断成 2~3 行。</li>
+              </ul>
+            </div>
+            <div class="ba-box after">
+              <div class="ba-label">✓ 修后方案 (After)</div>
+              <ul>
+                <li>为 <code>summaryText</code> / <code>buildFilterSummary</code> 增加可选参数 <code>includeZone = true</code>（完全兼容现有调用），UP 主频道传 <code>false</code> 精准展示 <code>不限 · 全部时长</code>。</li>
+                <li>收紧列表行水平间距、<code>Switch</code> 统一 <code>0.8x</code> 缩放 + <code>shrinkWrap</code>、紧凑删除按钮，并为 <code>UID:</code> 添加 <code>maxLines: 1</code> 与 <code>TextOverflow.ellipsis</code>。</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- Commit #08 -->
+        <article class="commit-card" data-tags="p1 ui" data-search="ccd8f6448 bili_feed_channels_view.dart isSubmitting 双击 竞态 _addChannel _deleteChannel _renameChannel deleteChannelData 孤儿数据">
+          <div class="commit-top">
+            <div class="commit-title-wrap">
+              <span class="commit-idx">#08</span>
+              <span class="commit-sha">ccd8f6448</span>
+              <h3 class="commit-title">fix(选推): 修复频道新建与删除弹窗双击竞态及导入后旧数据残留</h3>
+            </div>
+            <div class="commit-tags">
+              <span class="badge err">P1 高优</span>
+              <span class="badge violet">UI 交互</span>
+            </div>
+          </div>
+          <div class="commit-files">
+            <span>涉及文件：<code>lib/bili_feed/page/bili_feed_channels_view.dart</code></span>
+            <span class="diff-stat"><span class="add">+178</span> / <span class="del">-109</span></span>
+          </div>
+          <div class="ba-grid">
+            <div class="ba-box before">
+              <div class="ba-label">✕ 修前问题 (Before)</div>
+              <ul>
+                <li>「创建」按钮先 <code>await</code> 写盘再关闭弹窗，快速双击会创建 2 个重复频道（同毫秒 ID 撞车致 <code>ValueKey</code> 异常）并连推 2 层设置页；「删除」捕获数组 <code>index</code> 无防重，双击抛 <code>RangeError</code> 或误删相邻频道。</li>
+                <li>全量导入覆盖旧频道时仅删除 GetX Controller，未清理旧频道的 Hive 规则与缓存数据，留下孤儿存储键。</li>
+              </ul>
+            </div>
+            <div class="ba-box after">
+              <div class="ba-label">✓ 修后方案 (After)</div>
+              <ul>
+                <li>在 <code>_addChannel</code> / <code>_renameChannel</code> / <code>_deleteChannel</code> 统一加入 <code>isSubmitting</code> 防重锁，删除改为按 <code>id</code> 定位目标；输入框支持键盘 <code>TextInputAction.done</code> 回车提交。</li>
+                <li>全量导入替换后逐一取消旧频道调度器、销毁控制器并 <code>await BiliFeedStorage.deleteChannelData(id)</code>，彻底消除残留脏数据。</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- Commit #09 -->
+        <article class="commit-card" data-tags="p2 doc-test" data-search="bf091bce7 2026-12-30_0354_选推UP主精选频道架构与功能说明.html 请求上限 JSON useFilterSyntax configFingerprint all">
+          <div class="commit-top">
+            <div class="commit-title-wrap">
+              <span class="commit-idx">#09</span>
+              <span class="commit-sha">bf091bce7</span>
+              <h3 class="commit-title">docs(选推): 修正 UP 主精选架构说明文档中的请求上限、JSON 与指纹细节</h3>
+            </div>
+            <div class="commit-tags">
+              <span class="badge warn">P2 中优</span>
+              <span class="badge ok">文档与测试</span>
+            </div>
+          </div>
+          <div class="commit-files">
+            <span>涉及文件：<code>docs/2026-12-30_0354_选推UP主精选频道架构与功能说明.html</code></span>
+            <span class="diff-stat"><span class="add">+15</span> / <span class="del">-13</span></span>
+          </div>
+          <div class="ba-grid">
+            <div class="ba-box before">
+              <div class="ba-label">✕ 修前问题 (Before)</div>
+              <ul>
+                <li>情景 C 徽章标注 <code>≤ 5 次请求</code>，与代码常量 <code>maxNetworkRequestsPerBatch = 8</code> 及同页 SVG 矛盾。</li>
+                <li>JSON 示例缺少 <code>"useFilterSyntax": true</code> 且未标明全量/单频道导出格式差异；缓存指纹漏写末尾 <code>|all</code> 分区段；两处 UI 模拟文案与代码略写不一致。</li>
+              </ul>
+            </div>
+            <div class="ba-box after">
+              <div class="ba-label">✓ 修后方案 (After)</div>
+              <ul>
+                <li>情景 C 校准为 <code>≤ 8 次请求</code> 并补充 Step 5b 溢出补位边界；JSON 示例补齐 <code>useFilterSyntax</code> 并区分 <code>exportAllChannelsData</code> 与 <code>exportSingleChannelData</code> 结构。</li>
+                <li>指纹校准为 <code>type:upSpace|filter:&lt;pubKey&gt;|&lt;beginKey&gt;|&lt;endKey&gt;|&lt;duration&gt;|all</code>，对齐 UI 文案并经 Node 校验 0 断链/0 重复 ID。</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- Commit #10 -->
+        <article class="commit-card" data-tags="p2 doc-test" data-search="e2894c790 bili_up_space_channel_test.dart 回归测试 15/15 165/165 边界 错误恢复 弹窗 遮罩">
+          <div class="commit-top">
+            <div class="commit-title-wrap">
+              <span class="commit-idx">#10</span>
+              <span class="commit-sha">e2894c790</span>
+              <h3 class="commit-title">test(选推): 补齐 UP 主精选频道边界、错误恢复、弹窗交互与导入校验回归测试</h3>
+            </div>
+            <div class="commit-tags">
+              <span class="badge warn">P2 中优</span>
+              <span class="badge ok">文档与测试</span>
+            </div>
+          </div>
+          <div class="commit-files">
+            <span>涉及文件：<code>test/bili_feed/bili_up_space_channel_test.dart</code></span>
+            <span class="diff-stat"><span class="add">+704</span> / <span class="del">-1</span></span>
+          </div>
+          <div class="ba-grid">
+            <div class="ba-box before">
+              <div class="ba-label">✕ 修前问题 (Before)</div>
+              <ul>
+                <li>原仅 6 条测试，未覆盖单条置顶旧视频边界、错误码透传、HTML 实体解码、完整字段映射、全量导入原子性、首屏 <code>Error</code> / 深扫 / <code>rawCount==0</code>、Step 5b 均摊与黑名单/充电/课堂过滤。</li>
+                <li>缺少窄屏键盘防溢出、增量开关不置位 <code>needReload</code>、空提交取消在途搜索以及 <code>b93414031</code> 遮罩关闭筛选弹窗的 Widget 回归测试。</li>
+              </ul>
+            </div>
+            <div class="ba-box after">
+              <div class="ba-label">✓ 修后方案 (After)</div>
+              <ul>
+                <li>新增 <strong>+9 条</strong>高价值单元与 Widget 回归用例（文件增至 <strong>15/15</strong> 全通过），同时加强已有 <code>filterByPubTime</code> 边界断言。</li>
+                <li><code>flutter test --no-pub --no-test-assets test/bili_feed/</code> 实现 <strong>165/165</strong> 全部通过且 <code>flutter analyze</code> 在测试目录 0 issues。</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+      </div>
+      <div id="emptyFilter" class="empty-filter" hidden>未找到匹配的提交，请尝试切换筛选标签或清空搜索关键词。</div>
+    </section>
+
+    <!-- 3. Visual Architecture / Before-vs-After SVG Diagrams -->
+    <section id="diagrams">
+      <div class="sec-head">
+        <h2><span class="sec-num">02</span>核心链路修前 vs 修后图解</h2>
+        <p class="sec-sub">首屏深扫错误处理（69c3b1abb + 7c8413f3d）与增量同步防劫持时序（a985c3a94）</p>
+      </div>
+
+      <!-- Diagram 1 -->
+      <div class="diagram-card">
+        <div class="diagram-head">
+          <div>
+            <h3>图 1 · 首屏筛选与 gRPC 错误处理链路修复（<code>onLoadMore</code>）</h3>
+            <p>对比修前「<code>items.isEmpty</code> 抢跑吞错 &amp; 1~4 页死循环」与修后「先判 <code>errMsg</code> + 错误码保留 + <code>maxScanRounds</code> 深扫」</p>
+          </div>
+          <span class="badge err">P1 根治 · 69c3b1abb + 7c8413f3d</span>
+        </div>
+        <div class="svg-scroll">
+          <svg viewBox="0 0 980 430" role="img" aria-label="首屏筛选与错误处理链路修前与修后对比流程图">
+            <defs>
+              <marker id="arr-err" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--err)" />
+              </marker>
+              <marker id="arr-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--ok)" />
+              </marker>
+              <marker id="arr-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--accent)" />
+              </marker>
+              <marker id="arr-warn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--warn)" />
+              </marker>
+            </defs>
+
+            <!-- BEFORE LANE -->
+            <rect x="14" y="14" width="952" height="186" rx="12" fill="var(--err-bg)" stroke="var(--err-border)" stroke-width="1.5" />
+            <rect x="26" y="24" width="198" height="24" rx="6" fill="var(--err)" />
+            <text x="125" y="40" text-anchor="middle" fill="#ffffff" font-size="12" font-weight="700">修前 (Before) · 抢跑吞错 &amp; 死循环</text>
+
+            <rect x="28" y="64" width="166" height="66" rx="9" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5" />
+            <text x="111" y="88" text-anchor="middle" fill="var(--text)" font-size="12.5" font-weight="700">首屏 onLoadMore()</text>
+            <text x="111" y="106" text-anchor="middle" fill="var(--text-sub)" font-size="11">扫第 1~4 页 (时间/时长筛)</text>
+            <text x="111" y="121" text-anchor="middle" fill="var(--err)" font-size="10.5">或 gRPC 报 Error(null, -352)</text>
+
+            <line x1="194" y1="97" x2="238" y2="97" stroke="var(--err)" stroke-width="2" marker-end="url(#arr-err)" />
+
+            <rect x="242" y="60" width="212" height="74" rx="9" fill="var(--surface)" stroke="var(--err)" stroke-width="2" />
+            <text x="348" y="83" text-anchor="middle" fill="var(--err)" font-size="12.5" font-weight="700">致命抢跑判断 (旧 L1409)</text>
+            <text x="348" y="101" text-anchor="middle" fill="var(--text)" font-size="11" font-family="monospace">if (items.isEmpty) {</text>
+            <text x="348" y="117" text-anchor="middle" fill="var(--text)" font-size="11" font-family="monospace">  loadingState = Success([]); break;</text>
+            <text x="348" y="130" text-anchor="middle" fill="var(--text)" font-size="11" font-family="monospace">}</text>
+
+            <!-- Skip arrow -->
+            <line x1="454" y1="84" x2="508" y2="84" stroke="var(--err)" stroke-width="2" marker-end="url(#arr-err)" />
+            <rect x="512" y="56" width="206" height="58" rx="9" fill="var(--surface)" stroke="var(--err-border)" stroke-width="1.5" />
+            <text x="615" y="79" text-anchor="middle" fill="var(--err)" font-size="12" font-weight="700">结果 A：筛空陷阱</text>
+            <text x="615" y="96" text-anchor="middle" fill="var(--text-sub)" font-size="11">渲染空态 HttpError(onReload)</text>
+            <text x="615" y="109" text-anchor="middle" fill="var(--text-sub)" font-size="10.5">点重试归 page=1 → 重扫 1~4 页死循环</text>
+
+            <line x1="454" y1="114" x2="508" y2="146" stroke="var(--err)" stroke-width="2" marker-end="url(#arr-err)" />
+            <rect x="512" y="124" width="206" height="60" rx="9" fill="var(--surface)" stroke="var(--err-border)" stroke-width="1.5" />
+            <text x="615" y="146" text-anchor="middle" fill="var(--err)" font-size="12" font-weight="700">结果 B：错误吞没 &amp; 丢码</text>
+            <text x="615" y="162" text-anchor="middle" fill="var(--text-sub)" font-size="11">gRPC 报错被掩盖为空 Success([])</text>
+            <text x="615" y="176" text-anchor="middle" fill="var(--text-sub)" font-size="10.5">Release 丢 -352/-412 绕过风控熔断</text>
+
+            <!-- Skipped dead code box -->
+            <rect x="752" y="72" width="198" height="92" rx="9" fill="var(--surface-alt)" stroke="var(--border-strong)" stroke-dasharray="5 4" stroke-width="1.5" />
+            <text x="851" y="97" text-anchor="middle" fill="var(--text-muted)" font-size="12" font-weight="700">被直接跳过的保护逻辑</text>
+            <text x="851" y="117" text-anchor="middle" fill="var(--text-muted)" font-size="11">✗ errMsg 报错分支</text>
+            <text x="851" y="135" text-anchor="middle" fill="var(--text-muted)" font-size="11">✗ maxScanRounds 深扫循环</text>
+            <text x="851" y="153" text-anchor="middle" fill="var(--text-muted)" font-size="11">（首屏永远执行不到）</text>
+
+            <!-- AFTER LANE -->
+            <rect x="14" y="218" width="952" height="198" rx="12" fill="var(--ok-bg)" stroke="var(--ok-border)" stroke-width="1.5" />
+            <rect x="26" y="228" width="246" height="24" rx="6" fill="var(--ok)" />
+            <text x="149" y="244" text-anchor="middle" fill="#ffffff" font-size="12" font-weight="700">修后 (After) · 先判错 + 留码 + 多轮深扫</text>
+
+            <rect x="28" y="274" width="174" height="74" rx="9" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.5" />
+            <text x="115" y="297" text-anchor="middle" fill="var(--text)" font-size="12.5" font-weight="700">formatErrorMessage()</text>
+            <text x="115" y="314" text-anchor="middle" fill="var(--text-sub)" font-size="11">保留 Error.code (-352/-509)</text>
+            <text x="115" y="330" text-anchor="middle" fill="var(--ok)" font-size="11">兜底非空文案 · 触发风控熔断</text>
+
+            <line x1="202" y1="311" x2="242" y2="311" stroke="var(--accent)" stroke-width="2" marker-end="url(#arr-accent)" />
+
+            <rect x="246" y="274" width="184" height="74" rx="9" fill="var(--surface)" stroke="var(--ok)" stroke-width="2" />
+            <text x="338" y="297" text-anchor="middle" fill="var(--ok)" font-size="12.5" font-weight="700">1. 先检查 errMsg != null</text>
+            <text x="338" y="315" text-anchor="middle" fill="var(--text-sub)" font-size="11">若首屏报错：立即设置</text>
+            <text x="338" y="331" text-anchor="middle" fill="var(--text)" font-size="11" font-family="monospace">loadingState = Error(errMsg)</text>
+
+            <line x1="430" y1="311" x2="478" y2="311" stroke="var(--ok)" stroke-width="2" marker-end="url(#arr-ok)" />
+            <text x="454" y="303" text-anchor="middle" fill="var(--ok)" font-size="10.5" font-weight="700">无错</text>
+
+            <rect x="482" y="274" width="218" height="74" rx="9" fill="var(--surface)" stroke="var(--ok)" stroke-width="2" />
+            <text x="591" y="297" text-anchor="middle" fill="var(--ok)" font-size="12.5" font-weight="700">2. maxScanRounds 深扫循环</text>
+            <text x="591" y="315" text-anchor="middle" fill="var(--text-sub)" font-size="11">batch 为空且 hasMore → 继续翻页</text>
+            <text x="591" y="331" text-anchor="middle" fill="var(--text-sub)" font-size="11">直达第 5+ 页命中目标视频</text>
+
+            <!-- Loopback arrow for maxScanRounds -->
+            <path d="M 591 348 L 591 384 L 338 384 L 338 352" fill="none" stroke="var(--warn)" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#arr-warn)" />
+            <text x="465" y="399" text-anchor="middle" fill="var(--warn)" font-size="11" font-weight="600">scanRound &lt; maxScanRounds &amp;&amp; hasMore 时继续深扫（rawCount==0 不递增 currentPage）</text>
+
+            <line x1="700" y1="311" x2="742" y2="311" stroke="var(--ok)" stroke-width="2" marker-end="url(#arr-ok)" />
+
+            <rect x="746" y="274" width="204" height="74" rx="9" fill="var(--surface)" stroke="var(--ok)" stroke-width="1.5" />
+            <text x="848" y="297" text-anchor="middle" fill="var(--ok)" font-size="12.5" font-weight="700">3. 精准终态呈现</text>
+            <text x="848" y="315" text-anchor="middle" fill="var(--text-sub)" font-size="11">命中 → Success(items) 渲染卡片</text>
+            <text x="848" y="331" text-anchor="middle" fill="var(--text-sub)" font-size="11">真耗尽 → hasMore=false 正常空态</text>
+          </svg>
+        </div>
+        <div class="diagram-legend">
+          <span><span class="legend-dot" style="background:var(--err)"></span>修前缺陷路径（抢跑吞错 / 死循环）</span>
+          <span><span class="legend-dot" style="background:var(--ok)"></span>修后正确路径（先透错 / 精准终态）</span>
+          <span><span class="legend-dot" style="background:var(--warn)"></span>跨轮深扫与页码保护回路</span>
+        </div>
+      </div>
+
+      <!-- Diagram 2 -->
+      <div class="diagram-card">
+        <div class="diagram-head">
+          <div>
+            <h3>图 2 · 增量同步防劫持时序图（<code>BiliFeedSettingPage</code> ↔ <code>BiliFeedPage</code>）</h3>
+            <p>修前修改单个 UP 主开关时被 <code>BiliFeedPage.build()</code> 劫持为破坏性全量 <code>onReload()</code>，修后安全走增量同步</p>
+          </div>
+          <span class="badge violet">P1 根治 · a985c3a94</span>
+        </div>
+        <div class="svg-scroll">
+          <svg viewBox="0 0 980 460" role="img" aria-label="增量同步防劫持时序对比图">
+            <defs>
+              <marker id="seq-err" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--err)" />
+              </marker>
+              <marker id="seq-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--ok)" />
+              </marker>
+              <marker id="seq-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--accent)" />
+              </marker>
+            </defs>
+
+            <!-- Lifelines header -->
+            <rect x="65" y="16" width="180" height="36" rx="8" fill="var(--accent-bg)" stroke="var(--accent-border)" stroke-width="1.5" />
+            <text x="155" y="39" text-anchor="middle" fill="var(--accent)" font-size="12.5" font-weight="700">BiliFeedSettingPage</text>
+            <line x1="155" y1="52" x2="155" y2="444" stroke="var(--border-strong)" stroke-dasharray="5 5" stroke-width="1.5" />
+
+            <rect x="400" y="16" width="180" height="36" rx="8" fill="var(--violet-bg)" stroke="var(--violet-border)" stroke-width="1.5" />
+            <text x="490" y="39" text-anchor="middle" fill="var(--violet)" font-size="12.5" font-weight="700">BiliFeedPage.build()</text>
+            <line x1="490" y1="52" x2="490" y2="444" stroke="var(--border-strong)" stroke-dasharray="5 5" stroke-width="1.5" />
+
+            <rect x="735" y="16" width="180" height="36" rx="8" fill="var(--ok-bg)" stroke="var(--ok-border)" stroke-width="1.5" />
+            <text x="825" y="39" text-anchor="middle" fill="var(--ok)" font-size="12.5" font-weight="700">BiliFeedController</text>
+            <line x1="825" y1="52" x2="825" y2="444" stroke="var(--border-strong)" stroke-dasharray="5 5" stroke-width="1.5" />
+
+            <!-- BEFORE BLOCK -->
+            <rect x="18" y="66" width="944" height="170" rx="10" fill="var(--err-bg)" stroke="var(--err-border)" stroke-width="1.2" />
+            <text x="32" y="86" fill="var(--err)" font-size="12" font-weight="800">修前 (Before) — 增量修改被全量 onReload() 劫持</text>
+
+            <!-- Step B1 -->
+            <line x1="155" y1="108" x2="818" y2="108" stroke="var(--err)" stroke-width="2" marker-end="url(#seq-err)" />
+            <text x="490" y="102" text-anchor="middle" fill="var(--err)" font-size="11.5" font-weight="600">1. _saveRules() 写盘并提前调用 markNeedReload() → needReload = true</text>
+
+            <!-- Step B2 -->
+            <line x1="155" y1="142" x2="483" y2="142" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#seq-accent)" />
+            <text x="320" y="136" text-anchor="middle" fill="var(--text)" font-size="11.5">2. 点右上角「前往首页」/ 返回过渡触发 rebuild</text>
+
+            <!-- Step B3 -->
+            <line x1="155" y1="176" x2="818" y2="176" stroke="var(--accent)" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#seq-accent)" />
+            <text x="330" y="170" text-anchor="middle" fill="var(--text-sub)" font-size="11">3a. _flushPendingChanges 排队 onRulesChanged(fullReload: false)</text>
+
+            <!-- Step B4 (Hijack!) -->
+            <line x1="490" y1="208" x2="818" y2="208" stroke="var(--err)" stroke-width="2.4" marker-end="url(#seq-err)" />
+            <text x="654" y="201" text-anchor="middle" fill="var(--err)" font-size="11.5" font-weight="700">3b. build() 见 needReload==true → 强行调度 onReload()!</text>
+            <rect x="698" y="214" width="250" height="18" rx="4" fill="var(--err)" />
+            <text x="823" y="227" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="700">后果：取消增量同步 · 清空列表 · 所有 UP 归第 1 页</text>
+
+            <!-- AFTER BLOCK -->
+            <rect x="18" y="252" width="944" height="184" rx="10" fill="var(--ok-bg)" stroke="var(--ok-border)" stroke-width="1.2" />
+            <text x="32" y="272" fill="var(--ok)" font-size="12" font-weight="800">修后 (After) — 精准增量同步 &amp; 同步清零 needReload</text>
+
+            <!-- Step A1 -->
+            <rect x="68" y="284" width="174" height="28" rx="6" fill="var(--surface)" stroke="var(--ok)" stroke-width="1.5" />
+            <text x="155" y="302" text-anchor="middle" fill="var(--ok)" font-size="11.5" font-weight="700">_saveRules() 仅写盘不置位</text>
+
+            <!-- Step A2 -->
+            <line x1="155" y1="334" x2="483" y2="334" stroke="var(--ok)" stroke-width="1.8" marker-end="url(#seq-ok)" />
+            <text x="320" y="328" text-anchor="middle" fill="var(--text)" font-size="11.5">1. 离开设置页重建 BiliFeedPage（needReload 仍为 false）</text>
+
+            <!-- Step A3 -->
+            <line x1="155" y1="368" x2="818" y2="368" stroke="var(--ok)" stroke-width="2.2" marker-end="url(#seq-ok)" />
+            <text x="490" y="362" text-anchor="middle" fill="var(--ok)" font-size="11.5" font-weight="700">2. _flushPendingChanges() 仅增量更新 → onRulesChanged(fullReload: false)</text>
+
+            <!-- Step A4 -->
+            <line x1="155" y1="404" x2="818" y2="404" stroke="var(--accent)" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#seq-accent)" />
+            <text x="490" y="398" text-anchor="middle" fill="var(--text-sub)" font-size="11">若需全量（改筛选/导入）：同步置 needReload = false 再派发一次全量刷新（且 build() 校验 !mounted || isClosed）</text>
+            <rect x="708" y="410" width="236" height="18" rx="4" fill="var(--ok)" />
+            <text x="826" y="423" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="700">结果：已加载卡片与未改 UP 翻页进度完整保留</text>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Interactive Step 5b Round-Robin Simulator -->
+    <section id="simulator">
+      <div class="sec-head">
+        <h2><span class="sec-num">03</span>互动对比模拟器：Step 5b 多 UP 补位算法</h2>
+        <p class="sec-sub">体验当部分 UP 空间耗尽时，15 个批次名额在「修前贪心独占」与「修后 Round-Robin 轮询均摊」下的真实分配差异</p>
+      </div>
+
+      <div class="sim-card">
+        <div class="sim-controls">
+          <div class="sim-group" role="group" aria-label="算法模式切换">
+            <span class="sim-label">算法模式</span>
+            <button type="button" class="sim-btn mode-before" data-sim-mode="before" aria-pressed="false">修前：贪心单 UP 独占</button>
+            <button type="button" class="sim-btn mode-after" data-sim-mode="after" aria-pressed="true">修后：Round-Robin 均摊</button>
+          </div>
+          <div class="sim-group" role="group" aria-label="预设场景切换">
+            <span class="sim-label">预设场景</span>
+            <button type="button" class="sim-btn" data-sim-scene="s1" aria-pressed="true">场景 A：12 UP（前 5 耗尽）</button>
+            <button type="button" class="sim-btn" data-sim-scene="s2" aria-pressed="false">场景 B：3 UP（单测复现）</button>
+            <button type="button" class="sim-btn" data-sim-scene="s3" aria-pressed="false">场景 C：混合稀缺库存</button>
+          </div>
+          <div class="offset-ctrl">
+            <label for="offsetSlider"><code>_remainderOffset</code>：<strong id="offsetValue">0</strong></label>
+            <input id="offsetSlider" type="range" min="0" max="9" value="0">
+          </div>
+        </div>
+
+        <div class="sim-summary" id="simSummary" aria-live="polite"></div>
+
+        <div class="sim-layout">
+          <div class="sim-panel">
+            <h4>
+              <span>各 UP 主本批获配名额（共 15 条）</span>
+              <span id="simModeBadge" class="badge ok">Round-Robin</span>
+            </h4>
+            <div class="up-bar-list" id="simBars"></div>
+            <div class="sim-explain" id="simExplain"></div>
+          </div>
+          <div class="sim-panel">
+            <h4>
+              <span>15 个推荐槽位实时抽取明细</span>
+              <span class="badge accent">maxTotal = 15</span>
+            </h4>
+            <div class="slot-grid" id="simSlots"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. UI Visual Fix Comparisons -->
+    <section id="ui-compare">
+      <div class="sec-head">
+        <h2><span class="sec-num">04</span>UI 视觉与窄屏交互修复对比</h2>
+        <p class="sec-sub">360×600 紧凑屏幕模拟对照：键盘防溢出（0eb6e65ed）与设置页副标题/行排布优化（73583415b）</p>
+      </div>
+
+      <div class="mockups-container">
+        <!-- Pair 1: Add UP Dialog -->
+        <article class="mockup-pair-card">
+          <div class="mockup-pair-head">
+            <h3>1. 「添加 UP 主」底部弹窗（360×600 小屏 + 320dp 键盘弹起）</h3>
+            <span class="badge err">P1 修复 · 0eb6e65ed</span>
+          </div>
+          <div class="phones-grid">
+            <div class="phone-wrap">
+              <div class="phone-caption before">✕ 修前 (Before) · RenderFlex 溢出 + 无清空/安全区</div>
+              <div class="phone-frame" aria-label="修前添加UP主弹窗示意图">
+                <div class="phone-status"><span>360×600 · IME 320dp</span><span>04:10</span></div>
+                <div class="phone-body">
+                  <div class="sheet-mock">
+                    <div class="sheet-handle"></div>
+                    <div class="sheet-title-row"><span>添加 UP 主</span><span>✕</span></div>
+                    <div class="mock-input-row">
+                      <div class="mock-input"><span>影视飓风</span><span style="opacity:.4">（无清空）</span></div>
+                      <div class="mock-btn">搜索</div>
+                    </div>
+                    <div class="mock-state-box">
+                      不可滚动 Padding(vertical: 48)<br>键盘弹起后剩余高度不足 → 强行溢出
+                    </div>
+                    <div class="overflow-stripe"><span>BOTTOM OVERFLOWED BY 64 PIXELS</span></div>
+                  </div>
+                  <div class="ime-mock">[ 系统软键盘 · 320dp · 提交后不自动收起 ]</div>
+                </div>
+              </div>
+              <ul class="mock-notes">
+                <li>4 种非列表状态（搜索中/报错/初始/无结果）无法滚动，小屏/横屏必炸黄黑条。</li>
+                <li>提交搜索不收起键盘，且空提交无法取消在途旧搜索响应。</li>
+              </ul>
+            </div>
+
+            <div class="phone-wrap">
+              <div class="phone-caption after">✓ 修后 (After) · 滚动自适应 + 自动收起 + 底部安全区</div>
+              <div class="phone-frame" aria-label="修后添加UP主弹窗示意图">
+                <div class="phone-status"><span>360×600 · _AddUpSearchSheet</span><span>04:21</span></div>
+                <div class="phone-body">
+                  <div class="sheet-mock">
+                    <div class="sheet-handle"></div>
+                    <div class="sheet-title-row"><span>添加 UP 主</span><span>✕</span></div>
+                    <div class="mock-input-row">
+                      <div class="mock-input"><span>影视飓风</span><span title="清空并取消在途搜索">⊗</span></div>
+                      <div class="mock-btn">搜索</div>
+                    </div>
+                    <div class="mock-state-box" style="padding:12px 10px; border-color:var(--ok-border); background:var(--ok-bg); color:var(--ok);">
+                      <strong>SingleChildScrollView + LayoutBuilder</strong><br>
+                      搜索提交自动收起键盘 · 空提交递增 <code>_searchSeq++</code>
+                    </div>
+                    <div class="safe-area-mock">底部安全区：max(viewInsets.bottom, viewPadding.bottom)</div>
+                  </div>
+                </div>
+              </div>
+              <ul class="mock-notes">
+                <li>独立 <code>_AddUpSearchSheet</code> 在 <code>State.dispose()</code> 规范释放控制器，彻底移除 300ms 定时器。</li>
+                <li>360×600 + 320dp 键盘下经 Widget 测试验证 <strong>0 条溢出错误</strong>。</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- Pair 2: UP Settings Subtitle & Row -->
+        <article class="mockup-pair-card">
+          <div class="mockup-pair-head">
+            <h3>2. UP 主管理页（内容筛选副标题 &amp; 360dp 窄屏 UP 主列表项）</h3>
+            <span class="badge warn">P2 修复 · 73583415b</span>
+          </div>
+          <div class="phones-grid">
+            <div class="phone-wrap">
+              <div class="phone-caption before">✕ 修前 (Before) · 残留分区文案 + UID 折行挤压</div>
+              <div class="phone-frame" aria-label="修前UP主设置页示意图">
+                <div class="phone-status"><span>追更 - UP 主管理</span><span>360dp</span></div>
+                <div class="phone-body">
+                  <div class="mock-setting-tile">
+                    <div>
+                      <div class="mock-setting-title">内容筛选</div>
+                      <div class="mock-setting-sub">不限 · 全部时长 <span class="bad">· 全部</span></div>
+                    </div>
+                    <span style="color:var(--text-muted)">›</span>
+                  </div>
+                  <div class="mock-up-row">
+                    <span style="color:var(--text-muted)">≡</span>
+                    <div class="mock-avatar">飓</div>
+                    <div class="mock-up-info cramped">
+                      <div class="mock-up-name">影视飓风官方号</div>
+                      <div class="mock-up-uid wrap-bad">UID:<br>20165629<br>384712</div>
+                    </div>
+                    <div class="mock-switch" aria-hidden="true"></div>
+                    <div class="mock-del wide" aria-hidden="true">🗑</div>
+                  </div>
+                </div>
+              </div>
+              <ul class="mock-notes">
+                <li>弹窗已隐藏「内容分区」，但副标题仍带 <code>· 全部</code> 造成认知割裂。</li>
+                <li>原尺寸 <code>Switch</code> + 48dp 删除键挤压得文字区不足 85dp，长 UID 断成 3 行。</li>
+              </ul>
+            </div>
+
+            <div class="phone-wrap">
+              <div class="phone-caption after">✓ 修后 (After) · 省略分区段 + 0.8x 缩放 Switch + 单行省略</div>
+              <div class="phone-frame" aria-label="修后UP主设置页示意图">
+                <div class="phone-status"><span>追更 - UP 主管理</span><span>360dp</span></div>
+                <div class="phone-body">
+                  <div class="mock-setting-tile">
+                    <div>
+                      <div class="mock-setting-title">内容筛选</div>
+                      <div class="mock-setting-sub"><span class="good">不限 · 全部时长</span></div>
+                    </div>
+                    <span style="color:var(--text-muted)">›</span>
+                  </div>
+                  <div class="mock-up-row" style="gap:6px; padding:8px 10px;">
+                    <span style="color:var(--text-muted)">≡</span>
+                    <div class="mock-avatar">飓</div>
+                    <div class="mock-up-info">
+                      <div class="mock-up-name">影视飓风官方号</div>
+                      <div class="mock-up-uid ellipsis-good">UID: 20165629384712</div>
+                    </div>
+                    <div class="mock-switch compact" aria-hidden="true"></div>
+                    <div class="mock-del" aria-hidden="true">🗑</div>
+                  </div>
+                </div>
+              </div>
+              <ul class="mock-notes">
+                <li><code>summaryText(includeZone: false)</code> 精准展示 <code>不限 · 全部时长</code>，关键词频道保持 100% 兼容。</li>
+                <li>缩放 Switch + 紧凑间距释放 ~50dp 水平空间，UID 单行省略整洁清晰。</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- 6. Atomicity Matrix & 15 Regression Tests Coverage Table -->
+    <section id="matrix">
+      <div class="sec-head">
+        <h2><span class="sec-num">05</span>数据模型原子性矩阵 &amp; 15 项回归测试覆盖总览</h2>
+        <p class="sec-sub">采用 <code>@container</code> 响应式数据表，窄屏自动转换为卡片堆叠并保留字段语义</p>
+      </div>
+
+      <!-- Table 1: Atomicity & Data Model Matrix -->
+      <div class="table-card">
+        <h3>表 1 · 单频道导入 vs 全量导入数据模型与原子性对照矩阵</h3>
+        <p class="table-desc">确保 <code>importAllChannelsData</code> 与 <code>importSingleChannelData</code> 在 UP 主频道不变式、ID 唯一性与存储安全上完全对齐。</p>
+        <div tabindex="0" role="region" aria-labelledby="atomicity-caption" class="table-wrapper">
+          <table class="data-table atomicity-table">
+            <caption id="atomicity-caption">全量频道导入与单频道导入安全能力对照（支持键盘左右滚动）</caption>
+            <thead>
+              <tr>
+                <th scope="col">校验维度</th>
+                <th scope="col">单频道导入（修后）</th>
+                <th scope="col">全量导入（修前）</th>
+                <th scope="col">全量导入（修后 414ef73ea + ccd8f6448）</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">UP 主 <code>upMid</code> 去重</th>
+                <td><span class="badge ok">已去重</span> 按 <code>upMid</code> 保留首条</td>
+                <td><span class="badge err">缺失</span> 重复 mid 生成双 Worker</td>
+                <td><span class="badge ok">强校验去重</span> 与单频道规则完全一致</td>
+              </tr>
+              <tr>
+                <th scope="row">非 UP 规则过滤</th>
+                <td><span class="badge ok">拦截</span> 仅保留有效 <code>isUpRule</code></td>
+                <td><span class="badge err">缺失</span> 裸字符串/无 mid 混入设置页</td>
+                <td><span class="badge ok">自动剔除</span> 仅保留合法正整数 <code>upMid</code></td>
+              </tr>
+              <tr>
+                <th scope="row">非法分区 / 排序字段</th>
+                <td><span class="badge ok">清除</span> 强制归 <code>all</code> / <code>pubdate</code></td>
+                <td><span class="badge err">残留</span> <code>zoneTypeName</code>/<code>sortOrderName</code> 落库</td>
+                <td><span class="badge ok">置空并剔除</span> 内存与 <code>toJson()</code> 双重净化</td>
+              </tr>
+              <tr>
+                <th scope="row">空白 UP 昵称兜底</th>
+                <td><span class="badge ok">已加固</span> 空白回退 <code>UID:&lt;mid&gt;</code></td>
+                <td><span class="badge warn">空白标题</span> 列表项显示空行</td>
+                <td><span class="badge ok">自动兜底</span> 空白回退 <code>UID:&lt;mid&gt;</code></td>
+              </tr>
+              <tr>
+                <th scope="row">缺省 / 重复 ID 防撞</th>
+                <td><span class="badge ok">唯一分配</span> 规则 ID 强制去重</td>
+                <td><span class="badge err">同毫秒撞车</span> 覆盖前序规则 &amp; <code>ValueKey</code> 崩溃</td>
+                <td><span class="badge ok">单调递增器</span> <code>generateFallbackId()</code> 全集去重</td>
+              </tr>
+              <tr>
+                <th scope="row">JSON 弱类型容错</th>
+                <td><span class="badge ok">容错解析</span> 兼容 <code>"946974"</code> / <code>1.0</code></td>
+                <td><span class="badge err">硬强转</span> 轻微类型漂移抛 <code>TypeError</code></td>
+                <td><span class="badge ok">容错解析</span> 枚举名仍严格限定 String（如 <code>999→null</code>）</td>
+              </tr>
+              <tr>
+                <th scope="row">写入原子性与旧数据清理</th>
+                <td><span class="badge ok">单键原子写入</span> 校验失败不落盘</td>
+                <td><span class="badge err">边解析边写盘</span> 报错留半脏写 + 遗留孤儿键</td>
+                <td><span class="badge ok">全量内存预检</span> 全过再写盘 + <code>deleteChannelData</code> 清孤儿</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Table 2: All 15 Tests in bili_up_space_channel_test.dart -->
+      <div class="table-card">
+        <h3>表 2 · <code>test/bili_feed/bili_up_space_channel_test.dart</code> 全部 15 项回归测试清单</h3>
+        <p class="table-desc">原有 6 项 + 新增 9 项回归测试全部通过（15/15），配合其余 150 项选推测试构成 <strong>165/165</strong> 完整回归防线。</p>
+        <div tabindex="0" role="region" aria-labelledby="tests-caption" class="table-wrapper">
+          <table class="data-table tests-table">
+            <caption id="tests-caption">bili_up_space_channel_test.dart 15 项用例与修复提交映射关系</caption>
+            <thead>
+              <tr>
+                <th scope="col">#</th>
+                <th scope="col">所属分组</th>
+                <th scope="col">测试用例名称</th>
+                <th scope="col">来源状态</th>
+                <th scope="col">守护提交</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">T01</th>
+                <td>模型与导入导出兼容性</td>
+                <td>UP 主频道序列化/反序列化正确，强制忽略分区与额外排序，旧数据默认 keyword</td>
+                <td><span class="badge">原有</span></td>
+                <td><code>36ffbb02f</code></td>
+              </tr>
+              <tr>
+                <th scope="row">T02</th>
+                <td>模型与导入导出兼容性</td>
+                <td>单频道导出/导入保留 upMid 与 upFace，并拦截跨类型误导</td>
+                <td><span class="badge">原有</span></td>
+                <td><code>36ffbb02f</code></td>
+              </tr>
+              <tr>
+                <th scope="row">T03</th>
+                <td>模型与导入导出兼容性</td>
+                <td>importAllChannelsData 具备写入原子性、防循环 ID 冲突并强校验 UP 主频道不变式</td>
+                <td><span class="badge ok">新增 +1</span></td>
+                <td><code>414ef73ea</code></td>
+              </tr>
+              <tr>
+                <th scope="row">T04</th>
+                <td>模型与导入导出兼容性</td>
+                <td>fromJson 紧密循环回退 ID 唯一且单频道 UP 导入兜底空白昵称与去重规则 ID</td>
+                <td><span class="badge ok">新增 +2</span></td>
+                <td><code>414ef73ea</code></td>
+              </tr>
+              <tr>
+                <th scope="row">T05</th>
+                <td>BiliUpSpaceService 单元测试</td>
+                <td>searchUsers 剥离 HTML 标签、补齐 https 头像并按 mid 去重</td>
+                <td><span class="badge">原有</span></td>
+                <td><code>36ffbb02f</code></td>
+              </tr>
+              <tr>
+                <th scope="row">T06</th>
+                <td>BiliUpSpaceService 单元测试</td>
+                <td>filterByPubTime 兼容置顶旧视频并在末条越界时置 boundary（补单条置顶 / pubEnd / pubdate≤0 / 空列表）</td>
+                <td><span class="badge accent">原有+增强</span></td>
+                <td><code>7c8413f3d</code></td>
+              </tr>
+              <tr>
+                <th scope="row">T07</th>
+                <td>BiliUpSpaceService 单元测试</td>
+                <td>formatErrorMessage / fetchSpacePage / searchUsers 保留错误码、解码 HTML 实体并兜底空文案</td>
+                <td><span class="badge ok">新增 +3</span></td>
+                <td><code>7c8413f3d</code> <code>1414d5e46</code></td>
+              </tr>
+              <tr>
+                <th scope="row">T08</th>
+                <td>BiliUpSpaceService 单元测试</td>
+                <td>arcToSearchVideoItem 完整映射 aid&lt;=0、firstCid、tag/tags、uri/redirectUrl 与充电识别</td>
+                <td><span class="badge ok">新增 +4</span></td>
+                <td><code>1414d5e46</code></td>
+              </tr>
+              <tr>
+                <th scope="row">T09</th>
+                <td>Controller 端到端拉取与混排</td>
+                <td>多 UP 均分配额且批内按发布时间倒序排列，并支持突破 50 页上限与时长/黑名单过滤</td>
+                <td><span class="badge">原有</span></td>
+                <td><code>36ffbb02f</code></td>
+              </tr>
+              <tr>
+                <th scope="row">T10</th>
+                <td>Controller 端到端拉取与混排</td>
+                <td>首屏 gRPC 报错暴露 Error(errMsg) 而非吞成空 Success，且保留风控码</td>
+                <td><span class="badge ok">新增 +5</span></td>
+                <td><code>69c3b1abb</code> <code>7c8413f3d</code></td>
+              </tr>
+              <tr>
+                <th scope="row">T11</th>
+                <td>Controller 端到端拉取与混排</td>
+                <td>客户端时长筛选支持首屏跨多轮深扫，且 rawCount==0 不递增 currentPage</td>
+                <td><span class="badge ok">新增 +6</span></td>
+                <td><code>69c3b1abb</code></td>
+              </tr>
+              <tr>
+                <th scope="row">T12</th>
+                <td>Controller 端到端拉取与混排</td>
+                <td>Step 5b 多 UP 补位 Round-Robin 均摊，同时过滤黑名单、充电与课堂视频</td>
+                <td><span class="badge ok">新增 +7</span></td>
+                <td><code>69c3b1abb</code> <code>1414d5e46</code></td>
+              </tr>
+              <tr>
+                <th scope="row">T13</th>
+                <td>UI 交互测试（Widget）</td>
+                <td>频道管理页新建 UP 主频道自动进入 UP 主设置页，隐藏语法/排序/分区并支持搜索点选添加</td>
+                <td><span class="badge">原有</span></td>
+                <td><code>36ffbb02f</code></td>
+              </tr>
+              <tr>
+                <th scope="row">T14</th>
+                <td>UI 交互测试（Widget）</td>
+                <td>UP 主设置页筛选副标题省略分区、增量开关不置位 needReload，且窄屏键盘弹窗无溢出并支持空提交取消在途搜索</td>
+                <td><span class="badge ok">新增 +8</span></td>
+                <td><code>a985c3a94</code> <code>0eb6e65ed</code> <code>73583415b</code></td>
+              </tr>
+              <tr>
+                <th scope="row">T15</th>
+                <td>UI 交互测试（Widget）</td>
+                <td>点击外部遮罩可关闭选推内容筛选弹窗并返回 null，不保存草稿更改</td>
+                <td><span class="badge ok">新增 +9</span></td>
+                <td><code>b93414031</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. Verified Clean Items -->
+    <section id="clean">
+      <div class="sec-head">
+        <h2><span class="sec-num">06</span>已验证无问题项汇总</h2>
+        <p class="sec-sub">经三轨代码审查与自动化测试确认行为健康、无需侵入式改造的核心机制</p>
+      </div>
+
+      <div class="clean-grid">
+        <article class="clean-card">
+          <h3>✓ 重名频道完全隔离（如多个 <code>123</code>）</h3>
+          <p>
+            Hive 键（<code>_rulesKey</code> / <code>_lastDataKey</code>）、磁盘缓存文件名、调度器通道、GetX Tag（<code>curated_$channelId</code>）、<code>HomeTabEntry.entryKey</code> 与 <code>ValueKey</code> 全链路严格绑定唯一 <code>channelId</code>，绝不依赖频道名，零碰撞。
+          </p>
+        </article>
+        <article class="clean-card">
+          <h3>✓ 旧数据向后兼容 &amp; 缓存指纹失效</h3>
+          <p>
+            历史关键词频道 JSON 缺失 <code>channelTypeName</code> 时默认回落为 <code>keyword</code> 且导出不写入冗余字段；<code>configFingerprint</code> 前后端一致，切换筛选条件或类型可精准触发 Hive 与磁盘缓存失效。
+          </p>
+        </article>
+        <article class="clean-card">
+          <h3>✓ 突破 50 页上限 &amp; 空间 gRPC 参数</h3>
+          <p>
+            <code>_KeywordWorker</code> 在 <code>upSpace</code> 模式下跳过通用搜索的 <code>maxValidPage = 50</code> 归 1 限制；<code>SpaceGrpc.searchArchive</code> 传参（<code>Int64(mid)</code>/<code>pn</code>/<code>ps</code>）与 Unix 秒级时间区间计算完全一致。
+          </p>
+        </article>
+        <article class="clean-card">
+          <h3>✓ 单频道跨类型导入防误导拦截</h3>
+          <p>
+            UP 主频道导出数据导入关键词频道会被 <code>channelType == upSpace</code> 明确阻断；关键词导出导入 UP 主频道会被类型/空有效规则校验拦下，防止跨模式污染。
+          </p>
+        </article>
+        <article class="clean-card">
+          <h3>✓ 外部遮罩关闭筛选弹窗草稿隔离</h3>
+          <p>
+            <code>showBiliFeedSearchFilterSheet</code> 与 <code>SearchVideoController.onShowFilterDialog</code> 均将「内容筛选」隔离在局部草稿变量中；点击外部遮罩直接返回 <code>null</code>，未点「完成」的草稿不会泄漏或造成状态失步（已由 T15 回归锁死）。
+          </p>
+        </article>
+      </div>
+
+      <div class="callout-note">
+        <strong>后续产品演进观察项（非缺陷）：</strong>
+        ① <code>onlyCuratedQuality</code>（「仅精选」）叠加 UP 频道无 50 页上限时，若某高产 UP 连续数页缺乏精选视频，底部触底预加载可能持续自动拉取多轮（受 <code>maxScanRounds</code> 与请求预算约束）；② 搜索页筛选弹窗顶部即时开关（如双列展示）与底部草稿区（需点「完成」生效）交互语义略有差异，后续可按需增加轻提示区分。
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      选推「UP 主精选」频道深度审查与 10 项修复说明 · 离线单文件交互报告 · 基于真实 Git 提交（<code>7c8413f3d..e2894c790</code>）与 165/165 测试验证生成
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* 1. Two-state Dark Mode Toggle (Modern Web Guidance) */
+      const STORAGE_KEY = 'pilipick-audit-color-scheme';
+      const metaScheme = document.querySelector('meta[name="color-scheme"]');
+      const themeBtn = document.getElementById('themeToggle');
+      const darkMedia = window.matchMedia('(prefers-color-scheme: dark)');
+
+      function getSystemScheme() {
+        return darkMedia.matches ? 'dark' : 'light';
+      }
+
+      function getStoredScheme() {
+        try {
+          const val = localStorage.getItem(STORAGE_KEY);
+          return (val === 'light' || val === 'dark') ? val : null;
+        } catch (_) {
+          return null;
+        }
+      }
+
+      function getRenderedScheme() {
+        const current = metaScheme.content;
+        if (current === 'light' || current === 'dark') return current;
+        return getSystemScheme();
+      }
+
+      function applyScheme(storedValue) {
+        metaScheme.content = (storedValue === 'light' || storedValue === 'dark')
+          ? storedValue
+          : 'light dark';
+      }
+
+      if (themeBtn) {
+        themeBtn.addEventListener('click', function () {
+          const target = getRenderedScheme() === 'dark' ? 'light' : 'dark';
+          const sys = getSystemScheme();
+          let nextStored = null;
+          if (target !== sys) {
+            nextStored = target;
+            try { localStorage.setItem(STORAGE_KEY, target); } catch (_) {}
+          } else {
+            try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+          }
+          applyScheme(nextStored);
+        });
+      }
+
+      window.addEventListener('storage', function (ev) {
+        if (ev.key === STORAGE_KEY) {
+          applyScheme(getStoredScheme());
+        }
+      });
+
+      /* 2. Interactive Commit Filter & Search */
+      const filterBtns = Array.from(document.querySelectorAll('#filterButtons .filter-btn'));
+      const commitCards = Array.from(document.querySelectorAll('#commitsList .commit-card'));
+      const searchInput = document.getElementById('commitSearch');
+      const filterStatus = document.getElementById('filterStatus');
+      const emptyFilter = document.getElementById('emptyFilter');
+
+      let activeFilter = 'all';
+
+      function updateCommitFilter() {
+        const q = (searchInput ? searchInput.value : '').trim().toLowerCase();
+        let shown = 0;
+
+        for (const card of commitCards) {
+          const tags = (card.getAttribute('data-tags') || '').split(/\s+/);
+          const haystack = ((card.getAttribute('data-search') || '') + ' ' + card.textContent).toLowerCase();
+          const matchTag = activeFilter === 'all' || tags.includes(activeFilter);
+          const matchQuery = !q || haystack.includes(q);
+          const visible = matchTag && matchQuery;
+          card.hidden = !visible;
+          if (visible) shown++;
+        }
+
+        if (emptyFilter) emptyFilter.hidden = shown > 0;
+        if (filterStatus) {
+          const labelMap = {
+            all: '全部提交',
+            p1: 'P1 高优',
+            p2: 'P2 中优',
+            core: '核心逻辑',
+            ui: 'UI 交互',
+            'doc-test': '文档与测试'
+          };
+          const filterText = labelMap[activeFilter] || activeFilter;
+          filterStatus.textContent = q
+            ? `筛选「${filterText}」+ 关键词「${q}」：显示 ${shown} / ${commitCards.length} 项提交`
+            : `筛选「${filterText}」：当前显示 ${shown} / ${commitCards.length} 项提交（按提交顺序由旧到新排列）`;
+        }
+      }
+
+      for (const btn of filterBtns) {
+        btn.addEventListener('click', function () {
+          activeFilter = btn.getAttribute('data-filter') || 'all';
+          for (const other of filterBtns) {
+            other.setAttribute('aria-pressed', other === btn ? 'true' : 'false');
+          }
+          updateCommitFilter();
+        });
+      }
+
+      if (searchInput) {
+        searchInput.addEventListener('input', updateCommitFilter);
+      }
+
+      /* 3. Interactive Step 5b Round-Robin Simulator */
+      const UP_COLORS = [
+        '#0284c7', '#7c3aed', '#059669', '#d97706', '#e11d48',
+        '#0891b2', '#4f46e5', '#16a34a', '#ea580c', '#db2777'
+      ];
+
+      const SCENARIOS = {
+        s1: {
+          title: '场景 A：12 位 UP 中前 5 位活跃 UP 已耗尽，仅 UP #6 ~ UP #10 各有充足库存',
+          maxTotal: 15,
+          workers: [
+            { id: 'UP #1', stock: 0, exhausted: true },
+            { id: 'UP #2', stock: 0, exhausted: true },
+            { id: 'UP #3', stock: 0, exhausted: true },
+            { id: 'UP #4', stock: 0, exhausted: true },
+            { id: 'UP #5', stock: 0, exhausted: true },
+            { id: 'UP #6', stock: 20, exhausted: false },
+            { id: 'UP #7', stock: 20, exhausted: false },
+            { id: 'UP #8', stock: 20, exhausted: false },
+            { id: 'UP #9', stock: 20, exhausted: false },
+            { id: 'UP #10', stock: 20, exhausted: false }
+          ]
+        },
+        s2: {
+          title: '场景 B：回归测试 T12 复现（UP #1 空空间 0 条，UP #2 / UP #3 各有 12 条可用视频）',
+          maxTotal: 15,
+          workers: [
+            { id: 'UP #1（空）', stock: 0, exhausted: true },
+            { id: 'UP #2（UP二）', stock: 12, exhausted: false },
+            { id: 'UP #3（UP三）', stock: 12, exhausted: false }
+          ]
+        },
+        s3: {
+          title: '场景 C：混合稀缺库存（UP #1~#3 耗尽，UP #4 剩 2 条、UP #5 剩 1 条，UP #6~#8 充足）',
+          maxTotal: 15,
+          workers: [
+            { id: 'UP #1', stock: 0, exhausted: true },
+            { id: 'UP #2', stock: 0, exhausted: true },
+            { id: 'UP #3', stock: 0, exhausted: true },
+            { id: 'UP #4（稀缺）', stock: 2, exhausted: false },
+            { id: 'UP #5（稀缺）', stock: 1, exhausted: false },
+            { id: 'UP #6', stock: 18, exhausted: false },
+            { id: 'UP #7', stock: 18, exhausted: false },
+            { id: 'UP #8', stock: 18, exhausted: false }
+          ]
+        }
+      };
+
+      const simModeBtns = Array.from(document.querySelectorAll('[data-sim-mode]'));
+      const simSceneBtns = Array.from(document.querySelectorAll('[data-sim-scene]'));
+      const offsetSlider = document.getElementById('offsetSlider');
+      const offsetValue = document.getElementById('offsetValue');
+      const simSummary = document.getElementById('simSummary');
+      const simBars = document.getElementById('simBars');
+      const simSlots = document.getElementById('simSlots');
+      const simExplain = document.getElementById('simExplain');
+      const simModeBadge = document.getElementById('simModeBadge');
+
+      let simMode = 'after';
+      let simScene = 's1';
+      let simOffset = 0;
+
+      function runSimulation(sceneKey, mode, offset) {
+        const scene = SCENARIOS[sceneKey];
+        const workers = scene.workers.map(function (w, idx) {
+          return {
+            index: idx,
+            id: w.id,
+            remaining: w.stock,
+            initialStock: w.stock,
+            exhausted: w.exhausted,
+            taken: 0,
+            color: UP_COLORS[idx % UP_COLORS.length]
+          };
+        });
+
+        const slots = [];
+        const totalTarget = scene.maxTotal;
+        const n = workers.length;
+        const startOffset = n > 0 ? (offset % n) : 0;
+
+        if (mode === 'before') {
+          /* Old greedy loop: iterate from index 0, drain each worker while remainingSlots > 0 */
+          for (let i = 0; i < n && slots.length < totalTarget; i++) {
+            const w = workers[i];
+            while (w.remaining > 0 && slots.length < totalTarget) {
+              w.remaining--;
+              w.taken++;
+              slots.push({
+                slotNo: slots.length + 1,
+                upId: w.id,
+                color: w.color,
+                stage: 'Step 5b 贪心抽干'
+              });
+            }
+          }
+        } else {
+          /* New Round-Robin extraction starting from _remainderOffset */
+          let round = 1;
+          while (slots.length < totalTarget) {
+            let progress = false;
+            for (let step = 0; step < n && slots.length < totalTarget; step++) {
+              const w = workers[(startOffset + step) % n];
+              if (w.remaining > 0) {
+                w.remaining--;
+                w.taken++;
+                slots.push({
+                  slotNo: slots.length + 1,
+                  upId: w.id,
+                  color: w.color,
+                  stage: `Step 5b 第 ${round} 轮`
+                });
+                progress = true;
+              }
+            }
+            if (!progress) break;
+            round++;
+          }
+        }
+
+        const activeContributors = workers.filter(function (w) { return w.taken > 0; });
+        const maxTaken = workers.reduce(function (m, w) { return Math.max(m, w.taken); }, 0);
+        const maxShare = slots.length > 0 ? Math.round((maxTaken / slots.length) * 100) : 0;
+
+        return {
+          scene: scene,
+          workers: workers,
+          slots: slots,
+          contributorCount: activeContributors.length,
+          maxTaken: maxTaken,
+          maxShare: maxShare,
+          startOffset: startOffset
+        };
+      }
+
+      function renderSimulation() {
+        const scene = SCENARIOS[simScene];
+        if (offsetSlider) {
+          offsetSlider.max = String(Math.max(0, scene.workers.length - 1));
+          if (simOffset > scene.workers.length - 1) {
+            simOffset = 0;
+            offsetSlider.value = '0';
+          }
+        }
+        if (offsetValue) offsetValue.textContent = String(simOffset);
+
+        const res = runSimulation(simScene, simMode, simOffset);
+        const isAfter = simMode === 'after';
+
+        if (simModeBadge) {
+          simModeBadge.textContent = isAfter ? 'Round-Robin 均摊' : '贪心单 UP 独占';
+          simModeBadge.className = 'badge ' + (isAfter ? 'ok' : 'err');
+        }
+
+        if (simSummary) {
+          const shareColor = res.maxShare >= 65 ? 'var(--err)' : 'var(--ok)';
+          simSummary.innerHTML =
+            '<div class="sim-stat"><div class="sim-stat-k">参与本批供给的 UP 数</div><div class="sim-stat-v" style="color:var(--accent)">' + res.contributorCount + ' 位</div></div>' +
+            '<div class="sim-stat"><div class="sim-stat-k">单 UP 最高获配 / 占比</div><div class="sim-stat-v" style="color:' + shareColor + '">' + res.maxTaken + ' 条 (' + res.maxShare + '%)</div></div>' +
+            '<div class="sim-stat"><div class="sim-stat-k">本批已填满槽位</div><div class="sim-stat-v">' + res.slots.length + ' / ' + res.scene.maxTotal + '</div></div>' +
+            '<div class="sim-stat"><div class="sim-stat-k">轮转起始指针</div><div class="sim-stat-v" style="color:var(--violet)">' + (isAfter ? 'offset = ' + res.startOffset : '固定从 0 开始') + '</div></div>';
+        }
+
+        if (simBars) {
+          simBars.innerHTML = res.workers.map(function (w) {
+            const pct = res.scene.maxTotal > 0 ? Math.round((w.taken / res.scene.maxTotal) * 100) : 0;
+            const cls = w.exhausted ? 'up-bar-row exhausted' : 'up-bar-row';
+            const labelText = w.exhausted ? '已耗尽' : (w.taken + ' / ' + w.initialStock);
+            return (
+              '<div class="' + cls + '">' +
+                '<div class="up-bar-name"><span class="up-dot" style="background:' + w.color + '"></span><span>' + w.id + '</span></div>' +
+                '<div class="up-bar-track"><div class="up-bar-fill" style="width:' + pct + '%; background:' + w.color + '"></div></div>' +
+                '<div class="up-bar-val">' + labelText + '</div>' +
+              '</div>'
+            );
+          }).join('');
+        }
+
+        if (simSlots) {
+          simSlots.innerHTML = res.slots.map(function (s) {
+            return (
+              '<div class="slot-tile" style="border-top-color:' + s.color + '">' +
+                '<div class="slot-top"><span>#' + String(s.slotNo).padStart(2, '0') + '</span><span class="up-dot" style="background:' + s.color + '"></span></div>' +
+                '<div class="slot-up">' + s.upId + '</div>' +
+                '<div class="slot-meta">' + s.stage + '</div>' +
+              '</div>'
+            );
+          }).join('');
+        }
+
+        if (simExplain) {
+          simExplain.innerHTML = isAfter
+            ? '<strong>修后效果：</strong><code>' + res.scene.title + '</code>。从 <code>_remainderOffset = ' + res.startOffset + '</code> 轮询抽取，每轮向所有可用 UP 各取 1 条，单 UP 最高占比压低至 <strong>' + res.maxShare + '%</strong>，彻底避免信息流被某一位高产 UP 刷屏。'
+            : '<strong>修前问题：</strong><code>' + res.scene.title + '</code>。旧代码从索引 0 开始 <code>while (remainingSlots &gt; 0 &amp;&amp; tryTakeOne(worker))</code>，遇到第一个仍有库存的 UP 直接抽干，单 UP 独占高达 <strong>' + res.maxShare + '%</strong>！';
+        }
+      }
+
+      for (const btn of simModeBtns) {
+        btn.addEventListener('click', function () {
+          simMode = btn.getAttribute('data-sim-mode') || 'after';
+          for (const other of simModeBtns) {
+            other.setAttribute('aria-pressed', other === btn ? 'true' : 'false');
+          }
+          renderSimulation();
+        });
+      }
+
+      for (const btn of simSceneBtns) {
+        btn.addEventListener('click', function () {
+          simScene = btn.getAttribute('data-sim-scene') || 's1';
+          for (const other of simSceneBtns) {
+            other.setAttribute('aria-pressed', other === btn ? 'true' : 'false');
+          }
+          renderSimulation();
+        });
+      }
+
+      if (offsetSlider) {
+        offsetSlider.addEventListener('input', function () {
+          simOffset = Number(offsetSlider.value) || 0;
+          renderSimulation();
+        });
+      }
+
+      updateCommitFilter();
+      renderSimulation();
+    })();
+  </script>
+</body>
+</html>
