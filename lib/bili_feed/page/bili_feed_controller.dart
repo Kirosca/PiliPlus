@@ -133,13 +133,14 @@ class _KeywordWorker {
     } catch (_) {}
   }
 
-  /// 识别 B 站搜索接口风控类错误，用于单批立即熔断止损
+  /// 识别 B 站搜索/空间接口风控类错误，用于单批立即熔断止损
   static bool isRiskControlError(String? errMsg) {
     if (errMsg == null || errMsg.isEmpty) return false;
     final lower = errMsg.toLowerCase();
     return lower.contains('风控') ||
         lower.contains('412') ||
         lower.contains('-352') ||
+        lower.contains('-509') ||
         lower.contains('v_voucher') ||
         lower.contains('校验失败') ||
         lower.contains('过于频繁') ||
@@ -202,8 +203,11 @@ class _KeywordWorker {
         );
         if (isCancelled?.call() == true) break;
         if (res case Success(:final response)) {
+          if (response.rawCount == 0) {
+            searchController.isEnd = true;
+            break;
+          }
           final bool reachedEnd =
-              response.rawCount == 0 ||
               response.reachedPubBeginBoundary ||
               (response.total > 0 &&
                   searchController.page * BiliUpSpaceService.defaultPageSize >=
@@ -257,7 +261,13 @@ class _KeywordWorker {
             await Future.delayed(_nextRequestDelay());
           }
         } else {
-          lastErrorMsg = res is Error ? res.errMsg : '空间投稿请求失败';
+          lastErrorMsg = res is Error
+              ? BiliUpSpaceService.formatErrorMessage(
+                  res.errMsg,
+                  code: res.code,
+                  fallback: '空间投稿请求失败',
+                )
+              : '空间投稿请求失败';
           break;
         }
         continue;
@@ -341,7 +351,13 @@ class _KeywordWorker {
         }
       } else {
         // 请求报错（网络/412/风控等）：保留当前页码供下次重试，不回绕也不标记到底
-        lastErrorMsg = res is Error ? res.errMsg : '请求失败';
+        lastErrorMsg = res is Error
+            ? BiliUpSpaceService.formatErrorMessage(
+                res.errMsg,
+                code: res.code,
+                fallback: '请求失败',
+              )
+            : '请求失败';
         break;
       }
     }
@@ -1037,8 +1053,9 @@ class BiliFeedController extends GetxController
     //    避免频道内规则过多（如 10~30 条）时单批连续轰炸搜索接口触发风控
     const int maxTotal = 15;
     const int maxActiveRulesPerBatch = 5;
-    const int maxNetworkRequestsPerBatch = 8;
-    final int n = _workers.length;
+    const int maxNetworkRequestsPerBatch = _maxNetworkRequestsPerBatch;
+    final workersSnapshot = List<_KeywordWorker>.from(_workers);
+    final int n = workersSnapshot.length;
     final quotaPlan = allocateFeedQuotas(
       n: n,
       maxTotal: maxTotal,
@@ -1067,7 +1084,7 @@ class BiliFeedController extends GetxController
       }
       final target = quotas[i];
       if (target <= 0) continue;
-      final worker = _workers[i];
+      final worker = workersSnapshot[i];
       if (worker.buffer.isNotEmpty) {
         worker.buffer.removeWhere(isSeenInGlobal);
       }
@@ -1088,6 +1105,7 @@ class BiliFeedController extends GetxController
         }
         if (used > 0 && networkRequestsUsed < maxNetworkRequestsPerBatch) {
           await Future.delayed(_KeywordWorker._nextRequestDelay());
+          if (isCancelled()) return [];
         }
       }
     }
@@ -1121,7 +1139,7 @@ class BiliFeedController extends GetxController
     for (int i = 0; i < n; i++) {
       final quota = quotas[i];
       if (quota <= 0) continue;
-      final worker = _workers[i];
+      final worker = workersSnapshot[i];
       int count = 0;
       while (count < quota && tryTakeOne(worker)) {
         count++;
@@ -1131,7 +1149,7 @@ class BiliFeedController extends GetxController
     // 5a. 第二阶段补位（Round-Robin 轮询现有缓冲区，避免单条大库存规则霸屏）
     int remainingSlots = maxTotal - batch.length;
     if (remainingSlots > 0) {
-      final sortedWorkers = List<_KeywordWorker>.from(_workers)
+      final sortedWorkers = List<_KeywordWorker>.from(workersSnapshot)
         ..sort((a, b) => b.buffer.length.compareTo(a.buffer.length));
       bool progressed = true;
       while (remainingSlots > 0 && progressed) {
@@ -1147,7 +1165,8 @@ class BiliFeedController extends GetxController
     }
 
     // 5b. 二次按需补仓：仅在未触发风控且单批网络预算仍有富余时，
-    //     向未报错且未枯竭的 Worker 追加补拉，避免规则多时继续撞风控
+    //     从 _remainderOffset 起在未报错且未枯竭的 Worker 间轮转补拉并 Round-Robin 分摊剩余名额，
+    //     避免单个 Worker 垄断整批剩余空位，同时使用快照防止跨 await 修改 _workers 触发并发修改异常。
     if (remainingSlots > 0 &&
         !riskControlTripped &&
         networkRequestsUsed < maxNetworkRequestsPerBatch) {
@@ -1157,37 +1176,82 @@ class BiliFeedController extends GetxController
             (batchIds.contains(key) || _globalSeenIds.contains(key));
       }
 
-      for (final worker in _workers) {
-        if (remainingSlots <= 0 ||
-            isCancelled() ||
-            riskControlTripped ||
-            networkRequestsUsed >= maxNetworkRequestsPerBatch) {
-          break;
-        }
-        if (worker.lastErrorMsg != null || worker.searchController.isEnd) {
-          continue;
-        }
-        final remainingBudget =
-            maxNetworkRequestsPerBatch - networkRequestsUsed;
-        final used = await worker.replenish(
-          remainingSlots,
-          maxAttempts: math.min(2, remainingBudget),
-          isCancelled: isCancelled,
-          isAlreadySeen: isSeenOrInBatch,
+      final int startOffset = n > 0 ? (_remainderOffset % n) : 0;
+      final orderedWorkers = <_KeywordWorker>[
+        for (int offset = 0; offset < n; offset++)
+          workersSnapshot[(startOffset + offset) % n],
+      ];
+
+      int refillRounds = 0;
+      while (remainingSlots > 0 &&
+          !isCancelled() &&
+          !riskControlTripped &&
+          networkRequestsUsed < maxNetworkRequestsPerBatch &&
+          refillRounds < 2) {
+        refillRounds++;
+        final eligible = orderedWorkers
+            .where((w) => w.lastErrorMsg == null && !w.searchController.isEnd)
+            .toList();
+        if (eligible.isEmpty) break;
+
+        final int activeRefillCount = math.min(
+          eligible.length,
+          math.min(maxActiveRulesPerBatch, remainingSlots),
         );
-        networkRequestsUsed += used;
+        final int perWorkerTarget = math.max(
+          1,
+          (remainingSlots + activeRefillCount - 1) ~/ activeRefillCount,
+        );
+        final int maxAttemptsPerWorker = eligible.length == 1 ? 2 : 1;
+
+        int fetchedThisRound = 0;
+        for (final worker in eligible) {
+          if (remainingSlots <= 0 ||
+              isCancelled() ||
+              riskControlTripped ||
+              networkRequestsUsed >= maxNetworkRequestsPerBatch) {
+            break;
+          }
+          if (fetchedThisRound >= activeRefillCount) break;
+          if (worker.buffer.length >= perWorkerTarget) {
+            fetchedThisRound++;
+            continue;
+          }
+          final remainingBudget =
+              maxNetworkRequestsPerBatch - networkRequestsUsed;
+          final used = await worker.replenish(
+            perWorkerTarget,
+            maxAttempts: math.min(maxAttemptsPerWorker, remainingBudget),
+            isCancelled: isCancelled,
+            isAlreadySeen: isSeenOrInBatch,
+          );
+          networkRequestsUsed += used;
+          if (isCancelled()) return [];
+          if (_KeywordWorker.isRiskControlError(worker.lastErrorMsg)) {
+            riskControlTripped = true;
+            break;
+          }
+          if (worker.buffer.isNotEmpty) {
+            fetchedThisRound++;
+          }
+          if (used > 0 && networkRequestsUsed < maxNetworkRequestsPerBatch) {
+            await Future.delayed(_KeywordWorker._nextRequestDelay());
+            if (isCancelled()) return [];
+          }
+        }
+
         if (isCancelled()) return [];
-        if (_KeywordWorker.isRiskControlError(worker.lastErrorMsg)) {
-          riskControlTripped = true;
-          break;
-        }
-        while (remainingSlots > 0 && tryTakeOne(worker)) {
-          remainingSlots--;
-        }
-        if (remainingSlots > 0 &&
-            used > 0 &&
-            networkRequestsUsed < maxNetworkRequestsPerBatch) {
-          await Future.delayed(_KeywordWorker._nextRequestDelay());
+
+        bool progressed = true;
+        while (remainingSlots > 0 && progressed) {
+          progressed = false;
+          for (final worker in orderedWorkers) {
+            if (remainingSlots <= 0) break;
+            if (tryTakeOne(worker)) {
+              remainingSlots--;
+              progressed = true;
+            }
+          }
         }
       }
     }
@@ -1300,19 +1364,24 @@ class BiliFeedController extends GetxController
         _persistFeedCache();
         loadingState.value = Success(List<BiliFeedVideoItemModel>.from(items));
       } else {
-        if (items.isEmpty) {
-          // 仅当列表原本为空且未拉到数据时才切换为空态 Success，避免覆盖已有内容
-          loadingState.value = const Success(<BiliFeedVideoItemModel>[]);
-        }
         if (_workers.isEmpty) {
+          if (items.isEmpty) {
+            loadingState.value = const Success(<BiliFeedVideoItemModel>[]);
+          }
           final isUpSpace =
               BiliFeedStorage.getChannel(channelId)?.isUpSpaceChannel ?? false;
           _showToast(isUpSpace ? '当前未启用任何 UP 主' : '当前未启用任何选推规则');
         } else {
           final errMsg = _workers
-              .map((w) => w.lastErrorMsg)
+              .map((w) => w.lastErrorMsg?.trim())
               .whereType<String>()
+              .where((m) => m.isNotEmpty)
               .firstOrNull;
+          if (items.isEmpty) {
+            loadingState.value = errMsg != null
+                ? Error(errMsg)
+                : const Success(<BiliFeedVideoItemModel>[]);
+          }
           _showToast(
             errMsg != null ? '刷新失败：$errMsg' : emptyToast,
           );
@@ -1336,6 +1405,9 @@ class BiliFeedController extends GetxController
       }
     }
   }
+
+  /// 单批网络请求预算上限（同时用于常规批次拉取与增量同步补拉，防止触发风控）
+  static const int _maxNetworkRequestsPerBatch = 8;
 
   /// 每条启用规则对应的选推列表内存上限
   static const int maxInMemoryItemsPerRule = 1000;
@@ -1366,6 +1438,7 @@ class BiliFeedController extends GetxController
     }
     _isLoading = true;
     loadingRx.value = true;
+    _emptyBatchCount = 0;
     final int epoch = _requestEpoch;
     // 单次触底最多连续深扫 3 轮，降低严苛词条下的等待时长与 412 风控风险
     const int maxScanRounds = 3;
@@ -1407,31 +1480,40 @@ class BiliFeedController extends GetxController
           );
           break;
         }
-        if (items.isEmpty) {
-          loadingState.value = const Success(<BiliFeedVideoItemModel>[]);
-          break;
-        }
-        // 已有内容但未拉到新批次：若是接口报错（风控/网络）给出提示并停止重试
+        // 未拉到新批次：先检查接口报错（风控/网络），首屏报错直接展示 Error 而非吞成空 Success
         final errMsg = _workers
-            .map((w) => w.lastErrorMsg)
+            .map((w) => w.lastErrorMsg?.trim())
             .whereType<String>()
+            .where((m) => m.isNotEmpty)
             .firstOrNull;
         if (errMsg != null) {
-          if (errMsg != _lastEmptyErrorMsg) {
+          if (items.isEmpty) {
+            loadingState.value = Error(errMsg);
+          } else if (errMsg != _lastEmptyErrorMsg) {
             _lastEmptyErrorMsg = errMsg;
             _showToast('加载失败：$errMsg');
           }
           break;
         }
-        // 本轮扫描窗口内全被筛掉，但接口还有后续页：继续向后扫
-        if (!hasMore.value) break;
+        // 本轮扫描窗口内全被筛掉，但接口还有后续页：允许跨 maxScanRounds 继续向后深扫（含首屏客户端筛选）
+        if (!hasMore.value) {
+          if (items.isEmpty) {
+            loadingState.value = const Success(<BiliFeedVideoItemModel>[]);
+          }
+          break;
+        }
         _emptyBatchCount++;
         if (_emptyBatchCount >= maxScanRounds) {
           // 深扫仍无结果，视为暂时到底（下拉刷新可继续向后尝试）
           hasMore.value = false;
+          if (items.isEmpty) {
+            loadingState.value = const Success(<BiliFeedVideoItemModel>[]);
+          }
           break;
         }
-        await Future.delayed(const Duration(milliseconds: 200));
+        if (debugFetchBatch == null) {
+          await Future.delayed(const Duration(milliseconds: 200));
+        }
       }
     } catch (e) {
       if (epoch != _requestEpoch || isClosed) return;
@@ -1724,19 +1806,30 @@ class BiliFeedController extends GetxController
                 return key.isNotEmpty && _globalSeenIds.contains(key);
               }
 
+              int networkRequestsUsed = 0;
+              final int maxAttemptsPerWorker = addedWorkers.length > 4 ? 1 : 2;
               for (final worker in addedWorkers) {
-                if (cancelled()) return false;
+                if (cancelled() ||
+                    networkRequestsUsed >= _maxNetworkRequestsPerBatch) {
+                  break;
+                }
+                final remainingBudget =
+                    _maxNetworkRequestsPerBatch - networkRequestsUsed;
                 final used = await worker.replenish(
                   quota,
+                  maxAttempts: math.min(maxAttemptsPerWorker, remainingBudget),
                   isCancelled: cancelled,
                   isAlreadySeen: isSeenInGlobal,
                 );
+                networkRequestsUsed += used;
                 if (cancelled()) return false;
                 if (_KeywordWorker.isRiskControlError(worker.lastErrorMsg)) {
                   break;
                 }
-                if (used > 0) {
+                if (used > 0 &&
+                    networkRequestsUsed < _maxNetworkRequestsPerBatch) {
                   await Future.delayed(_KeywordWorker._nextRequestDelay());
+                  if (cancelled()) return false;
                 }
               }
               return !cancelled();
