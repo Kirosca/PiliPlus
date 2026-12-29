@@ -141,6 +141,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
     if (controller.needReload) {
       controller.needReload = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || controller.isClosed) return;
         controller.onReload();
       });
     }

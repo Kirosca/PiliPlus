@@ -439,8 +439,13 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
   void _flushPendingChanges() {
     final sortOrderChanged = _sortOrder != _initialSortOrder;
     final shouldNotify = _hasChanged || sortOrderChanged;
-    final fullReload = _needFullReload || sortOrderChanged;
     if (!shouldNotify) return;
+
+    final controller = Get.isRegistered<BiliFeedController>(tag: _controllerTag)
+        ? Get.find<BiliFeedController>(tag: _controllerTag)
+        : null;
+    final fullReload =
+        _needFullReload || sortOrderChanged || (controller?.needReload ?? false);
 
     _hasChanged = false;
     _needFullReload = false;
@@ -450,7 +455,12 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
       BiliFeedStorage.clearLastFeedItems(channelId: widget.channelId);
       BiliFeedStorage.resetRulePages(channelId: widget.channelId);
     }
-    if (Get.isRegistered<BiliFeedController>(tag: _controllerTag)) {
+    if (controller != null) {
+      // 同步清除 needReload，避免后续 reloadTabs() 或 BiliFeedPage.build
+      // 在 postFrameCallback 触发前重复调度一次竞态的 controller.onReload()
+      if (fullReload) {
+        controller.needReload = false;
+      }
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (Get.isRegistered<BiliFeedController>(tag: _controllerTag)) {
           Get.find<BiliFeedController>(tag: _controllerTag)
@@ -534,15 +544,15 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
   }
 
   /// 重新计算排序序号并持久化保存规则列表
+  ///
+  /// 仅标记 [_hasChanged]，交由 [_flushPendingChanges] 驱动增量同步，
+  /// 避免提前置位 `controller.needReload` 导致 `BiliFeedPage.build` 劫持为全量 `onReload()`。
   Future<void> _saveRules() async {
     _hasChanged = true;
     for (int i = 0; i < rules.length; i++) {
       rules[i].order = i;
     }
     await BiliFeedStorage.saveRules(rules, channelId: widget.channelId);
-    if (Get.isRegistered<BiliFeedController>(tag: _controllerTag)) {
-      Get.find<BiliFeedController>(tag: _controllerTag).markNeedReload();
-    }
   }
 
   /// 切换本频道是否应用筛选语法
@@ -558,9 +568,6 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
     await BiliFeedStorage.saveChannels(channels);
     _hasChanged = true;
     _needFullReload = true;
-    if (Get.isRegistered<BiliFeedController>(tag: _controllerTag)) {
-      Get.find<BiliFeedController>(tag: _controllerTag).markNeedReload();
-    }
     if (mounted) setState(() => _useFilterSyntax = value);
   }
 
@@ -623,9 +630,6 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
     await BiliFeedStorage.updateChannelSearchFilter(widget.channelId, result);
     _hasChanged = true;
     _needFullReload = true;
-    if (Get.isRegistered<BiliFeedController>(tag: _controllerTag)) {
-      Get.find<BiliFeedController>(tag: _controllerTag).markNeedReload();
-    }
     if (mounted) {
       setState(() => _searchFilter = result);
     }
@@ -1196,10 +1200,9 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
         if (parsed.sortOrder != null) {
           _sortOrder = parsed.sortOrder!;
         }
-        if (Get.isRegistered<BiliFeedController>(tag: _controllerTag)) {
-          Get.find<BiliFeedController>(tag: _controllerTag).markNeedReload();
+        if (mounted) {
+          setState(() {});
         }
-        setState(() {});
       },
     );
   }
