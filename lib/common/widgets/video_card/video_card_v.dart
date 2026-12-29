@@ -296,6 +296,7 @@ class VideoCardV extends StatelessWidget {
             ),
             maxLines: 1,
             offset: _pubdateOffset,
+            alignBaselineToIconSize: StatWidget.defaultIconSize,
             style: TextStyle(
               fontSize: theme.textTheme.labelSmall!.fontSize,
               color: theme.colorScheme.outline.withValues(alpha: 0.8),

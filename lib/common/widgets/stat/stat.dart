@@ -14,21 +14,28 @@ class OpticallyCenteredText extends StatelessWidget {
   /// 内部叠加在字体自动居中结果之上，并随系统字体缩放自动按比例缩放。
   final Offset offset;
 
+  /// 可选：将当前文本的基线对齐到指定尺寸图标的视觉底端
+  /// （例如让竖版视频卡片日期与左侧 13dp 播放图标最底端对齐）。
+  final double? alignBaselineToIconSize;
+
   const OpticallyCenteredText(
     this.data, {
     super.key,
     this.style,
     this.maxLines,
     this.offset = Offset.zero,
+    this.alignBaselineToIconSize,
   });
 
   static const double _opticalCenterRatio = 0.32;
+  static const double _iconVisualBottomRatio = 0.41;
   static final Map<Object, double> _offsetCache = {};
 
   static ({double autoDy, double textScale}) _resolveMetrics({
     required BuildContext context,
     required TextStyle? style,
     required bool hasNonAscii,
+    double? alignBaselineToIconSize,
   }) {
     final defaultTextStyle = DefaultTextStyle.of(context);
     final defaultStyle = defaultTextStyle.style;
@@ -46,6 +53,7 @@ class OpticallyCenteredText extends StatelessWidget {
 
     final cacheKey = (
       _opticalCenterRatio,
+      _iconVisualBottomRatio,
       effectiveStyle.fontFamily,
       effectiveStyle.fontFamilyFallback?.join(','),
       effectiveStyle.fontWeight,
@@ -53,6 +61,7 @@ class OpticallyCenteredText extends StatelessWidget {
       effectiveStyle.height,
       effectiveStyle.leadingDistribution,
       scaledFontSize,
+      alignBaselineToIconSize,
       locale,
       textHeightBehavior,
       hasNonAscii,
@@ -73,19 +82,28 @@ class OpticallyCenteredText extends StatelessWidget {
       textHeightBehavior: textHeightBehavior,
       maxLines: 1,
     )..layout();
-    final metrics = painter.computeLineMetrics();
+    final baseline = painter.computeDistanceToActualBaseline(
+      TextBaseline.alphabetic,
+    );
+    final boxHeight = painter.height;
     painter.dispose();
 
     double dy = 0.0;
-    if (metrics.isNotEmpty) {
-      final line = metrics.first;
-      // 使用 line.ascent（真实顶边到基线距离），避免 line.baseline 受 line.height 取整误差干扰；
-      // 数字视觉中点约位于基线上方 _opticalCenterRatio * fontSize 处
-      final visualCenter = line.ascent - _opticalCenterRatio * scaledFontSize;
-      final boxCenter = line.height / 2;
-      dy = (boxCenter - visualCenter).clamp(
-        -scaledFontSize * 0.25,
-        scaledFontSize * 0.25,
+    if (boxHeight > 0 && baseline.isFinite) {
+      // 直接使用 TextPainter 真实布局盒高度与 alphabetic 基线位置：
+      // 默认把数字视觉中点对齐到盒子中线（基线在中线下方 _opticalCenterRatio * scaledFontSize）；
+      // 指定 alignBaselineToIconSize 时，把基线对齐到图标视觉底端（中线下方 _iconVisualBottomRatio * iconSize）。
+      final defaultBaselineFromCenter = _opticalCenterRatio * scaledFontSize;
+      final targetBaselineFromCenter = alignBaselineToIconSize != null
+          ? _iconVisualBottomRatio * alignBaselineToIconSize
+          : defaultBaselineFromCenter;
+      final boxCenter = boxHeight / 2;
+      final maxOffset =
+          scaledFontSize * 0.25 +
+          (targetBaselineFromCenter - defaultBaselineFromCenter).abs();
+      dy = (boxCenter - baseline + targetBaselineFromCenter).clamp(
+        -maxOffset,
+        maxOffset,
       );
     }
 
@@ -109,6 +127,7 @@ class OpticallyCenteredText extends StatelessWidget {
       context: context,
       style: style,
       hasNonAscii: hasNonAscii,
+      alignBaselineToIconSize: alignBaselineToIconSize,
     );
     final dx = offset.dx * metrics.textScale;
     final dy = metrics.autoDy + offset.dy * metrics.textScale;
@@ -132,14 +151,15 @@ class StatWidget extends StatelessWidget {
   /// 数字在默认字号下的微调：Offset(左右, 上下)，内部随系统字体缩放自动适配
   final Offset textOffset;
 
-  static const double _defaultIconSize = 13;
+  static const double defaultIconSize = 13;
+  static const double defaultFontSize = 12;
 
   const StatWidget({
     super.key,
     required this.type,
     required this.value,
     this.color,
-    this.iconSize = _defaultIconSize,
+    this.iconSize = defaultIconSize,
     this.iconOffset = Offset.zero,
     this.textOffset = Offset.zero,
   });
@@ -156,7 +176,7 @@ class StatWidget extends StatelessWidget {
       color: color,
     );
     if (iconOffset != Offset.zero) {
-      final iconScale = iconSize / _defaultIconSize;
+      final iconScale = iconSize / defaultIconSize;
       iconWidget = Transform.translate(
         offset: iconOffset * iconScale,
         child: iconWidget,
@@ -169,7 +189,7 @@ class StatWidget extends StatelessWidget {
         iconWidget,
         OpticallyCenteredText(
           NumUtils.numFormat(value),
-          style: TextStyle(fontSize: 12, color: color),
+          style: TextStyle(fontSize: defaultFontSize, color: color),
           offset: textOffset,
         ),
       ],
