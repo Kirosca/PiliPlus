@@ -297,6 +297,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
   void _addChannel() {
     final nameController = TextEditingController();
     BiliFeedChannelType selectedType = BiliFeedChannelType.keyword;
+    bool isSubmitting = false;
 
     showDialog(
       context: context,
@@ -304,6 +305,56 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
         return StatefulBuilder(
           builder: (ctx, setDialogState) {
             final colorScheme = Theme.of(ctx).colorScheme;
+
+            Future<void> submit() async {
+              if (isSubmitting) return;
+              final name = nameController.text.trim();
+              if (name.isEmpty) {
+                SmartDialog.showToast('请输入频道名称');
+                return;
+              }
+              if (name.length > BiliFeedChannel.maxNameLength) {
+                SmartDialog.showToast(
+                  '频道名称最多 ${BiliFeedChannel.maxNameLength} 个字',
+                );
+                return;
+              }
+              isSubmitting = true;
+              setDialogState(() {});
+              try {
+                final id = DateTime.now().millisecondsSinceEpoch.toString();
+                final channel = BiliFeedChannel(
+                  id: id,
+                  name: name,
+                  enabled: true,
+                  order: channels.length,
+                  channelTypeName: selectedType == BiliFeedChannelType.upSpace
+                      ? BiliFeedChannelType.upSpace.name
+                      : null,
+                );
+                final initialRules = <BiliFeedRule>[];
+                await BiliFeedStorage.saveRules(
+                  initialRules,
+                  channelId: id,
+                );
+                channels.add(channel);
+                _channelRules[id] = initialRules;
+                await _saveChannels();
+                if (dialogCtx.mounted) {
+                  Navigator.of(dialogCtx).pop();
+                }
+                if (!mounted) return;
+                setState(() {});
+                _openChannelRules(channel);
+              } catch (_) {
+                isSubmitting = false;
+                if (ctx.mounted) {
+                  setDialogState(() {});
+                }
+                rethrow;
+              }
+            }
+
             return AlertDialog(
               title: const Text('新建选推频道'),
               content: Column(
@@ -325,12 +376,14 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                     ],
                     selected: {selectedType},
                     showSelectedIcon: false,
-                    onSelectionChanged: (selection) {
-                      if (selection.isEmpty) return;
-                      setDialogState(() {
-                        selectedType = selection.first;
-                      });
-                    },
+                    onSelectionChanged: isSubmitting
+                        ? null
+                        : (selection) {
+                            if (selection.isEmpty) return;
+                            setDialogState(() {
+                              selectedType = selection.first;
+                            });
+                          },
                   ),
                   const SizedBox(height: 8),
                   Text(
@@ -347,6 +400,8 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                     controller: nameController,
                     autofocus: true,
                     maxLength: BiliFeedChannel.maxNameLength,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => submit(),
                     decoration: const InputDecoration(
                       labelText: '频道名称（显示在首页顶部 Tab）',
                       border: OutlineInputBorder(),
@@ -356,48 +411,13 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
               ),
               actions: [
                 TextButton(
-                  onPressed: () => Navigator.of(dialogCtx).pop(),
+                  onPressed: isSubmitting
+                      ? null
+                      : () => Navigator.of(dialogCtx).pop(),
                   child: const Text('取消'),
                 ),
                 FilledButton(
-                  onPressed: () async {
-                    final name = nameController.text.trim();
-                    if (name.isEmpty) {
-                      SmartDialog.showToast('请输入频道名称');
-                      return;
-                    }
-                    if (name.length > BiliFeedChannel.maxNameLength) {
-                      SmartDialog.showToast(
-                        '频道名称最多 ${BiliFeedChannel.maxNameLength} 个字',
-                      );
-                      return;
-                    }
-                    final id = DateTime.now().millisecondsSinceEpoch.toString();
-                    final channel = BiliFeedChannel(
-                      id: id,
-                      name: name,
-                      enabled: true,
-                      order: channels.length,
-                      channelTypeName:
-                          selectedType == BiliFeedChannelType.upSpace
-                          ? BiliFeedChannelType.upSpace.name
-                          : null,
-                    );
-                    final initialRules = <BiliFeedRule>[];
-                    await BiliFeedStorage.saveRules(
-                      initialRules,
-                      channelId: id,
-                    );
-                    channels.add(channel);
-                    _channelRules[id] = initialRules;
-                    await _saveChannels();
-                    if (dialogCtx.mounted) {
-                      Navigator.of(dialogCtx).pop();
-                    }
-                    if (!mounted) return;
-                    setState(() {});
-                    _openChannelRules(channel);
-                  },
+                  onPressed: isSubmitting ? null : submit,
                   child: const Text('创建'),
                 ),
               ],
@@ -415,38 +435,28 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
 
   void _renameChannel(BiliFeedChannel channel) {
     final nameController = TextEditingController(text: channel.name);
+    bool isSubmitting = false;
     showDialog(
       context: context,
       builder: (dialogCtx) {
-        return AlertDialog(
-          title: const Text('修改频道名称'),
-          content: TextField(
-            controller: nameController,
-            autofocus: true,
-            maxLength: BiliFeedChannel.maxNameLength,
-            decoration: const InputDecoration(
-              labelText: '频道名称（最多 5 字）',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogCtx).pop(),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () async {
-                final newName = nameController.text.trim();
-                if (newName.isEmpty) {
-                  SmartDialog.showToast('频道名称不能为空');
-                  return;
-                }
-                if (newName.length > BiliFeedChannel.maxNameLength) {
-                  SmartDialog.showToast(
-                    '频道名称最多 ${BiliFeedChannel.maxNameLength} 个字',
-                  );
-                  return;
-                }
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            Future<void> submit() async {
+              if (isSubmitting) return;
+              final newName = nameController.text.trim();
+              if (newName.isEmpty) {
+                SmartDialog.showToast('频道名称不能为空');
+                return;
+              }
+              if (newName.length > BiliFeedChannel.maxNameLength) {
+                SmartDialog.showToast(
+                  '频道名称最多 ${BiliFeedChannel.maxNameLength} 个字',
+                );
+                return;
+              }
+              isSubmitting = true;
+              setDialogState(() {});
+              try {
                 channel.name = newName;
                 await _saveChannels();
                 if (dialogCtx.mounted) {
@@ -454,10 +464,42 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                 }
                 if (!mounted) return;
                 setState(() {});
-              },
-              child: const Text('保存'),
-            ),
-          ],
+              } catch (_) {
+                isSubmitting = false;
+                if (ctx.mounted) {
+                  setDialogState(() {});
+                }
+                rethrow;
+              }
+            }
+
+            return AlertDialog(
+              title: const Text('修改频道名称'),
+              content: TextField(
+                controller: nameController,
+                autofocus: true,
+                maxLength: BiliFeedChannel.maxNameLength,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => submit(),
+                decoration: const InputDecoration(
+                  labelText: '频道名称（最多 5 字）',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isSubmitting
+                      ? null
+                      : () => Navigator.of(dialogCtx).pop(),
+                  child: const Text('取消'),
+                ),
+                FilledButton(
+                  onPressed: isSubmitting ? null : submit,
+                  child: const Text('保存'),
+                ),
+              ],
+            );
+          },
         );
       },
     ).whenComplete(
@@ -474,38 +516,56 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
       return;
     }
     final target = channels[index];
+    bool isSubmitting = false;
     showDialog(
       context: context,
       builder: (dialogCtx) {
         final colorScheme = Theme.of(dialogCtx).colorScheme;
-        return AlertDialog(
-          title: const Text('删除选推频道'),
-          content: Text('确定要删除「${target.name}」吗？该频道下的全部规则与缓存将被清空。'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogCtx).pop(),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: colorScheme.error,
-                foregroundColor: colorScheme.onError,
-              ),
-              onPressed: () async {
-                Navigator.of(dialogCtx).pop();
-                channels.removeAt(index);
-                _channelRules.remove(target.id);
-                _deletedChannelIds.add(target.id);
-                await BiliFeedStorage.deleteChannelData(target.id);
-                await _saveChannels();
-                if (mounted) {
-                  setState(() {});
-                  SmartDialog.showToast('已删除「${target.name}」');
-                }
-              },
-              child: const Text('删除'),
-            ),
-          ],
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            return AlertDialog(
+              title: const Text('删除选推频道'),
+              content: Text('确定要删除「${target.name}」吗？该频道下的全部规则与缓存将被清空。'),
+              actions: [
+                TextButton(
+                  onPressed: isSubmitting
+                      ? null
+                      : () => Navigator.of(dialogCtx).pop(),
+                  child: const Text('取消'),
+                ),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: colorScheme.error,
+                    foregroundColor: colorScheme.onError,
+                  ),
+                  onPressed: isSubmitting
+                      ? null
+                      : () async {
+                          if (isSubmitting) return;
+                          isSubmitting = true;
+                          setDialogState(() {});
+                          if (dialogCtx.mounted) {
+                            Navigator.of(dialogCtx).pop();
+                          }
+                          final removeIdx = channels.indexWhere(
+                            (c) => c.id == target.id,
+                          );
+                          if (removeIdx < 0) return;
+                          channels.removeAt(removeIdx);
+                          _channelRules.remove(target.id);
+                          _deletedChannelIds.add(target.id);
+                          await BiliFeedStorage.deleteChannelData(target.id);
+                          await _saveChannels();
+                          if (mounted) {
+                            setState(() {});
+                            SmartDialog.showToast('已删除「${target.name}」');
+                          }
+                        },
+                  child: const Text('删除'),
+                ),
+              ],
+            );
+          },
         );
       },
     );
@@ -521,10 +581,19 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
           Utils.jsonEncoder.convert(BiliFeedStorage.exportAllChannelsData()),
       onImport: (dynamic json) async {
         final imported = await BiliFeedStorage.importAllChannelsData(json);
-        for (final ch in channels) {
-          if (!imported.any((n) => n.id == ch.id)) {
-            _deletedChannelIds.add(ch.id);
+        final importedIds = imported.map((n) => n.id).toSet();
+        final removedIds = <String>[
+          for (final ch in channels)
+            if (!importedIds.contains(ch.id)) ch.id,
+        ];
+        for (final id in removedIds) {
+          BiliFeedRequestScheduler.instance.cancelChannel(id);
+          final tag = 'curated_$id';
+          if (Get.isRegistered<BiliFeedController>(tag: tag)) {
+            Get.delete<BiliFeedController>(tag: tag, force: true);
           }
+          _deletedChannelIds.add(id);
+          await BiliFeedStorage.deleteChannelData(id);
         }
         // 全频道导入覆盖了同 id 频道的配置与规则：统一清理旧缓存、归零页码并通知存活控制器重载
         for (final ch in imported) {
