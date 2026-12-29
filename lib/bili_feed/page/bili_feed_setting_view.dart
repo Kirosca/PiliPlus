@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:PiliPlus/bili_feed/core/bili_feed_request_scheduler.dart';
 import 'package:PiliPlus/bili_feed/core/bili_filter_engine.dart';
 import 'package:PiliPlus/bili_feed/core/bili_route_history_observer.dart';
@@ -635,42 +637,8 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
     }
   }
 
-  Widget _buildUpAvatar(
-    String? face,
-    ColorScheme colorScheme, {
-    double size = 38,
-    bool dimmed = false,
-  }) {
-    final normalized = BiliUpSpaceService.normalizeFaceUrl(face);
-    final Widget avatar = normalized.isNotEmpty
-        ? NetworkImgLayer(
-            src: normalized,
-            width: size,
-            height: size,
-            type: ImageType.avatar,
-          )
-        : CircleAvatar(
-            radius: size / 2,
-            backgroundColor: colorScheme.surfaceContainerHighest,
-            child: Icon(
-              Icons.person_outline_rounded,
-              size: size * 0.55,
-              color: colorScheme.onSurfaceVariant,
-            ),
-          );
-    if (!dimmed) return avatar;
-    return Opacity(opacity: 0.45, child: avatar);
-  }
-
   /// 弹出「搜索并添加 UP 主」底部弹窗（按名称搜索后展示头像与粉丝数，点击即加入）
   void _showAddUpDialog() {
-    final searchController = TextEditingController();
-    bool isSearching = false;
-    bool hasSearched = false;
-    String? errorMsg;
-    List<BiliUpSearchCandidate> results = const [];
-    int searchSeq = 0;
-
     showModalBottomSheet<void>(
       context: context,
       useSafeArea: true,
@@ -679,236 +647,37 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
       constraints: BoxConstraints(
         maxHeight: MediaQuery.sizeOf(context).height * 0.85,
       ),
-      builder: (sheetContext) {
-        return StatefulBuilder(
-          builder: (ctx, setSheetState) {
-            final colorScheme = Theme.of(ctx).colorScheme;
-            final bottomInset = MediaQuery.viewInsetsOf(ctx).bottom;
-
-            Future<void> runSearch() async {
-              final kw = searchController.text.trim();
-              if (kw.isEmpty) {
-                SmartDialog.showToast('请输入 UP 主名称');
-                return;
-              }
-              final seq = ++searchSeq;
-              setSheetState(() {
-                isSearching = true;
-                hasSearched = true;
-                errorMsg = null;
-              });
-              final res = await BiliUpSpaceService.searchUsers(kw);
-              if (!sheetContext.mounted || seq != searchSeq) return;
-              setSheetState(() {
-                isSearching = false;
-                if (res case Success(:final response)) {
-                  results = response;
-                  errorMsg = null;
-                } else {
-                  results = const [];
-                  errorMsg = res is Error && res.errMsg?.isNotEmpty == true
-                      ? res.errMsg
-                      : '搜索失败，请稍后重试';
-                }
-              });
-            }
-
-            void addCandidate(BiliUpSearchCandidate candidate) {
-              if (rules.any((r) => r.upMid == candidate.mid)) {
-                SmartDialog.showToast('「${candidate.name}」已在当前频道中');
-                return;
-              }
-              rules.add(
-                BiliFeedRule(
-                  id: 'up_${candidate.mid}_${DateTime.now().microsecondsSinceEpoch}',
-                  keyword: candidate.name,
-                  enabled: true,
-                  order: rules.length,
-                  upMid: candidate.mid,
-                  upFace: candidate.face,
-                ),
-              );
-              _saveRules();
-              if (mounted) {
-                setState(() {});
-              }
-              setSheetState(() {});
-              SmartDialog.showToast('已添加「${candidate.name}」');
-            }
-
-            final child = Padding(
-              padding: EdgeInsets.fromLTRB(16, 4, 16, 16 + bottomInset),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          '添加 UP 主',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: '关闭',
-                        onPressed: () => Navigator.of(sheetContext).pop(),
-                        icon: const Icon(Icons.close_rounded),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    spacing: 8,
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: searchController,
-                          autofocus: true,
-                          textInputAction: TextInputAction.search,
-                          onSubmitted: (_) => runSearch(),
-                          decoration: const InputDecoration(
-                            hintText: '输入 UP 主名称搜索…',
-                            prefixIcon: Icon(Icons.search_rounded),
-                            border: OutlineInputBorder(),
-                            isDense: true,
-                          ),
-                        ),
-                      ),
-                      FilledButton.tonal(
-                        onPressed: isSearching ? null : runSearch,
-                        child: const Text('搜索'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Flexible(
-                    child: isSearching
-                        ? const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 48),
-                            child: Center(child: CircularProgressIndicator()),
-                          )
-                        : errorMsg != null
-                        ? Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 36),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  errorMsg!,
-                                  style: TextStyle(
-                                    color: colorScheme.error,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                                const SizedBox(height: 10),
-                                TextButton(
-                                  onPressed: runSearch,
-                                  child: const Text('重试'),
-                                ),
-                              ],
-                            ),
-                          )
-                        : !hasSearched
-                        ? Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 36),
-                            child: Text(
-                              '输入 UP 主名称并点击搜索，点选头像即可加入当前频道',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          )
-                        : results.isEmpty
-                        ? Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 36),
-                            child: Text(
-                              '未找到相关 UP 主，换个关键词试试',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          )
-                        : ListView.separated(
-                            shrinkWrap: true,
-                            itemCount: results.length,
-                            separatorBuilder: (_, _) =>
-                                const Divider(height: 1),
-                            itemBuilder: (_, index) {
-                              final candidate = results[index];
-                              final added = rules.any(
-                                (r) => r.upMid == candidate.mid,
-                              );
-                              return ListTile(
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 4,
-                                  vertical: 2,
-                                ),
-                                leading: _buildUpAvatar(
-                                  candidate.face,
-                                  colorScheme,
-                                ),
-                                title: Text(
-                                  candidate.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                                subtitle: Text(
-                                  '粉丝 ${NumUtils.numFormat(candidate.fans)} · 投稿 ${NumUtils.numFormat(candidate.videos)}'
-                                  '${candidate.sign.isNotEmpty ? '\n${candidate.sign}' : ''}',
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                                trailing: added
-                                    ? Text(
-                                        '已添加',
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          color: colorScheme.outline,
-                                        ),
-                                      )
-                                    : FilledButton.tonal(
-                                        onPressed: () =>
-                                            addCandidate(candidate),
-                                        style: FilledButton.styleFrom(
-                                          visualDensity: VisualDensity.compact,
-                                        ),
-                                        child: const Text('添加'),
-                                      ),
-                                onTap: added
-                                    ? null
-                                    : () => addCandidate(candidate),
-                              );
-                            },
-                          ),
-                  ),
-                ],
-              ),
-            );
-            return ModalBottomSheetLayout.width(child: child);
-          },
+      builder: (_) {
+        return ModalBottomSheetLayout.width(
+          child: _AddUpSearchSheet(
+            isAdded: (upMid) => rules.any((r) => r.upMid == upMid),
+            onAddCandidate: _addUpCandidate,
+          ),
         );
       },
-    ).whenComplete(
-      () => Future<void>.delayed(
-        const Duration(milliseconds: 300),
-        searchController.dispose,
+    );
+  }
+
+  void _addUpCandidate(BiliUpSearchCandidate candidate) {
+    if (rules.any((r) => r.upMid == candidate.mid)) {
+      SmartDialog.showToast('「${candidate.name}」已在当前频道中');
+      return;
+    }
+    rules.add(
+      BiliFeedRule(
+        id: 'up_${candidate.mid}_${DateTime.now().microsecondsSinceEpoch}',
+        keyword: candidate.name,
+        enabled: true,
+        order: rules.length,
+        upMid: candidate.mid,
+        upFace: candidate.face,
       ),
     );
+    _saveRules();
+    if (mounted) {
+      setState(() {});
+    }
+    SmartDialog.showToast('已添加「${candidate.name}」');
   }
 
   /// 弹出添加或编辑规则对话框（内含实时语法解析预览）
@@ -1602,6 +1371,340 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
             child: SizedBox(height: 80 + viewPadding.bottom),
           ),
         ],
+      ),
+    );
+  }
+}
+
+Widget _buildUpAvatar(
+  String? face,
+  ColorScheme colorScheme, {
+  double size = 38,
+  bool dimmed = false,
+}) {
+  final normalized = BiliUpSpaceService.normalizeFaceUrl(face);
+  final Widget avatar = normalized.isNotEmpty
+      ? NetworkImgLayer(
+          src: normalized,
+          width: size,
+          height: size,
+          type: ImageType.avatar,
+        )
+      : CircleAvatar(
+          radius: size / 2,
+          backgroundColor: colorScheme.surfaceContainerHighest,
+          child: Icon(
+            Icons.person_outline_rounded,
+            size: size * 0.55,
+            color: colorScheme.onSurfaceVariant,
+          ),
+        );
+  if (!dimmed) return avatar;
+  return Opacity(opacity: 0.45, child: avatar);
+}
+
+class _AddUpSearchSheet extends StatefulWidget {
+  final bool Function(int upMid) isAdded;
+  final void Function(BiliUpSearchCandidate candidate) onAddCandidate;
+
+  const _AddUpSearchSheet({
+    required this.isAdded,
+    required this.onAddCandidate,
+  });
+
+  @override
+  State<_AddUpSearchSheet> createState() => _AddUpSearchSheetState();
+}
+
+class _AddUpSearchSheetState extends State<_AddUpSearchSheet> {
+  late final TextEditingController _searchController = TextEditingController()
+    ..addListener(_onSearchTextChanged);
+  bool _hasSearchText = false;
+  bool _isSearching = false;
+  bool _hasSearched = false;
+  String? _errorMsg;
+  List<BiliUpSearchCandidate> _results = const [];
+  int _searchSeq = 0;
+
+  void _onSearchTextChanged() {
+    final hasText = _searchController.text.isNotEmpty;
+    if (hasText != _hasSearchText && mounted) {
+      setState(() => _hasSearchText = hasText);
+    }
+  }
+
+  @override
+  void dispose() {
+    _searchController.removeListener(_onSearchTextChanged);
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _runSearch() async {
+    final kw = _searchController.text.trim();
+    if (kw.isEmpty) {
+      _searchSeq++;
+      if (_isSearching) {
+        setState(() => _isSearching = false);
+      }
+      SmartDialog.showToast('请输入 UP 主名称');
+      return;
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
+    final seq = ++_searchSeq;
+    setState(() {
+      _isSearching = true;
+      _hasSearched = true;
+      _errorMsg = null;
+    });
+    final res = await BiliUpSpaceService.searchUsers(kw);
+    if (!mounted || seq != _searchSeq) return;
+    setState(() {
+      _isSearching = false;
+      if (res case Success(:final response)) {
+        _results = response;
+        _errorMsg = null;
+      } else {
+        _results = const [];
+        _errorMsg = res is Error && res.errMsg?.isNotEmpty == true
+            ? res.errMsg
+            : '搜索失败，请稍后重试';
+      }
+    });
+  }
+
+  void _handleAdd(BiliUpSearchCandidate candidate) {
+    widget.onAddCandidate(candidate);
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  Widget _wrapStateBody(Widget child, {required bool compact}) {
+    if (compact) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Center(child: child),
+      );
+    }
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(vertical: 28),
+      child: Center(child: child),
+    );
+  }
+
+  Widget _buildBody(ColorScheme colorScheme, {required bool compact}) {
+    if (_isSearching) {
+      return _wrapStateBody(
+        const CircularProgressIndicator(),
+        compact: compact,
+      );
+    }
+    if (_errorMsg != null) {
+      return _wrapStateBody(
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              _errorMsg!,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: colorScheme.error,
+                fontSize: 13,
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextButton(
+              onPressed: _runSearch,
+              child: const Text('重试'),
+            ),
+          ],
+        ),
+        compact: compact,
+      );
+    }
+    if (!_hasSearched) {
+      return _wrapStateBody(
+        Text(
+          '输入 UP 主名称并点击搜索，点选头像即可加入当前频道',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 13,
+            color: colorScheme.onSurfaceVariant,
+          ),
+        ),
+        compact: compact,
+      );
+    }
+    if (_results.isEmpty) {
+      return _wrapStateBody(
+        Text(
+          '未找到相关 UP 主，换个关键词试试',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 13,
+            color: colorScheme.onSurfaceVariant,
+          ),
+        ),
+        compact: compact,
+      );
+    }
+    return ListView.separated(
+      shrinkWrap: true,
+      physics: compact ? const NeverScrollableScrollPhysics() : null,
+      itemCount: _results.length,
+      separatorBuilder: (_, _) => const Divider(height: 1),
+      itemBuilder: (_, index) {
+        final candidate = _results[index];
+        final added = widget.isAdded(candidate.mid);
+        return ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 4,
+            vertical: 2,
+          ),
+          leading: _buildUpAvatar(
+            candidate.face,
+            colorScheme,
+          ),
+          title: Text(
+            candidate.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          subtitle: Text(
+            '粉丝 ${NumUtils.numFormat(candidate.fans)} · 投稿 ${NumUtils.numFormat(candidate.videos)}'
+            '${candidate.sign.isNotEmpty ? '\n${candidate.sign}' : ''}',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12,
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          trailing: added
+              ? Text(
+                  '已添加',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: colorScheme.outline,
+                  ),
+                )
+              : FilledButton.tonal(
+                  onPressed: () => _handleAdd(candidate),
+                  style: FilledButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  child: const Text('添加'),
+                ),
+          onTap: added ? null : () => _handleAdd(candidate),
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final bottomSafe = MediaQuery.viewPaddingOf(context).bottom;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        16,
+        4,
+        16,
+        16 + math.max(bottomInset, bottomSafe),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isTight =
+              constraints.hasBoundedHeight && constraints.maxHeight < 180;
+          final header = Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  '添加 UP 主',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: '关闭',
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const Icon(Icons.close_rounded),
+              ),
+            ],
+          );
+          final searchBar = Row(
+            spacing: 8,
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _searchController,
+                  autofocus: true,
+                  textInputAction: TextInputAction.search,
+                  onSubmitted: (_) => _runSearch(),
+                  decoration: InputDecoration(
+                    hintText: '输入 UP 主名称搜索…',
+                    prefixIcon: const Icon(Icons.search_rounded),
+                    suffixIcon: _hasSearchText
+                        ? IconButton(
+                            tooltip: '清空',
+                            icon: const Icon(Icons.clear, size: 18),
+                            onPressed: () {
+                              _searchController.clear();
+                              _searchSeq++;
+                              if (_isSearching) {
+                                setState(() => _isSearching = false);
+                              }
+                            },
+                          )
+                        : null,
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+              FilledButton.tonal(
+                onPressed: _isSearching ? null : _runSearch,
+                child: const Text('搜索'),
+              ),
+            ],
+          );
+          if (isTight) {
+            return SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  header,
+                  const SizedBox(height: 8),
+                  searchBar,
+                  const SizedBox(height: 8),
+                  _buildBody(colorScheme, compact: true),
+                ],
+              ),
+            );
+          }
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              header,
+              const SizedBox(height: 8),
+              searchBar,
+              const SizedBox(height: 12),
+              Flexible(
+                child: _buildBody(colorScheme, compact: false),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
