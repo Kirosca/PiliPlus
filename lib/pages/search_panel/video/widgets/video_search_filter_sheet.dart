@@ -415,6 +415,7 @@ class VideoSearchFilterSections extends StatelessWidget {
   /// 搜索页保持 `false`（与原行为 100% 一致）；选推筛选弹窗设为 `true`，
   /// 支持直接单边选择早于本月 1 日的截止日期或晚于占位日期的起始日期。
   final bool allowOpenEndedCustomRange;
+  final bool showZoneFilter;
 
   const VideoSearchFilterSections({
     super.key,
@@ -431,6 +432,7 @@ class VideoSearchFilterSections extends StatelessWidget {
     required this.onDurationSelected,
     required this.onZoneSelected,
     this.allowOpenEndedCustomRange = false,
+    this.showZoneFilter = true,
   });
 
   static DateTime _clampDate(DateTime value, DateTime min, DateTime max) {
@@ -549,24 +551,26 @@ class VideoSearchFilterSections extends StatelessWidget {
             );
           }).toList(),
         ),
-        const SizedBox(height: 20),
-        const Text('内容分区', style: TextStyle(fontSize: 16)),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: VideoZoneType.values.map((e) {
-            final isCurr = e == zoneType;
-            return SearchText(
-              text: e.label,
-              onTap: (_) => onZoneSelected(e),
-              bgColor: isCurr ? theme.colorScheme.secondaryContainer : null,
-              textColor: isCurr
-                  ? theme.colorScheme.onSecondaryContainer
-                  : null,
-            );
-          }).toList(),
-        ),
+        if (showZoneFilter) ...[
+          const SizedBox(height: 20),
+          const Text('内容分区', style: TextStyle(fontSize: 16)),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: VideoZoneType.values.map((e) {
+              final isCurr = e == zoneType;
+              return SearchText(
+                text: e.label,
+                onTap: (_) => onZoneSelected(e),
+                bgColor: isCurr ? theme.colorScheme.secondaryContainer : null,
+                textColor: isCurr
+                    ? theme.colorScheme.onSecondaryContainer
+                    : null,
+              );
+            }).toList(),
+          ),
+        ],
       ],
     );
   }
@@ -578,6 +582,7 @@ class VideoSearchFilterSections extends StatelessWidget {
 Future<VideoSearchFilterSelection?> showBiliFeedSearchFilterSheet(
   BuildContext context, {
   required VideoSearchFilterSelection initialSelection,
+  bool showZoneFilter = true,
 }) {
   final now = DateTime.now();
   DateTime defaultBegin() => DateTime(now.year, now.month, 1, 0, 0, 0);
@@ -599,7 +604,9 @@ Future<VideoSearchFilterSelection?> showBiliFeedSearchFilterSheet(
   DateTime pubBeginDate = initialDates.pubBeginDate;
   DateTime pubEndDate = initialDates.pubEndDate;
   VideoDurationType durationType = initialSelection.durationType;
-  VideoZoneType zoneType = initialSelection.zoneType;
+  VideoZoneType zoneType = showZoneFilter
+      ? initialSelection.zoneType
+      : VideoZoneType.all;
 
   return showModalBottomSheet<VideoSearchFilterSelection>(
     context: context,
@@ -615,21 +622,22 @@ Future<VideoSearchFilterSelection?> showBiliFeedSearchFilterSheet(
             (pubTimeType != null && pubTimeType != VideoPubTimeType.all) ||
             (pubTimeType == null && (customPubBeginDate || customPubEndDate)) ||
             durationType != VideoDurationType.all ||
-            zoneType != VideoZoneType.all;
+            (showZoneFilter && zoneType != VideoZoneType.all);
 
         VideoSearchFilterSelection buildResult() {
+          final effectiveZone = showZoneFilter ? zoneType : VideoZoneType.all;
           if (pubTimeType != null) {
             return VideoSearchFilterSelection(
               pubTimeType: pubTimeType,
               durationType: durationType,
-              zoneType: zoneType,
+              zoneType: effectiveZone,
             );
           }
           if (!customPubBeginDate && !customPubEndDate) {
             return VideoSearchFilterSelection(
               pubTimeType: VideoPubTimeType.all,
               durationType: durationType,
-              zoneType: zoneType,
+              zoneType: effectiveZone,
             );
           }
           return VideoSearchFilterSelection(
@@ -649,7 +657,7 @@ Future<VideoSearchFilterSelection?> showBiliFeedSearchFilterSheet(
                   )
                 : null,
             durationType: durationType,
-            zoneType: zoneType,
+            zoneType: effectiveZone,
           );
         }
 
@@ -709,6 +717,7 @@ Future<VideoSearchFilterSelection?> showBiliFeedSearchFilterSheet(
                   durationType: durationType,
                   zoneType: zoneType,
                   allowOpenEndedCustomRange: true,
+                  showZoneFilter: showZoneFilter,
                   onPubTimeSelected: (e) {
                     setState(() {
                       pubTimeType = e;

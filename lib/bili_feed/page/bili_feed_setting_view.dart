@@ -1,15 +1,21 @@
 import 'package:PiliPlus/bili_feed/core/bili_feed_request_scheduler.dart';
 import 'package:PiliPlus/bili_feed/core/bili_filter_engine.dart';
 import 'package:PiliPlus/bili_feed/core/bili_route_history_observer.dart';
+import 'package:PiliPlus/bili_feed/core/bili_up_space_service.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_channel.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
 import 'package:PiliPlus/bili_feed/page/bili_feed_channels_view.dart';
 import 'package:PiliPlus/bili_feed/page/bili_feed_controller.dart';
 import 'package:PiliPlus/common/widgets/dialog/export_import.dart';
+import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/common/widgets/modal_bottom_sheet_layout.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
+import 'package:PiliPlus/http/loading_state.dart';
+import 'package:PiliPlus/models/common/image_type.dart';
 import 'package:PiliPlus/models/common/search/video_search_type.dart';
 import 'package:PiliPlus/pages/home/controller.dart';
 import 'package:PiliPlus/pages/search_panel/video/widgets/video_search_filter_sheet.dart';
+import 'package:PiliPlus/utils/num_utils.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:flutter/services.dart' show FilteringTextInputFormatter;
@@ -404,6 +410,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
   bool _needFullReload = false;
   late String _channelName;
   late bool _channelEnabled;
+  late bool _isUpSpaceChannel;
   late bool _useFilterSyntax;
   late bool _onlyCuratedQuality;
   late VideoSearchFilterSelection _searchFilter;
@@ -416,6 +423,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
     final channel = BiliFeedStorage.getChannel(widget.channelId);
     _channelName = channel?.name ?? widget.channelName;
     _channelEnabled = channel?.enabled ?? true;
+    _isUpSpaceChannel = channel?.isUpSpaceChannel ?? false;
     _useFilterSyntax = channel?.filterSyntaxEnabled ?? true;
     _onlyCuratedQuality = channel?.curatedOnlyEnabled ?? false;
     _searchFilter =
@@ -478,6 +486,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
           setState(() {
             _channelName = channel.name;
             _channelEnabled = channel.enabled;
+            _isUpSpaceChannel = channel.isUpSpaceChannel;
             _useFilterSyntax = channel.filterSyntaxEnabled;
             _onlyCuratedQuality = channel.curatedOnlyEnabled;
             _searchFilter = channel.searchFilterSelection;
@@ -581,19 +590,31 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
     await BiliFeedStorage.updateChannelSortOrder(widget.channelId, value);
   }
 
-  /// 打开频道级内容筛选底部弹窗（发布时间 / 内容时长 / 内容分区）
+  /// 打开频道级内容筛选底部弹窗（关键词频道含分区，UP 主频道仅发布时间与内容时长）
   Future<void> _editSearchFilter() async {
     final result = await showBiliFeedSearchFilterSheet(
       context,
       initialSelection: _searchFilter,
+      showZoneFilter: !_isUpSpaceChannel,
     );
     if (result == null) return;
+    final channelTypeName = _isUpSpaceChannel
+        ? BiliFeedChannelType.upSpace.name
+        : null;
     final prevFingerprint =
-        (BiliFeedChannel(id: widget.channelId, name: widget.channelName)
+        (BiliFeedChannel(
+                id: widget.channelId,
+                name: widget.channelName,
+                channelTypeName: channelTypeName,
+              )
               ..applySearchFilter(_searchFilter))
             .searchFilterFingerprint;
     final nextFingerprint =
-        (BiliFeedChannel(id: widget.channelId, name: widget.channelName)
+        (BiliFeedChannel(
+                id: widget.channelId,
+                name: widget.channelName,
+                channelTypeName: channelTypeName,
+              )
               ..applySearchFilter(result))
             .searchFilterFingerprint;
     if (prevFingerprint == nextFingerprint) return;
@@ -608,6 +629,282 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
     if (mounted) {
       setState(() => _searchFilter = result);
     }
+  }
+
+  Widget _buildUpAvatar(
+    String? face,
+    ColorScheme colorScheme, {
+    double size = 38,
+    bool dimmed = false,
+  }) {
+    final normalized = BiliUpSpaceService.normalizeFaceUrl(face);
+    final Widget avatar = normalized.isNotEmpty
+        ? NetworkImgLayer(
+            src: normalized,
+            width: size,
+            height: size,
+            type: ImageType.avatar,
+          )
+        : CircleAvatar(
+            radius: size / 2,
+            backgroundColor: colorScheme.surfaceContainerHighest,
+            child: Icon(
+              Icons.person_outline_rounded,
+              size: size * 0.55,
+              color: colorScheme.onSurfaceVariant,
+            ),
+          );
+    if (!dimmed) return avatar;
+    return Opacity(opacity: 0.45, child: avatar);
+  }
+
+  /// 弹出「搜索并添加 UP 主」底部弹窗（按名称搜索后展示头像与粉丝数，点击即加入）
+  void _showAddUpDialog() {
+    final searchController = TextEditingController();
+    bool isSearching = false;
+    bool hasSearched = false;
+    String? errorMsg;
+    List<BiliUpSearchCandidate> results = const [];
+    int searchSeq = 0;
+
+    showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      showDragHandle: true,
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+      ),
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final colorScheme = Theme.of(ctx).colorScheme;
+            final bottomInset = MediaQuery.viewInsetsOf(ctx).bottom;
+
+            Future<void> runSearch() async {
+              final kw = searchController.text.trim();
+              if (kw.isEmpty) {
+                SmartDialog.showToast('请输入 UP 主名称');
+                return;
+              }
+              final seq = ++searchSeq;
+              setSheetState(() {
+                isSearching = true;
+                hasSearched = true;
+                errorMsg = null;
+              });
+              final res = await BiliUpSpaceService.searchUsers(kw);
+              if (!sheetContext.mounted || seq != searchSeq) return;
+              setSheetState(() {
+                isSearching = false;
+                if (res case Success(:final response)) {
+                  results = response;
+                  errorMsg = null;
+                } else {
+                  results = const [];
+                  errorMsg = res is Error && res.errMsg?.isNotEmpty == true
+                      ? res.errMsg
+                      : '搜索失败，请稍后重试';
+                }
+              });
+            }
+
+            void addCandidate(BiliUpSearchCandidate candidate) {
+              if (rules.any((r) => r.upMid == candidate.mid)) {
+                SmartDialog.showToast('「${candidate.name}」已在当前频道中');
+                return;
+              }
+              rules.add(
+                BiliFeedRule(
+                  id: 'up_${candidate.mid}_${DateTime.now().microsecondsSinceEpoch}',
+                  keyword: candidate.name,
+                  enabled: true,
+                  order: rules.length,
+                  upMid: candidate.mid,
+                  upFace: candidate.face,
+                ),
+              );
+              _saveRules();
+              if (mounted) {
+                setState(() {});
+              }
+              setSheetState(() {});
+              SmartDialog.showToast('已添加「${candidate.name}」');
+            }
+
+            final child = Padding(
+              padding: EdgeInsets.fromLTRB(16, 4, 16, 16 + bottomInset),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          '添加 UP 主',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: '关闭',
+                        onPressed: () => Navigator.of(sheetContext).pop(),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    spacing: 8,
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: searchController,
+                          autofocus: true,
+                          textInputAction: TextInputAction.search,
+                          onSubmitted: (_) => runSearch(),
+                          decoration: const InputDecoration(
+                            hintText: '输入 UP 主名称搜索…',
+                            prefixIcon: Icon(Icons.search_rounded),
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      FilledButton.tonal(
+                        onPressed: isSearching ? null : runSearch,
+                        child: const Text('搜索'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Flexible(
+                    child: isSearching
+                        ? const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 48),
+                            child: Center(child: CircularProgressIndicator()),
+                          )
+                        : errorMsg != null
+                        ? Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 36),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  errorMsg!,
+                                  style: TextStyle(
+                                    color: colorScheme.error,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                TextButton(
+                                  onPressed: runSearch,
+                                  child: const Text('重试'),
+                                ),
+                              ],
+                            ),
+                          )
+                        : !hasSearched
+                        ? Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 36),
+                            child: Text(
+                              '输入 UP 主名称并点击搜索，点选头像即可加入当前频道',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          )
+                        : results.isEmpty
+                        ? Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 36),
+                            child: Text(
+                              '未找到相关 UP 主，换个关键词试试',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          )
+                        : ListView.separated(
+                            shrinkWrap: true,
+                            itemCount: results.length,
+                            separatorBuilder: (_, _) =>
+                                const Divider(height: 1),
+                            itemBuilder: (_, index) {
+                              final candidate = results[index];
+                              final added = rules.any(
+                                (r) => r.upMid == candidate.mid,
+                              );
+                              return ListTile(
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                  vertical: 2,
+                                ),
+                                leading: _buildUpAvatar(
+                                  candidate.face,
+                                  colorScheme,
+                                ),
+                                title: Text(
+                                  candidate.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  '粉丝 ${NumUtils.numFormat(candidate.fans)} · 投稿 ${NumUtils.numFormat(candidate.videos)}'
+                                  '${candidate.sign.isNotEmpty ? '\n${candidate.sign}' : ''}',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                                trailing: added
+                                    ? Text(
+                                        '已添加',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          color: colorScheme.outline,
+                                        ),
+                                      )
+                                    : FilledButton.tonal(
+                                        onPressed: () =>
+                                            addCandidate(candidate),
+                                        style: FilledButton.styleFrom(
+                                          visualDensity: VisualDensity.compact,
+                                        ),
+                                        child: const Text('添加'),
+                                      ),
+                                onTap: added
+                                    ? null
+                                    : () => addCandidate(candidate),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+            );
+            return ModalBottomSheetLayout.width(child: child);
+          },
+        );
+      },
+    ).whenComplete(
+      () => Future<void>.delayed(
+        const Duration(milliseconds: 300),
+        searchController.dispose,
+      ),
+    );
   }
 
   /// 弹出添加或编辑规则对话框（内含实时语法解析预览）
@@ -874,9 +1171,10 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
   void _showImportExport() {
     showImportExportDialog<dynamic>(
       context,
-      title: '选推规则',
+      title: _isUpSpaceChannel ? 'UP 主列表' : '选推规则',
       enableInput: false,
-      localFileName: () => 'curated_feed_rules',
+      localFileName: () =>
+          _isUpSpaceChannel ? 'curated_feed_ups' : 'curated_feed_rules',
       onExport: () => Utils.jsonEncoder.convert(
         BiliFeedStorage.exportSingleChannelData(
           channelId: widget.channelId,
@@ -914,7 +1212,9 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
 
     return SimpleScaffold(
       appBar: AppBar(
-        title: Text('$_channelName - 规则管理'),
+        title: Text(
+          _isUpSpaceChannel ? '$_channelName - UP 主管理' : '$_channelName - 规则管理',
+        ),
         actions: [
           IconButton(
             icon: Icon(
@@ -940,27 +1240,28 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
                   _resetDefaults();
               }
             },
-            itemBuilder: (context) => const [
+            itemBuilder: (context) => [
               PopupMenuItem(
                 value: 'import_export',
                 child: Row(
                   spacing: 8,
                   children: [
-                    Icon(Icons.import_export_outlined, size: 18),
-                    Text('导入/导出规则'),
+                    const Icon(Icons.import_export_outlined, size: 18),
+                    Text(_isUpSpaceChannel ? '导入/导出 UP 主' : '导入/导出规则'),
                   ],
                 ),
               ),
-              PopupMenuItem(
-                value: 'reset',
-                child: Row(
-                  spacing: 8,
-                  children: [
-                    Icon(Icons.restart_alt_rounded, size: 18),
-                    Text('重置默认规则'),
-                  ],
+              if (!_isUpSpaceChannel)
+                const PopupMenuItem(
+                  value: 'reset',
+                  child: Row(
+                    spacing: 8,
+                    children: [
+                      Icon(Icons.restart_alt_rounded, size: 18),
+                      Text('重置默认规则'),
+                    ],
+                  ),
                 ),
-              ),
             ],
           ),
           const SizedBox(width: 4),
@@ -972,9 +1273,11 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
           bottom: kFloatingActionButtonMargin + viewPadding.bottom,
         ),
         child: FloatingActionButton.extended(
-          onPressed: () => _addOrEditRule(),
-          icon: const Icon(Icons.add),
-          label: const Text('添加规则'),
+          onPressed: _isUpSpaceChannel ? _showAddUpDialog : _addOrEditRule,
+          icon: Icon(
+            _isUpSpaceChannel ? Icons.person_add_alt_1_outlined : Icons.add,
+          ),
+          label: Text(_isUpSpaceChannel ? '添加 UP 主' : '添加规则'),
         ),
       ),
       body: CustomScrollView(
@@ -982,21 +1285,23 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
           SliverToBoxAdapter(
             child: Column(
               children: [
-                ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 22),
-                  title: const Text('🗝️ 筛选语法过滤'),
-                  trailing: Transform.scale(
-                    scale: 0.8,
-                    alignment: .centerRight,
-                    child: Switch(
-                      value: _useFilterSyntax,
-                      onChanged: _setUseFilterSyntax,
+                if (!_isUpSpaceChannel)
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 22),
+                    title: const Text('🗝️ 筛选语法过滤'),
+                    trailing: Transform.scale(
+                      scale: 0.8,
+                      alignment: .centerRight,
+                      child: Switch(
+                        value: _useFilterSyntax,
+                        onChanged: _setUseFilterSyntax,
+                      ),
                     ),
+                    onTap: () => _setUseFilterSyntax(!_useFilterSyntax),
                   ),
-                  onTap: () => _setUseFilterSyntax(!_useFilterSyntax),
-                ),
                 if (Pref.qualityBadgeEnabled) ...[
-                  const Divider(height: 1, indent: 22, endIndent: 22),
+                  if (!_isUpSpaceChannel)
+                    const Divider(height: 1, indent: 22, endIndent: 22),
                   ListTile(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 22),
                     leading: Icon(
@@ -1027,64 +1332,67 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
                     onTap: () => _setOnlyCuratedQuality(!_onlyCuratedQuality),
                   ),
                 ],
-                const Divider(height: 1, indent: 22, endIndent: 22),
-                Padding(
-                  padding: const EdgeInsets.only(top: 12, bottom: 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 22),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.sort_rounded,
-                              size: 20,
-                              color: _sortOrder != ArchiveFilterType.totalrank
-                                  ? colorScheme.primary
-                                  : colorScheme.onSurfaceVariant,
-                            ),
-                            const SizedBox(width: 16),
-                            Text(
-                              '排序方式',
-                              style: theme.textTheme.bodyLarge,
-                            ),
-                            const Spacer(),
-                            if (_sortOrder != ArchiveFilterType.totalrank)
+                if (!_isUpSpaceChannel) ...[
+                  const Divider(height: 1, indent: 22, endIndent: 22),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12, bottom: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 22),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.sort_rounded,
+                                size: 20,
+                                color: _sortOrder != ArchiveFilterType.totalrank
+                                    ? colorScheme.primary
+                                    : colorScheme.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 16),
                               Text(
-                                _sortOrder.desc,
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w500,
-                                  color: colorScheme.primary,
+                                '排序方式',
+                                style: theme.textTheme.bodyLarge,
+                              ),
+                              const Spacer(),
+                              if (_sortOrder != ArchiveFilterType.totalrank)
+                                Text(
+                                  _sortOrder.desc,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: colorScheme.primary,
+                                  ),
                                 ),
-                              ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 10),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(horizontal: 22),
-                        child: Row(
-                          spacing: 8,
-                          children: [
-                            for (final type in ArchiveFilterType.values)
-                              ChoiceChip(
-                                label: Text(type.desc),
-                                selected: _sortOrder == type,
-                                onSelected: (_) => _setSortOrder(type),
-                                visualDensity: VisualDensity.compact,
-                                materialTapTargetSize:
-                                    MaterialTapTargetSize.shrinkWrap,
-                              ),
-                          ],
+                        const SizedBox(height: 10),
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(horizontal: 22),
+                          child: Row(
+                            spacing: 8,
+                            children: [
+                              for (final type in ArchiveFilterType.values)
+                                ChoiceChip(
+                                  label: Text(type.desc),
+                                  selected: _sortOrder == type,
+                                  onSelected: (_) => _setSortOrder(type),
+                                  visualDensity: VisualDensity.compact,
+                                  materialTapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                const Divider(height: 1, indent: 22, endIndent: 22),
+                ],
+                if (!_isUpSpaceChannel || Pref.qualityBadgeEnabled)
+                  const Divider(height: 1, indent: 22, endIndent: 22),
                 ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 22),
                   leading: Icon(
@@ -1121,7 +1429,44 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
               ],
             ),
           ),
-          // 可拖拽排序的规则列表，支持长按/拖动手柄调整优先级顺序
+          if (_isUpSpaceChannel && rules.isEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  vertical: 56,
+                  horizontal: 24,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.person_add_alt_1_outlined,
+                      size: 40,
+                      color: colorScheme.outline,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      '尚未添加 UP 主',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                        color: colorScheme.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '点击右下角「添加 UP 主」搜索并点选头像，直连拉取其全量投稿',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          // 可拖拽排序的规则/UP 主列表，支持长按/拖动手柄调整顺序
           SliverReorderableList(
             itemCount: rules.length,
             onReorder: (oldIndex, newIndex) {
@@ -1136,6 +1481,75 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
             },
             itemBuilder: (context, index) {
               final rule = rules[index];
+              if (_isUpSpaceChannel) {
+                return Card(
+                  key: ValueKey(rule.id),
+                  margin: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 4,
+                  ),
+                  child: ListTile(
+                    leading: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ReorderableDragStartListener(
+                          index: index,
+                          child: const Icon(Icons.drag_indicator_rounded),
+                        ),
+                        const SizedBox(width: 8),
+                        _buildUpAvatar(
+                          rule.upFace,
+                          colorScheme,
+                          size: 36,
+                          dimmed: !rule.enabled,
+                        ),
+                      ],
+                    ),
+                    title: Text(
+                      rule.keyword,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w500,
+                        decoration: rule.enabled
+                            ? null
+                            : TextDecoration.lineThrough,
+                        color: rule.enabled ? null : colorScheme.outline,
+                      ),
+                    ),
+                    subtitle: rule.upMid != null
+                        ? Text(
+                            'UID: ${rule.upMid}',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          )
+                        : null,
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Switch(
+                          value: rule.enabled,
+                          onChanged: (val) {
+                            rule.enabled = val;
+                            if (val) {
+                              rule.currentPage = 1;
+                            }
+                            _saveRules();
+                            setState(() {});
+                          },
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.delete_outline, size: 20),
+                          color: colorScheme.error,
+                          onPressed: () => _deleteRule(index),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }
               return Card(
                 key: ValueKey(rule.id),
                 margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),

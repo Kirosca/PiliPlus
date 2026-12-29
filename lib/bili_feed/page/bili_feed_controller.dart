@@ -7,6 +7,7 @@ import 'package:PiliPlus/bili_feed/core/bili_feed_cache_store.dart';
 import 'package:PiliPlus/bili_feed/core/bili_feed_request_scheduler.dart';
 import 'package:PiliPlus/bili_feed/core/bili_filter_engine.dart';
 import 'package:PiliPlus/bili_feed/core/bili_quality_scoring.dart';
+import 'package:PiliPlus/bili_feed/core/bili_up_space_service.dart';
 import 'package:PiliPlus/bili_feed/core/bili_video_blacklist_service.dart';
 import 'package:PiliPlus/bili_feed/core/chinese_converter.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
@@ -51,26 +52,34 @@ class _KeywordWorker {
   /// 当前频道的排序方式
   final ArchiveFilterType sortOrder;
 
+  /// 是否属于 UP 主精选频道（直连空间投稿 gRPC，无 50 页搜索上限）
+  final bool isUpSpaceChannel;
+
   _KeywordWorker({
     required this.channelId,
     required this.rule,
     this.useFilterSyntax = true,
     this.searchFilter = VideoSearchFilterSelection.empty,
     this.sortOrder = ArchiveFilterType.totalrank,
+    this.isUpSpaceChannel = false,
   }) {
     searchController = SearchVideoController(
-      keyword: useFilterSyntax
+      keyword: isUpSpaceChannel
+          ? rule.keyword
+          : useFilterSyntax
           ? rule.keyword
           : BiliFilterEngine.stripSyntax(rule.keyword),
       searchType: SearchType.video,
       tag: 'curated_${channelId}_${rule.id}',
     );
     // 选推默认开启标题精确匹配，且始终严格过滤（不启用搜索页的虚化显示模式）
-    searchController.titleMatchOnly.value = true;
+    searchController.titleMatchOnly.value = !isUpSpaceChannel;
     searchController.dimmedMode.value = false;
     _applySearchFilterParams();
-    // 恢复上次持久化保存的分页游标；若历史游标越界（如 > 50 页）则归 1 防卡死
-    final safePage = (rule.currentPage < 1 || rule.currentPage > maxValidPage)
+    // 恢复上次持久化保存的分页游标；通用搜索若历史游标越界（> 50 页）则归 1 防卡死，UP 主空间不受 50 页限制
+    final safePage =
+        (rule.currentPage < 1 ||
+            (!isUpSpaceChannel && rule.currentPage > maxValidPage))
         ? 1
         : rule.currentPage;
     rule.currentPage = safePage;
@@ -173,6 +182,87 @@ class _KeywordWorker {
     while (buffer.length < targetCount && attempts < maxAttempts) {
       if (isCancelled?.call() == true) break;
       if (searchController.isEnd) break;
+
+      if (isUpSpaceChannel && rule.isUpRule) {
+        attempts++;
+        final rawPubRange = VideoSearchFilterHelper.computePubTimeRange(
+          pubTimeType: searchFilter.normalizedPubTimeType,
+          customBegin: searchFilter.isCustomPubTime
+              ? searchFilter.customBegin
+              : null,
+          customEnd: searchFilter.isCustomPubTime
+              ? searchFilter.customEnd
+              : null,
+        );
+        final res = await BiliUpSpaceService.fetchSpacePage(
+          mid: rule.upMid!,
+          pn: searchController.page,
+          pubBegin: rawPubRange.pubBegin,
+          pubEnd: rawPubRange.pubEnd,
+        );
+        if (isCancelled?.call() == true) break;
+        if (res case Success(:final response)) {
+          final bool reachedEnd =
+              response.rawCount == 0 ||
+              response.reachedPubBeginBoundary ||
+              (response.total > 0 &&
+                  searchController.page * BiliUpSpaceService.defaultPageSize >=
+                      response.total);
+          searchController.page++;
+          rule.currentPage = searchController.page;
+          if (reachedEnd) {
+            searchController.isEnd = true;
+          }
+
+          final filtered = BiliFilterEngine.filterSearchVideos(
+            response.items,
+            keyword: rule.keyword,
+            enableSyntax: false,
+            titleMatchOnly: false,
+          );
+          final validList = <BiliFeedVideoItemModel>[];
+          for (final item in filtered) {
+            if (BiliFilterEngine.isClassroomVideo(item)) continue;
+            if (BiliFilterEngine.isChargingVideo(item)) continue;
+            if (!VideoSearchFilterHelper.matchesDurationFilter(
+              durationSeconds: item.duration,
+              isLive: item.isLive == true,
+              durationType: searchFilter.durationType,
+            )) {
+              continue;
+            }
+            if (!VideoSearchFilterHelper.matchesPubTimeFilter(
+              pubdate: item.pubdate,
+              pubBegin: rawPubRange.pubBegin,
+              pubEnd: rawPubRange.pubEnd,
+            )) {
+              continue;
+            }
+            final feedItem = BiliFeedVideoItemModel.fromSearchItem(
+              item,
+              rule.keyword,
+            );
+            final key = feedKey(feedItem);
+            if (key.isNotEmpty && bufferedKeys.contains(key)) continue;
+            if (isAlreadySeen?.call(feedItem) ?? false) continue;
+            if (key.isNotEmpty) bufferedKeys.add(key);
+            validList.add(feedItem);
+          }
+          if (validList.isNotEmpty) {
+            buffer.addAll(validList);
+            if (buffer.length >= targetCount) {
+              break;
+            }
+          } else if (!searchController.isEnd) {
+            await Future.delayed(_nextRequestDelay());
+          }
+        } else {
+          lastErrorMsg = res is Error ? res.errMsg : '空间投稿请求失败';
+          break;
+        }
+        continue;
+      }
+
       // 达到搜索接口页数上限：该词条到底，不再回绕第 1 页
       if (searchController.page > maxValidPage) {
         searchController.isEnd = true;
@@ -470,25 +560,37 @@ class BiliFeedController extends GetxController
     _refreshHasMore();
   }
 
-  /// 计算启用规则与频道配置（筛选语法开关 + 三项内容筛选 + 排序方式）的组合指纹字符串
+  /// 计算启用规则与频道配置（频道类型 + 筛选语法开关 + 内容筛选 + 排序方式）的组合指纹字符串
   String _calcRulesFingerprint(
     List<BiliFeedRule> rules, {
+    required bool isUpSpaceChannel,
     required bool useFilterSyntax,
     required String searchFilterFingerprint,
     required ArchiveFilterType sortOrder,
   }) {
     final rulesPart = rules
-        .map((r) => '${r.id}:${r.keyword}:${r.enabled}:${r.order}')
+        .map(
+          (r) =>
+              '${r.id}:${r.keyword}:${r.upMid ?? ''}:${r.enabled}:${r.order}',
+        )
         .join(';');
-    return 'syntax:$useFilterSyntax|filter:$searchFilterFingerprint|sort:${sortOrder.name}|$rulesPart';
+    final configPart = _calcChannelConfigFingerprint(
+      isUpSpaceChannel: isUpSpaceChannel,
+      useFilterSyntax: useFilterSyntax,
+      searchFilterFingerprint: searchFilterFingerprint,
+      sortOrder: sortOrder,
+    );
+    return '$configPart|$rulesPart';
   }
 
   String _calcChannelConfigFingerprint({
+    required bool isUpSpaceChannel,
     required bool useFilterSyntax,
     required String searchFilterFingerprint,
     required ArchiveFilterType sortOrder,
-  }) =>
-      'syntax:$useFilterSyntax|filter:$searchFilterFingerprint|sort:${sortOrder.name}';
+  }) => isUpSpaceChannel
+      ? 'type:upSpace|filter:$searchFilterFingerprint'
+      : 'syntax:$useFilterSyntax|filter:$searchFilterFingerprint|sort:${sortOrder.name}';
 
   bool _isValidCachedItem(BiliFeedVideoItemModel item) {
     if (BiliVideoBlacklistService.isBlacklisted(item.bvid)) {
@@ -810,10 +912,11 @@ class BiliFeedController extends GetxController
 
   /// 根据本地最新启用的规则列表与频道筛选/排序配置重建所有 Worker
   void _reloadWorkers() {
-    final rules = BiliFeedStorage.getRules(channelId: channelId)
-        .where((r) => r.enabled)
-        .toList();
     final channel = BiliFeedStorage.getChannel(channelId);
+    final isUpSpaceChannel = channel?.isUpSpaceChannel ?? false;
+    final rules = BiliFeedStorage.getRules(channelId: channelId)
+        .where((r) => r.enabled && (!isUpSpaceChannel || r.isUpRule))
+        .toList();
     final useFilterSyntax = channel?.filterSyntaxEnabled ?? true;
     final searchFilter =
         channel?.searchFilterSelection ?? VideoSearchFilterSelection.empty;
@@ -821,12 +924,14 @@ class BiliFeedController extends GetxController
     final sortOrder =
         channel?.resolvedSortOrder ?? ArchiveFilterType.totalrank;
     _channelConfigFingerprint = _calcChannelConfigFingerprint(
+      isUpSpaceChannel: isUpSpaceChannel,
       useFilterSyntax: useFilterSyntax,
       searchFilterFingerprint: filterFp,
       sortOrder: sortOrder,
     );
     _rulesFingerprint = _calcRulesFingerprint(
       rules,
+      isUpSpaceChannel: isUpSpaceChannel,
       useFilterSyntax: useFilterSyntax,
       searchFilterFingerprint: filterFp,
       sortOrder: sortOrder,
@@ -840,6 +945,7 @@ class BiliFeedController extends GetxController
           useFilterSyntax: useFilterSyntax,
           searchFilter: searchFilter,
           sortOrder: sortOrder,
+          isUpSpaceChannel: isUpSpaceChannel,
         ),
       );
     }
@@ -882,15 +988,17 @@ class BiliFeedController extends GetxController
     if (isCancelled()) return null;
 
     // 1. 每次拉取前比对规则与频道筛选/排序指纹
-    final currentRules = BiliFeedStorage.getRules(channelId: channelId)
-        .where((r) => r.enabled)
-        .toList();
     final currentChannel = BiliFeedStorage.getChannel(channelId);
+    final currentIsUpSpace = currentChannel?.isUpSpaceChannel ?? false;
+    final currentRules = BiliFeedStorage.getRules(channelId: channelId)
+        .where((r) => r.enabled && (!currentIsUpSpace || r.isUpRule))
+        .toList();
     final currentUseSyntax = currentChannel?.filterSyntaxEnabled ?? true;
     final currentFilterFp = currentChannel?.searchFilterFingerprint ?? '';
     final currentSortOrder =
         currentChannel?.resolvedSortOrder ?? ArchiveFilterType.totalrank;
     final newChannelConfigFp = _calcChannelConfigFingerprint(
+      isUpSpaceChannel: currentIsUpSpace,
       useFilterSyntax: currentUseSyntax,
       searchFilterFingerprint: currentFilterFp,
       sortOrder: currentSortOrder,
@@ -904,6 +1012,7 @@ class BiliFeedController extends GetxController
 
     final newFingerprint = _calcRulesFingerprint(
       currentRules,
+      isUpSpaceChannel: currentIsUpSpace,
       useFilterSyntax: currentUseSyntax,
       searchFilterFingerprint: currentFilterFp,
       sortOrder: currentSortOrder,
@@ -1196,7 +1305,9 @@ class BiliFeedController extends GetxController
           loadingState.value = const Success(<BiliFeedVideoItemModel>[]);
         }
         if (_workers.isEmpty) {
-          _showToast('当前未启用任何选推规则');
+          final isUpSpace =
+              BiliFeedStorage.getChannel(channelId)?.isUpSpaceChannel ?? false;
+          _showToast(isUpSpace ? '当前未启用任何 UP 主' : '当前未启用任何选推规则');
         } else {
           final errMsg = _workers
               .map((w) => w.lastErrorMsg)
@@ -1464,10 +1575,11 @@ class BiliFeedController extends GetxController
   /// 增量同步规则变化：仅移除被关闭/删除/改词规则对应的旧视频，其余规则的页码与展示内容原样保留；
   /// 若频道级语法开关、三项内容筛选或排序方式发生变化，则清理旧缓存并自动切换为全量重载。
   Future<void> _syncRulesIncrementally() async {
-    final newRules = BiliFeedStorage.getRules(channelId: channelId)
-        .where((r) => r.enabled)
-        .toList();
     final channel = BiliFeedStorage.getChannel(channelId);
+    final isUpSpaceChannel = channel?.isUpSpaceChannel ?? false;
+    final newRules = BiliFeedStorage.getRules(channelId: channelId)
+        .where((r) => r.enabled && (!isUpSpaceChannel || r.isUpRule))
+        .toList();
     final useFilterSyntax = channel?.filterSyntaxEnabled ?? true;
     final searchFilter =
         channel?.searchFilterSelection ?? VideoSearchFilterSelection.empty;
@@ -1475,6 +1587,7 @@ class BiliFeedController extends GetxController
     final sortOrder =
         channel?.resolvedSortOrder ?? ArchiveFilterType.totalrank;
     final newChannelConfigFp = _calcChannelConfigFingerprint(
+      isUpSpaceChannel: isUpSpaceChannel,
       useFilterSyntax: useFilterSyntax,
       searchFilterFingerprint: filterFp,
       sortOrder: sortOrder,
@@ -1487,6 +1600,7 @@ class BiliFeedController extends GetxController
 
     final newFingerprint = _calcRulesFingerprint(
       newRules,
+      isUpSpaceChannel: isUpSpaceChannel,
       useFilterSyntax: useFilterSyntax,
       searchFilterFingerprint: filterFp,
       sortOrder: sortOrder,
@@ -1514,6 +1628,7 @@ class BiliFeedController extends GetxController
       final newRule = newById[oldW.rule.id];
       if (newRule == null ||
           newRule.keyword != oldW.rule.keyword ||
+          newRule.upMid != oldW.rule.upMid ||
           (newRule.currentPage == 1 && oldW.rule.currentPage != 1)) {
         removedKeywords.add(oldW.rule.keyword);
         _globalSeenIds.removeAll(oldW.deliveredIds);
@@ -1559,6 +1674,7 @@ class BiliFeedController extends GetxController
           useFilterSyntax: useFilterSyntax,
           searchFilter: searchFilter,
           sortOrder: sortOrder,
+          isUpSpaceChannel: isUpSpaceChannel,
         );
         updatedWorkers.add(fresh);
         addedWorkers.add(fresh);

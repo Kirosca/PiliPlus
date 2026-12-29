@@ -23,12 +23,23 @@ class BiliFeedRule {
   /// 该规则当前的分页游标，用于断点续翻，刷新后会持久化
   int currentPage;
 
+  /// UP 主精选频道专属：目标 UP 主 UID（`mid > 0` 表示该条目为 UP 主空间直连订阅）
+  int? upMid;
+
+  /// UP 主精选频道专属：UP 主头像 URL（仅用于设置页展示）
+  String? upFace;
+
+  /// 是否为 UP 主空间直连条目
+  bool get isUpRule => upMid != null && upMid! > 0;
+
   BiliFeedRule({
     required this.id,
     required this.keyword,
     this.enabled = true,
     this.order = 0,
     this.currentPage = 1,
+    this.upMid,
+    this.upFace,
   });
 
   Map<String, dynamic> toJson() => {
@@ -37,6 +48,8 @@ class BiliFeedRule {
     'enabled': enabled,
     'order': order,
     'currentPage': currentPage,
+    if (upMid != null && upMid! > 0) 'upMid': upMid,
+    if (upFace != null && upFace!.isNotEmpty) 'upFace': upFace,
   };
 
   factory BiliFeedRule.fromJson(Map<String, dynamic> json) => BiliFeedRule(
@@ -47,6 +60,8 @@ class BiliFeedRule {
     enabled: json['enabled'] as bool? ?? true,
     order: json['order'] as int? ?? 0,
     currentPage: json['currentPage'] as int? ?? 1,
+    upMid: (json['upMid'] as num?)?.toInt(),
+    upFace: json['upFace'] as String?,
   );
 }
 
@@ -203,7 +218,7 @@ class BiliFeedStorage {
   static Future<BiliFeedChannel?> resetChannelSortOrder(String channelId) =>
       updateChannelSortOrder(channelId, ArchiveFilterType.totalrank);
 
-  /// 导出单频道规则、筛选与排序配置（打包为 `{rules: [...], filter: {...}, sortOrderName: '...'}`）
+  /// 导出单频道规则、筛选与排序配置（打包为 `{rules: [...], filter: {...}, sortOrderName: '...', channelTypeName?: 'upSpace'}`）
   static Map<String, dynamic> exportSingleChannelData({
     String channelId = defaultChannelId,
     List<BiliFeedRule>? rules,
@@ -211,31 +226,41 @@ class BiliFeedStorage {
   }) {
     final targetRules = rules ?? getRules(channelId: channelId);
     final targetChannel = channel ?? getChannel(channelId);
+    final isUpSpace = targetChannel?.isUpSpaceChannel ?? false;
     return {
+      if (isUpSpace) 'channelTypeName': BiliFeedChannelType.upSpace.name,
       'rules': targetRules.map((r) => r.toJson()).toList(),
       'filter': targetChannel?.searchFilterToJson() ?? <String, dynamic>{},
-      'sortOrderName':
-          targetChannel?.resolvedSortOrder.name ??
-          ArchiveFilterType.totalrank.name,
+      if (!isUpSpace)
+        'sortOrderName':
+            targetChannel?.resolvedSortOrder.name ??
+            ArchiveFilterType.totalrank.name,
     };
   }
 
-  /// 解析单频道导入 JSON：同时支持新格式 `{rules: [...], filter: {...}, sortOrderName: '...'}` 与历史纯数组 `[...]` / `{curatedFeedRules: [...]}`
+  /// 解析单频道导入 JSON：同时支持新格式 `{rules: [...], filter: {...}, sortOrderName: '...', channelTypeName?: '...'}` 与历史纯数组 `[...]` / `{curatedFeedRules: [...]}`
   ///
-  /// 返回解析出的规则列表、可选的筛选配置与可选的排序方式（历史格式不含对应字段时返回 `null`，调用方可保留原配置）。
+  /// 返回解析出的规则列表、可选的筛选配置、可选的排序方式与可选的频道类型（历史格式不含对应字段时返回 `null`，调用方可保留原配置）。
   static ({
     List<BiliFeedRule> rules,
     VideoSearchFilterSelection? filter,
     ArchiveFilterType? sortOrder,
+    BiliFeedChannelType? channelType,
   })
   parseSingleChannelData(dynamic json) {
     final List list;
     VideoSearchFilterSelection? filter;
     ArchiveFilterType? sortOrder;
+    BiliFeedChannelType? channelType;
     if (json is List) {
       list = json;
     } else if (json is Map && json['curatedFeedRules'] is List) {
       list = json['curatedFeedRules'] as List;
+      if (json['channelTypeName'] is String) {
+        channelType = BiliFeedChannel.parseChannelType(
+          json['channelTypeName'] as String,
+        );
+      }
       if (json['filter'] is Map) {
         filter = VideoSearchFilterSelection.fromJson(
           Map<String, dynamic>.from(json['filter'] as Map),
@@ -249,6 +274,11 @@ class BiliFeedStorage {
       }
     } else if (json is Map && json['rules'] is List) {
       list = json['rules'] as List;
+      if (json['channelTypeName'] is String) {
+        channelType = BiliFeedChannel.parseChannelType(
+          json['channelTypeName'] as String,
+        );
+      }
       if (json['filter'] is Map) {
         filter = VideoSearchFilterSelection.fromJson(
           Map<String, dynamic>.from(json['filter'] as Map),
@@ -284,7 +314,12 @@ class BiliFeedStorage {
     if (newRules.isEmpty) {
       throw '未找到有效的选推规则';
     }
-    return (rules: newRules, filter: filter, sortOrder: sortOrder);
+    return (
+      rules: newRules,
+      filter: filter,
+      sortOrder: sortOrder,
+      channelType: channelType,
+    );
   }
 
   /// 导入单频道规则及可选的筛选与排序配置并持久化
@@ -293,6 +328,7 @@ class BiliFeedStorage {
       List<BiliFeedRule> rules,
       VideoSearchFilterSelection? filter,
       ArchiveFilterType? sortOrder,
+      BiliFeedChannelType? channelType,
     })
   >
   importSingleChannelData(
@@ -300,14 +336,55 @@ class BiliFeedStorage {
     String channelId = defaultChannelId,
   }) async {
     final parsed = parseSingleChannelData(json);
-    await saveRules(parsed.rules, channelId: channelId);
-    if (parsed.filter != null) {
-      await updateChannelSearchFilter(channelId, parsed.filter!);
+    final targetChannel = getChannel(channelId);
+    final isUpSpaceTarget = targetChannel?.isUpSpaceChannel ?? false;
+
+    List<BiliFeedRule> effectiveRules = parsed.rules;
+    VideoSearchFilterSelection? effectiveFilter = parsed.filter;
+    ArchiveFilterType? effectiveSortOrder = parsed.sortOrder;
+
+    if (isUpSpaceTarget) {
+      if (parsed.channelType == BiliFeedChannelType.keyword) {
+        throw '该配置属于「关键词选推」频道，无法导入到「UP 主精选」频道';
+      }
+      final seenMids = <int>{};
+      effectiveRules = [
+        for (final r in parsed.rules)
+          if (r.isUpRule && seenMids.add(r.upMid!)) r,
+      ];
+      if (effectiveRules.isEmpty) {
+        throw '未找到有效的 UP 主配置（需包含 UP 主 UID）';
+      }
+      for (int i = 0; i < effectiveRules.length; i++) {
+        effectiveRules[i].order = i;
+      }
+      if (effectiveFilter != null) {
+        effectiveFilter = VideoSearchFilterSelection(
+          pubTimeType: effectiveFilter.pubTimeType,
+          customBegin: effectiveFilter.customBegin,
+          customEnd: effectiveFilter.customEnd,
+          durationType: effectiveFilter.durationType,
+          zoneType: VideoZoneType.all,
+        );
+      }
+      effectiveSortOrder = null;
+    } else if (parsed.channelType == BiliFeedChannelType.upSpace) {
+      throw '该配置属于「UP 主精选」频道，请导入到 UP 主频道';
     }
-    if (parsed.sortOrder != null) {
-      await updateChannelSortOrder(channelId, parsed.sortOrder!);
+
+    await saveRules(effectiveRules, channelId: channelId);
+    if (effectiveFilter != null) {
+      await updateChannelSearchFilter(channelId, effectiveFilter);
     }
-    return parsed;
+    if (effectiveSortOrder != null) {
+      await updateChannelSortOrder(channelId, effectiveSortOrder);
+    }
+    return (
+      rules: effectiveRules,
+      filter: effectiveFilter,
+      sortOrder: effectiveSortOrder,
+      channelType: parsed.channelType,
+    );
   }
 
   /// 删除指定频道对应的规则与缓存数据

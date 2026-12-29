@@ -296,64 +296,113 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
 
   void _addChannel() {
     final nameController = TextEditingController();
+    BiliFeedChannelType selectedType = BiliFeedChannelType.keyword;
 
     showDialog(
       context: context,
       builder: (dialogCtx) {
-        return AlertDialog(
-          title: const Text('新建选推频道'),
-          content: TextField(
-            controller: nameController,
-            autofocus: true,
-            maxLength: BiliFeedChannel.maxNameLength,
-            decoration: const InputDecoration(
-              labelText: '频道名称（显示在首页顶部 Tab）',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogCtx).pop(),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () async {
-                final name = nameController.text.trim();
-                if (name.isEmpty) {
-                  SmartDialog.showToast('请输入频道名称');
-                  return;
-                }
-                if (name.length > BiliFeedChannel.maxNameLength) {
-                  SmartDialog.showToast(
-                    '频道名称最多 ${BiliFeedChannel.maxNameLength} 个字',
-                  );
-                  return;
-                }
-                final id = DateTime.now().millisecondsSinceEpoch.toString();
-                final channel = BiliFeedChannel(
-                  id: id,
-                  name: name,
-                  enabled: true,
-                  order: channels.length,
-                );
-                final initialRules = <BiliFeedRule>[];
-                await BiliFeedStorage.saveRules(
-                  initialRules,
-                  channelId: id,
-                );
-                channels.add(channel);
-                _channelRules[id] = initialRules;
-                await _saveChannels();
-                if (dialogCtx.mounted) {
-                  Navigator.of(dialogCtx).pop();
-                }
-                if (!mounted) return;
-                setState(() {});
-                _openChannelRules(channel);
-              },
-              child: const Text('创建'),
-            ),
-          ],
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            final colorScheme = Theme.of(ctx).colorScheme;
+            return AlertDialog(
+              title: const Text('新建选推频道'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SegmentedButton<BiliFeedChannelType>(
+                    segments: const [
+                      ButtonSegment<BiliFeedChannelType>(
+                        value: BiliFeedChannelType.keyword,
+                        icon: Icon(Icons.search_rounded, size: 16),
+                        label: Text('关键词'),
+                      ),
+                      ButtonSegment<BiliFeedChannelType>(
+                        value: BiliFeedChannelType.upSpace,
+                        icon: Icon(Icons.person_outline_rounded, size: 16),
+                        label: Text('UP主'),
+                      ),
+                    ],
+                    selected: {selectedType},
+                    showSelectedIcon: false,
+                    onSelectionChanged: (selection) {
+                      if (selection.isEmpty) return;
+                      setDialogState(() {
+                        selectedType = selection.first;
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    selectedType == BiliFeedChannelType.upSpace
+                        ? '搜索点选喜欢的 UP 主，直连拉取其全量投稿'
+                        : '通过标题、#标签、@UP主等规则筛选全站视频',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: nameController,
+                    autofocus: true,
+                    maxLength: BiliFeedChannel.maxNameLength,
+                    decoration: const InputDecoration(
+                      labelText: '频道名称（显示在首页顶部 Tab）',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialogCtx).pop(),
+                  child: const Text('取消'),
+                ),
+                FilledButton(
+                  onPressed: () async {
+                    final name = nameController.text.trim();
+                    if (name.isEmpty) {
+                      SmartDialog.showToast('请输入频道名称');
+                      return;
+                    }
+                    if (name.length > BiliFeedChannel.maxNameLength) {
+                      SmartDialog.showToast(
+                        '频道名称最多 ${BiliFeedChannel.maxNameLength} 个字',
+                      );
+                      return;
+                    }
+                    final id = DateTime.now().millisecondsSinceEpoch.toString();
+                    final channel = BiliFeedChannel(
+                      id: id,
+                      name: name,
+                      enabled: true,
+                      order: channels.length,
+                      channelTypeName:
+                          selectedType == BiliFeedChannelType.upSpace
+                          ? BiliFeedChannelType.upSpace.name
+                          : null,
+                    );
+                    final initialRules = <BiliFeedRule>[];
+                    await BiliFeedStorage.saveRules(
+                      initialRules,
+                      channelId: id,
+                    );
+                    channels.add(channel);
+                    _channelRules[id] = initialRules;
+                    await _saveChannels();
+                    if (dialogCtx.mounted) {
+                      Navigator.of(dialogCtx).pop();
+                    }
+                    if (!mounted) return;
+                    setState(() {});
+                    _openChannelRules(channel);
+                  },
+                  child: const Text('创建'),
+                ),
+              ],
+            );
+          },
         );
       },
     ).whenComplete(
@@ -650,7 +699,14 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                                     : colorScheme.outline,
                               ),
                             ),
-                            if (!channel.filterSyntaxEnabled)
+                            if (channel.isUpSpaceChannel)
+                              _buildMetaBadge(
+                                colorScheme,
+                                label: 'UP主',
+                                highlight: true,
+                              ),
+                            if (!channel.isUpSpaceChannel &&
+                                !channel.filterSyntaxEnabled)
                               _buildMetaBadge(
                                 colorScheme,
                                 label: '语法已关',
@@ -678,7 +734,13 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          rules.isEmpty
+                          channel.isUpSpaceChannel
+                              ? rules.isEmpty
+                                    ? '暂无 UP 主 · 点击添加'
+                                    : enabledRules.length == rules.length
+                                    ? '${rules.length} 位 UP 主'
+                                    : '${enabledRules.length}/${rules.length} 位 UP 主启用'
+                              : rules.isEmpty
                               ? '暂无规则 · 点击配置'
                               : enabledRules.length == rules.length
                               ? '${rules.length} 条规则'
@@ -722,13 +784,18 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                       }
                     },
                     itemBuilder: (context) => [
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'rules',
                         child: Row(
                           spacing: 8,
                           children: [
-                            Icon(Icons.tune_rounded, size: 18),
-                            Text('配置规则'),
+                            Icon(
+                              channel.isUpSpaceChannel
+                                  ? Icons.people_outline_rounded
+                                  : Icons.tune_rounded,
+                              size: 18,
+                            ),
+                            Text(channel.isUpSpaceChannel ? '管理 UP 主' : '配置规则'),
                           ],
                         ),
                       ),

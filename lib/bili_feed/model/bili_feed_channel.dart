@@ -1,6 +1,15 @@
 import 'package:PiliPlus/models/common/search/video_search_type.dart';
 import 'package:PiliPlus/pages/search_panel/video/widgets/video_search_filter_sheet.dart';
 
+/// 选推频道类型：关键词选推（通用搜索）或 UP 主精选（空间 gRPC 直连）
+enum BiliFeedChannelType {
+  keyword('关键词'),
+  upSpace('UP主');
+
+  final String label;
+  const BiliFeedChannelType(this.label);
+}
+
 /// 选推频道配置模型：首页每个独立的「选推」Tab 对应一个频道实例
 class BiliFeedChannel {
   static const Object _unset = Object();
@@ -51,6 +60,9 @@ class BiliFeedChannel {
   /// 频道级排序方式枚举名（对应 [ArchiveFilterType.name]，默认排序时为 `null`）
   String? sortOrderName;
 
+  /// 频道类型枚举名（对应 [BiliFeedChannelType.name]，缺省为 `keyword`）
+  String? channelTypeName;
+
   BiliFeedChannel({
     required this.id,
     required this.name,
@@ -64,7 +76,28 @@ class BiliFeedChannel {
     this.durationTypeName,
     this.zoneTypeName,
     this.sortOrderName,
+    this.channelTypeName,
   });
+
+  /// 解析频道类型枚举名（缺省或非法值回退为 [BiliFeedChannelType.keyword]）
+  static BiliFeedChannelType parseChannelType(String? raw) {
+    final normalized = raw?.trim();
+    if (normalized == null || normalized.isEmpty) {
+      return BiliFeedChannelType.keyword;
+    }
+    for (final value in BiliFeedChannelType.values) {
+      if (value.name == normalized) return value;
+    }
+    return BiliFeedChannelType.keyword;
+  }
+
+  /// 解析后的频道类型
+  BiliFeedChannelType get resolvedChannelType =>
+      parseChannelType(channelTypeName);
+
+  /// 是否为 UP 主精选频道（直连空间投稿 gRPC）
+  bool get isUpSpaceChannel =>
+      resolvedChannelType == BiliFeedChannelType.upSpace;
 
   /// 解析频道排序方式枚举名（缺省、空白或非法值回退为 [ArchiveFilterType.totalrank]）
   static ArchiveFilterType parseSortOrder(String? raw) {
@@ -78,12 +111,14 @@ class BiliFeedChannel {
     return ArchiveFilterType.totalrank;
   }
 
-  /// 解析后的频道排序方式（缺省或非法值回退为 [ArchiveFilterType.totalrank]）
-  ArchiveFilterType get resolvedSortOrder => parseSortOrder(sortOrderName);
+  /// 解析后的频道排序方式（缺省或非法值回退为 [ArchiveFilterType.totalrank]；UP 主频道固定按新发布倒序）
+  ArchiveFilterType get resolvedSortOrder => isUpSpaceChannel
+      ? ArchiveFilterType.pubdate
+      : parseSortOrder(sortOrderName);
 
-  /// 当前频道是否配置了非默认排序方式
+  /// 当前频道是否配置了非默认排序方式（UP 主频道固定时间倒序，不展示额外排序徽章）
   bool get hasCustomSortOrder =>
-      resolvedSortOrder != ArchiveFilterType.totalrank;
+      !isUpSpaceChannel && resolvedSortOrder != ArchiveFilterType.totalrank;
 
   /// 传给搜索接口的 `order` 参数（默认综合排序返回空字符串）
   String get searchOrderParam => resolvedSortOrder == ArchiveFilterType.totalrank
@@ -123,9 +158,10 @@ class BiliFeedChannel {
   VideoDurationType get resolvedDurationType =>
       VideoSearchFilterHelper.parseDurationType(durationTypeName);
 
-  /// 解析后的内容分区（缺省或非法值回退为 [VideoZoneType.all]）
-  VideoZoneType get resolvedZoneType =>
-      VideoSearchFilterHelper.parseZoneType(zoneTypeName);
+  /// 解析后的内容分区（缺省或非法值回退为 [VideoZoneType.all]；UP 主频道不支持分区筛选，恒返回全部）
+  VideoZoneType get resolvedZoneType => isUpSpaceChannel
+      ? VideoZoneType.all
+      : VideoSearchFilterHelper.parseZoneType(zoneTypeName);
 
   /// 当前频道是否配置了任一非默认内容筛选
   bool get hasActiveSearchFilter =>
@@ -163,10 +199,11 @@ class BiliFeedChannel {
     return '$pubKey|$beginKey|$endKey|${resolvedDurationType.name}|${resolvedZoneType.name}';
   }
 
-  /// 稳定的频道级配置指纹（筛选语法开关 + 三项内容筛选 + 排序方式），
+  /// 稳定的频道级配置指纹（频道类型 + 筛选语法开关 + 内容筛选 + 排序方式），
   /// 供控制器与本地缓存快照校验配置是否一致
-  String get configFingerprint =>
-      'syntax:$filterSyntaxEnabled|filter:$searchFilterFingerprint|sort:${resolvedSortOrder.name}';
+  String get configFingerprint => isUpSpaceChannel
+      ? 'type:upSpace|filter:$searchFilterFingerprint'
+      : 'syntax:$filterSyntaxEnabled|filter:$searchFilterFingerprint|sort:${resolvedSortOrder.name}';
 
   /// 转换为筛选弹窗使用的不可变快照对象
   VideoSearchFilterSelection get searchFilterSelection =>
@@ -203,7 +240,8 @@ class BiliFeedChannel {
     durationTypeName = selection.durationType == VideoDurationType.all
         ? null
         : selection.durationType.name;
-    zoneTypeName = selection.zoneType == VideoZoneType.all
+    zoneTypeName =
+        (isUpSpaceChannel || selection.zoneType == VideoZoneType.all)
         ? null
         : selection.zoneType.name;
   }
@@ -242,6 +280,7 @@ class BiliFeedChannel {
     Object? durationTypeName = _unset,
     Object? zoneTypeName = _unset,
     Object? sortOrderName = _unset,
+    Object? channelTypeName = _unset,
     bool clearSearchFilter = false,
     bool clearSortOrder = false,
   }) {
@@ -286,6 +325,9 @@ class BiliFeedChannel {
           : identical(sortOrderName, _unset)
           ? this.sortOrderName
           : sortOrderName as String?,
+      channelTypeName: identical(channelTypeName, _unset)
+          ? this.channelTypeName
+          : channelTypeName as String?,
     );
   }
 
@@ -302,6 +344,7 @@ class BiliFeedChannel {
     if (durationTypeName != null) 'durationTypeName': durationTypeName,
     if (zoneTypeName != null) 'zoneTypeName': zoneTypeName,
     if (sortOrderName != null) 'sortOrderName': sortOrderName,
+    if (isUpSpaceChannel) 'channelTypeName': BiliFeedChannelType.upSpace.name,
   };
 
   factory BiliFeedChannel.fromJson(Map<String, dynamic> json) =>
@@ -321,6 +364,9 @@ class BiliFeedChannel {
         zoneTypeName: json['zoneTypeName'] as String?,
         sortOrderName: json['sortOrderName'] is String
             ? json['sortOrderName'] as String
+            : null,
+        channelTypeName: json['channelTypeName'] is String
+            ? json['channelTypeName'] as String
             : null,
       );
 

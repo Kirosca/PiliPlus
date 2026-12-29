@@ -1,0 +1,244 @@
+import 'package:PiliPlus/grpc/bilibili/app/interfaces/v1.pb.dart'
+    show Arc, SearchArchiveReply;
+import 'package:PiliPlus/grpc/space.dart';
+import 'package:PiliPlus/http/loading_state.dart';
+import 'package:PiliPlus/http/search.dart';
+import 'package:PiliPlus/models/common/search/search_type.dart';
+import 'package:PiliPlus/models/search/result.dart';
+import 'package:PiliPlus/pages/search_panel/video/widgets/video_search_filter_sheet.dart';
+import 'package:PiliPlus/utils/duration_utils.dart';
+import 'package:PiliPlus/utils/id_utils.dart';
+import 'package:fixnum/fixnum.dart' show Int64;
+import 'package:flutter/foundation.dart';
+
+/// 搜索 UP 主点选弹窗使用的轻量候选模型
+class BiliUpSearchCandidate {
+  final int mid;
+  final String name;
+  final String face;
+  final int fans;
+  final int videos;
+  final String sign;
+
+  const BiliUpSearchCandidate({
+    required this.mid,
+    required this.name,
+    required this.face,
+    required this.fans,
+    required this.videos,
+    required this.sign,
+  });
+}
+
+/// 空间投稿单页拉取结果
+class BiliUpSpacePageResult {
+  final List<SearchVideoItemModel> items;
+  final int total;
+
+  /// 本页按发布时间倒序扫描后是否已越过 `pubBegin` 下界（可提前结束翻页）
+  final bool reachedPubBeginBoundary;
+
+  /// 服务端返回的原始条数（用于判断是否已到底）
+  final int rawCount;
+
+  const BiliUpSpacePageResult({
+    required this.items,
+    required this.total,
+    required this.reachedPubBeginBoundary,
+    required this.rawCount,
+  });
+}
+
+typedef UpSpaceUserSearcher =
+    Future<LoadingState<SearchUserData>> Function(String keyword);
+
+typedef UpSpaceArchiveFetcher =
+    Future<LoadingState<SearchArchiveReply>> Function({
+      required int mid,
+      required int pn,
+      required int ps,
+    });
+
+/// 「UP 主精选」频道专用的 UP 主搜索与空间投稿 gRPC 拉取服务
+abstract final class BiliUpSpaceService {
+  static const int defaultPageSize = 20;
+  static final RegExp _htmlTagRe = RegExp(r'<[^>]*>');
+
+  @visibleForTesting
+  static UpSpaceUserSearcher? debugSearchUserFetcher;
+
+  @visibleForTesting
+  static UpSpaceArchiveFetcher? debugSpaceArchiveFetcher;
+
+  @visibleForTesting
+  static void resetForTest() {
+    debugSearchUserFetcher = null;
+    debugSpaceArchiveFetcher = null;
+  }
+
+  /// 规范化 UP 主头像 URL（补齐协议头，避免 `//i0.hdslb.com/...` 加载失败）
+  static String normalizeFaceUrl(String? raw) {
+    final trimmed = raw?.trim() ?? '';
+    if (trimmed.isEmpty) return '';
+    if (trimmed.startsWith('//')) return 'https:$trimmed';
+    if (trimmed.startsWith('http://')) {
+      return 'https://${trimmed.substring(7)}';
+    }
+    return trimmed;
+  }
+
+  /// 按关键词搜索 UP 主（供「UP 主精选」频道设置页弹窗点选添加）
+  static Future<LoadingState<List<BiliUpSearchCandidate>>> searchUsers(
+    String keyword,
+  ) async {
+    final trimmed = keyword.trim();
+    if (trimmed.isEmpty) {
+      return const Success(<BiliUpSearchCandidate>[]);
+    }
+    final res = debugSearchUserFetcher != null
+        ? await debugSearchUserFetcher!(trimmed)
+        : await SearchHttp.searchByType<SearchUserData>(
+            searchType: SearchType.bili_user,
+            keyword: trimmed,
+            page: 1,
+            onSuccess: (_) {},
+          );
+
+    if (res case Success(:final response)) {
+      final list = response.list ?? const <SearchUserItemModel>[];
+      final candidates = <BiliUpSearchCandidate>[];
+      final seenMids = <int>{};
+      for (final user in list) {
+        final mid = user.mid;
+        if (mid == null || mid <= 0 || !seenMids.add(mid)) continue;
+        final name = (user.uname ?? '').replaceAll(_htmlTagRe, '').trim();
+        if (name.isEmpty) continue;
+        candidates.add(
+          BiliUpSearchCandidate(
+            mid: mid,
+            name: name,
+            face: normalizeFaceUrl(user.upic),
+            fans: user.fans ?? 0,
+            videos: user.videos ?? 0,
+            sign: (user.usign ?? '').trim(),
+          ),
+        );
+      }
+      return Success(candidates);
+    }
+
+    return Error(res is Error ? res.errMsg : '搜索 UP 主失败');
+  }
+
+  /// 将空间 gRPC 返回的 [Arc] 转换为通用 [SearchVideoItemModel]（保留完整 stat 以支持品质评分）
+  static SearchVideoItemModel arcToSearchVideoItem(Arc item) {
+    final arc = item.archive;
+    final aid = arc.aid.toInt();
+    final bvid = IdUtils.av2bv(aid);
+    final durationSec = arc.duration.toInt();
+    return SearchVideoItemModel.fromJson({
+      'id': aid,
+      'aid': aid,
+      'bvid': bvid,
+      'title': arc.title,
+      'description': arc.desc,
+      'pic': arc.pic,
+      'pubdate': arc.pubdate.toInt(),
+      'senddate': arc.ctime.toInt(),
+      'duration': DurationUtils.formatDuration(durationSec),
+      'typename': arc.typeName,
+      'mid': arc.author.mid.toInt(),
+      'author': arc.author.name,
+      'upic': arc.author.face,
+      'play': arc.stat.view,
+      'danmaku': arc.stat.danmaku,
+      'favorites': arc.stat.fav,
+      'review': arc.stat.reply,
+      'like': arc.stat.like,
+      'type': item.isPugv ? 'ketang' : 'video',
+      'is_charging_arc': arc.rights.arcPay == 1,
+    })..duration = durationSec;
+  }
+
+  /// 对单页空间投稿执行发布时间区间过滤，并判断是否已越过 `pubBegin` 下界
+  static ({List<SearchVideoItemModel> filtered, bool reachedPubBeginBoundary})
+  filterByPubTime(
+    List<SearchVideoItemModel> items, {
+    int? pubBegin,
+    int? pubEnd,
+  }) {
+    if (pubBegin == null && pubEnd == null) {
+      return (filtered: items, reachedPubBeginBoundary: false);
+    }
+
+    final filtered = <SearchVideoItemModel>[];
+    int olderThanBeginCount = 0;
+    for (final item in items) {
+      final pub = item.pubdate;
+      if (pub != null && pub > 0 && pubBegin != null && pub < pubBegin) {
+        olderThanBeginCount++;
+      }
+      if (VideoSearchFilterHelper.matchesPubTimeFilter(
+        pubdate: pub,
+        pubBegin: pubBegin,
+        pubEnd: pubEnd,
+      )) {
+        filtered.add(item);
+      }
+    }
+
+    // 空间投稿按发布时间倒序返回（第 1 条可能是置顶旧视频），
+    // 当本页末条早于 pubBegin（且本页非仅 1 条置顶视频）时即可提前结束翻页。
+    final bool lastIsOlder =
+        pubBegin != null &&
+        items.isNotEmpty &&
+        (items.last.pubdate ?? 0) > 0 &&
+        items.last.pubdate! < pubBegin;
+    final bool reachedBoundary =
+        lastIsOlder && (items.length > 1 || olderThanBeginCount > 0);
+
+    return (
+      filtered: filtered,
+      reachedPubBeginBoundary: reachedBoundary,
+    );
+  }
+
+  /// 直接通过持久化的 `mid` 拉取单页空间投稿（0 反查请求、无 50 页上限）
+  static Future<LoadingState<BiliUpSpacePageResult>> fetchSpacePage({
+    required int mid,
+    required int pn,
+    int ps = defaultPageSize,
+    int? pubBegin,
+    int? pubEnd,
+  }) async {
+    final res = debugSpaceArchiveFetcher != null
+        ? await debugSpaceArchiveFetcher!(mid: mid, pn: pn, ps: ps)
+        : await SpaceGrpc.searchArchive(
+            mid: Int64(mid),
+            keyword: '',
+            pn: pn,
+            ps: Int64(ps),
+          );
+
+    if (res case Success(:final response)) {
+      final rawItems = response.archives
+          .map(arcToSearchVideoItem)
+          .toList(growable: false);
+      final timeFiltered = filterByPubTime(
+        rawItems,
+        pubBegin: pubBegin,
+        pubEnd: pubEnd,
+      );
+      return Success(
+        BiliUpSpacePageResult(
+          items: timeFiltered.filtered,
+          total: response.total.toInt(),
+          reachedPubBeginBoundary: timeFiltered.reachedPubBeginBoundary,
+          rawCount: rawItems.length,
+        ),
+      );
+    }
+
+    return Error(res is Error ? res.errMsg : '空间投稿请求失败');
+  }
+}
