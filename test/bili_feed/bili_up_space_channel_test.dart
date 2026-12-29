@@ -1,13 +1,16 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:PiliPlus/bili_feed/core/bili_feed_cache_store.dart';
 import 'package:PiliPlus/bili_feed/core/bili_feed_request_scheduler.dart';
+import 'package:PiliPlus/bili_feed/core/bili_filter_engine.dart';
 import 'package:PiliPlus/bili_feed/core/bili_up_space_service.dart';
 import 'package:PiliPlus/bili_feed/core/bili_video_blacklist_service.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_channel.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
 import 'package:PiliPlus/bili_feed/page/bili_feed_channels_view.dart';
 import 'package:PiliPlus/bili_feed/page/bili_feed_controller.dart';
+import 'package:PiliPlus/bili_feed/page/bili_feed_setting_view.dart';
 import 'package:PiliPlus/grpc/bilibili/app/archive/v1.pb.dart'
     as archive_pb
     show Arc, Author, Rights, Stat;
@@ -16,6 +19,8 @@ import 'package:PiliPlus/grpc/bilibili/app/interfaces/v1.pb.dart'
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/search/video_search_type.dart';
 import 'package:PiliPlus/models/search/result.dart';
+import 'package:PiliPlus/pages/search_panel/video/widgets/video_search_filter_sheet.dart';
+import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:fixnum/fixnum.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -39,9 +44,18 @@ Arc _makeArc({
   String typeName = '数码',
   bool isPugv = false,
   int arcPay = 0,
+  int ugcPay = 0,
+  int firstCid = 0,
+  String tag = '',
+  List<String> tags = const [],
+  String redirectUrl = '',
+  String uri = '',
+  List<String> badges = const [],
 }) {
   return Arc(
     isPugv: isPugv,
+    uri: uri,
+    badges: badges,
     archive: archive_pb.Arc(
       aid: Int64(aid),
       title: title,
@@ -51,6 +65,10 @@ Arc _makeArc({
       ctime: Int64(pubdate),
       duration: Int64(duration),
       typeName: typeName,
+      firstCid: Int64(firstCid),
+      tag: tag,
+      tags: tags,
+      redirectUrl: redirectUrl,
       author: archive_pb.Author(mid: Int64(mid), name: authorName, face: ''),
       stat: archive_pb.Stat(
         aid: Int64(aid),
@@ -60,9 +78,27 @@ Arc _makeArc({
         fav: fav,
         like: like,
       ),
-      rights: archive_pb.Rights(arcPay: arcPay),
+      rights: archive_pb.Rights(arcPay: arcPay, ugcPay: ugcPay),
     ),
   );
+}
+
+class _ThrowingMap extends Fake implements Map<String, dynamic> {
+  @override
+  dynamic operator [](Object? key) => throw StateError('simulated corrupt entry');
+}
+
+Future<void> _waitForControllerIdle(
+  BiliFeedController ctr, {
+  int maxSteps = 120,
+}) async {
+  for (
+    int i = 0;
+    i < maxSteps && (ctr.loadingRx.value || ctr.loadingState.value is Loading);
+    i++
+  ) {
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+  }
 }
 
 void main() {
@@ -190,6 +226,108 @@ void main() {
       expect(imported.filter?.zoneType, VideoZoneType.all);
       expect(imported.filter?.durationType, VideoDurationType.halfHour);
     });
+
+    test('importAllChannelsData 具备写入原子性、防循环 ID 冲突并强校验 UP 主频道不变式', () async {
+      final origCh = BiliFeedChannel(id: 'orig_ch', name: '原频道', order: 0);
+      await BiliFeedStorage.saveChannels([origCh]);
+      await BiliFeedStorage.saveRules([
+        BiliFeedRule(id: 'orig_r1', keyword: '原始规则', order: 0),
+      ], channelId: origCh.id);
+
+      // 中途遇到损坏条目抛出异常时，不应对 Hive 产生任何部分脏写
+      await expectLater(
+        () => BiliFeedStorage.importAllChannelsData([
+          {
+            'channel': {'id': 'orig_ch', 'name': '篡改名'},
+            'rules': [
+              {'id': 'new_r1', 'keyword': '新规则'},
+            ],
+          },
+          _ThrowingMap(),
+        ]),
+        throwsA(isA<StateError>()),
+      );
+      expect(BiliFeedStorage.getChannels().single.name, '原频道');
+      expect(
+        BiliFeedStorage.getRules(channelId: 'orig_ch').single.keyword,
+        '原始规则',
+      );
+
+      // 紧密循环缺省/重复 ID 分配唯一 ID；UP 主频道自动去重 upMid、剔除非 UP 规则、清理非法分区与排序、补齐空白昵称
+      final imported = await BiliFeedStorage.importAllChannelsData([
+        {
+          'channel': {
+            'name': '追更A',
+            'channelTypeName': 'upSpace',
+            'zoneTypeName': 'tech',
+            'sortOrderName': 'click',
+            'order': 1.0,
+          },
+          'rules': [
+            {'id': 'dup_r', 'keyword': '', 'upMid': '946974'},
+            {'id': 'dup_r', 'keyword': '重复UP', 'upMid': 946974},
+            {'id': 'dup_r', 'keyword': '非法无mid规则'},
+            '裸字符串规则',
+            {'keyword': '一数', 'upMid': 20165629, 'upFace': 'https://a.jpg'},
+          ],
+        },
+        {
+          'channel': {
+            'name': '关键词B',
+            'sortOrderName': 999,
+          },
+          'rules': [
+            {'keyword': '规则1'},
+            {'keyword': '规则2'},
+          ],
+        },
+      ]);
+
+      expect(imported.length, 2);
+      expect(imported[0].id, isNot(imported[1].id));
+      expect(imported[0].isUpSpaceChannel, isTrue);
+      expect(imported[0].zoneTypeName, isNull);
+      expect(imported[0].sortOrderName, isNull);
+      expect(imported[0].toJson().containsKey('zoneTypeName'), isFalse);
+      expect(imported[0].toJson().containsKey('sortOrderName'), isFalse);
+      expect(imported[1].sortOrderName, isNull);
+
+      final upRules = BiliFeedStorage.getRules(channelId: imported[0].id);
+      expect(upRules.length, 2);
+      expect(upRules[0].upMid, 946974);
+      expect(upRules[0].keyword, 'UID:946974');
+      expect(upRules[1].upMid, 20165629);
+      expect(upRules[0].id, isNot(upRules[1].id));
+
+      final kwRules = BiliFeedStorage.getRules(channelId: imported[1].id);
+      expect(kwRules.length, 2);
+      expect(kwRules[0].id, isNot(kwRules[1].id));
+    });
+
+    test('fromJson 紧密循环回退 ID 唯一且单频道 UP 导入兜底空白昵称与去重规则 ID', () async {
+      final ids = {
+        for (int i = 0; i < 10; i++)
+          BiliFeedChannel.fromJson({'name': '频道$i'}).id,
+      };
+      expect(ids.length, 10);
+
+      final upCh = BiliFeedChannel(
+        id: 'up_blank_test',
+        name: '追更',
+        channelTypeName: BiliFeedChannelType.upSpace.name,
+      );
+      await BiliFeedStorage.saveChannels([upCh]);
+      final res = await BiliFeedStorage.importSingleChannelData({
+        'channelTypeName': 'upSpace',
+        'rules': [
+          {'id': 'same', 'keyword': '   ', 'upMid': 1001},
+          {'id': 'same', 'keyword': '正常UP', 'upMid': 1002},
+        ],
+      }, channelId: upCh.id);
+      expect(res.rules.length, 2);
+      expect(res.rules[0].keyword, 'UID:1001');
+      expect(res.rules[0].id, isNot(res.rules[1].id));
+    });
   });
 
   group('BiliUpSpaceService 单元测试', () {
@@ -267,6 +405,161 @@ void main() {
       );
       expect(p2.filtered.map((e) => e.aid), [2]);
       expect(p2.reachedPubBeginBoundary, isTrue);
+
+      // 单条置顶旧视频不应误判为越界（避免提前停止翻页）
+      final singlePinned = BiliUpSpaceService.filterByPubTime(
+        [pinned],
+        pubBegin: 1700000000,
+      );
+      expect(singlePinned.filtered, isEmpty);
+      expect(singlePinned.reachedPubBeginBoundary, isFalse);
+
+      // pubEnd 上界与 pubdate <= 0 边界校验
+      final zeroDate = BiliUpSpaceService.arcToSearchVideoItem(
+        _makeArc(
+          aid: 4,
+          title: '无发布时间',
+          pubdate: 0,
+          mid: 946974,
+          authorName: '影视飓风',
+        ),
+      );
+      final withEnd = BiliUpSpaceService.filterByPubTime(
+        [newer, old, zeroDate],
+        pubBegin: 1620000000,
+        pubEnd: 1700000000,
+      );
+      expect(withEnd.filtered.map((e) => e.aid), [3, 4]);
+      expect(withEnd.reachedPubBeginBoundary, isFalse);
+      expect(
+        BiliUpSpaceService.filterByPubTime(
+          const [],
+          pubBegin: 1700000000,
+        ).reachedPubBeginBoundary,
+        isFalse,
+      );
+    });
+
+    test('formatErrorMessage / fetchSpacePage / searchUsers 保留错误码、解码 HTML 实体并兜底空文案', () async {
+      expect(
+        BiliUpSpaceService.formatErrorMessage(
+          null,
+          code: -352,
+          fallback: '空间投稿请求失败',
+        ),
+        '空间投稿请求失败 (-352)',
+      );
+      expect(
+        BiliUpSpaceService.formatErrorMessage(
+          '   ',
+          code: -412,
+          fallback: '空间投稿请求失败',
+        ),
+        '空间投稿请求失败 (-412)',
+      );
+      expect(
+        BiliUpSpaceService.formatErrorMessage(
+          '触发限流',
+          code: -509,
+          fallback: '空间投稿请求失败',
+        ),
+        '触发限流 (-509)',
+      );
+
+      BiliUpSpaceService.debugSpaceArchiveFetcher = ({
+        required int mid,
+        required int pn,
+        required int ps,
+      }) async => const Error(null, code: -352);
+      final spaceErr = await BiliUpSpaceService.fetchSpacePage(mid: 1, pn: 1);
+      expect(spaceErr, isA<Error>());
+      final errObj = spaceErr as Error;
+      expect(errObj.code, -352);
+      expect(errObj.errMsg, contains('-352'));
+
+      BiliUpSpaceService.debugSearchUserFetcher = (kw) async => Success(
+        SearchUserData(
+          list: [
+            SearchUserItemModel(
+              mid: 42,
+              uname: '<em>Tom &amp; Jerry&#39;s &#x27;Lab&#x27;</em>',
+              upic: 'http://i0.hdslb.com/a.jpg',
+              fans: 500,
+              videos: 12,
+              usign: '<b>Code &amp; Design&#39;s &#x27;Art&#x27;</b>',
+            ),
+          ],
+        ),
+      );
+      final userRes = await BiliUpSpaceService.searchUsers('Tom');
+      final candidate =
+          (userRes as Success<List<BiliUpSearchCandidate>>).response.single;
+      expect(candidate.name, "Tom & Jerry's 'Lab'");
+      expect(candidate.sign, "Code & Design's 'Art'");
+      expect(candidate.face, 'https://i0.hdslb.com/a.jpg');
+
+      BiliUpSpaceService.debugSearchUserFetcher = (kw) async =>
+          const Error('', code: -412);
+      final searchErr = await BiliUpSpaceService.searchUsers('Tom');
+      expect(searchErr, isA<Error>());
+      expect((searchErr as Error).code, -412);
+      expect(searchErr.errMsg, contains('-412'));
+    });
+
+    test('arcToSearchVideoItem 完整映射 aid<=0、firstCid、tag/tags、uri/redirectUrl 与充电识别', () {
+      final zeroAid = BiliUpSpaceService.arcToSearchVideoItem(
+        _makeArc(
+          aid: 0,
+          title: '无效AID',
+          pubdate: 1750000000,
+          mid: 1,
+          authorName: 'UP',
+        ),
+      );
+      expect(zeroAid.bvid, '');
+
+      final rich = BiliUpSpaceService.arcToSearchVideoItem(
+        _makeArc(
+          aid: 123456,
+          title: '完整字段视频',
+          pubdate: 1750000000,
+          mid: 100,
+          authorName: 'UP甲',
+          firstCid: 998877,
+          tag: '',
+          tags: const ['科技', '评测'],
+          uri: 'bilibili://video/123456',
+          redirectUrl: 'https://www.bilibili.com/bangumi/play/ep1',
+          ugcPay: 1,
+        ),
+      );
+      expect(rich.bvid, IdUtils.av2bv(123456));
+      expect(rich.cid, 998877);
+      expect(rich.tag, '科技,评测');
+      expect(rich.arcurl, 'bilibili://video/123456');
+      expect(rich.redirectUrl, 'https://www.bilibili.com/bangumi/play/ep1');
+      expect(rich.isCharging, isTrue);
+      expect(BiliFilterEngine.isChargingVideo(rich), isTrue);
+
+      final badgeCharging = BiliUpSpaceService.arcToSearchVideoItem(
+        _makeArc(
+          aid: 123457,
+          title: '徽标充电视频',
+          pubdate: 1750000000,
+          mid: 100,
+          authorName: 'UP甲',
+          tag: '数码',
+          redirectUrl: 'https://www.bilibili.com/bangumi/play/ep2',
+          badges: const ['充电专属'],
+        ),
+      );
+      expect(badgeCharging.tag, '数码');
+      expect(
+        badgeCharging.arcurl,
+        'https://www.bilibili.com/bangumi/play/ep2',
+      );
+      expect(badgeCharging.isCharging, isTrue);
+      expect(BiliFilterEngine.isChargingVideo(badgeCharging), isTrue);
     });
   });
 
@@ -368,6 +661,230 @@ void main() {
       // 超长片(1002)被 0-10分钟 时长过滤；剩余 3 条按 pubdate 严格倒序排列
       expect(ctr.items.map((e) => e.aid), [2001, 1001, 2002]);
       expect(ctr.items.first.stat.like, 9000);
+      ctr.onClose();
+    });
+
+    test('首屏 gRPC 报错暴露 Error(errMsg) 而非吞成空 Success，且保留风控码', () async {
+      final upChannel = BiliFeedChannel(
+        id: 'up_err',
+        name: '报错测试',
+        channelTypeName: BiliFeedChannelType.upSpace.name,
+      );
+      await BiliFeedStorage.saveChannels([upChannel]);
+      await BiliFeedStorage.saveRules([
+        BiliFeedRule(id: 'r_err', keyword: 'UP甲', upMid: 100, order: 0),
+      ], channelId: upChannel.id);
+
+      BiliUpSpaceService.debugSpaceArchiveFetcher = ({
+        required int mid,
+        required int pn,
+        required int ps,
+      }) async => const Error(null, code: -352);
+
+      final ctr = BiliFeedController(channelId: upChannel.id)
+        ..debugShowToast = (_) {}
+        ..onInit();
+      await ctr.debugDiskHydrationFuture;
+      await _waitForControllerIdle(ctr);
+
+      expect(ctr.loadingState.value, isA<Error>());
+      expect((ctr.loadingState.value as Error).errMsg, contains('-352'));
+      ctr.onClose();
+    });
+
+    test('客户端时长筛选支持首屏跨多轮深扫，且 rawCount==0 不递增 currentPage', () async {
+      final upChannel = BiliFeedChannel(
+        id: 'up_deep_scan',
+        name: '深扫',
+        channelTypeName: BiliFeedChannelType.upSpace.name,
+        durationTypeName: VideoDurationType.hourPlus.name,
+      );
+      await BiliFeedStorage.saveChannels([upChannel]);
+      await BiliFeedStorage.saveRules([
+        BiliFeedRule(id: 'r_scan', keyword: 'UP长片', upMid: 300, order: 0),
+      ], channelId: upChannel.id);
+
+      final seenPages = <int>[];
+      BiliUpSpaceService.debugSpaceArchiveFetcher = ({
+        required int mid,
+        required int pn,
+        required int ps,
+      }) async {
+        seenPages.add(pn);
+        if (pn <= 4) {
+          return Success(
+            SearchArchiveReply(
+              total: Int64(200),
+              archives: [
+                _makeArc(
+                  aid: 3000 + pn,
+                  title: '短片$pn',
+                  pubdate: 1750001000 - pn * 100,
+                  mid: 300,
+                  authorName: 'UP长片',
+                  duration: 300,
+                ),
+              ],
+            ),
+          );
+        }
+        if (pn == 5) {
+          return Success(
+            SearchArchiveReply(
+              total: Int64(200),
+              archives: [
+                _makeArc(
+                  aid: 3999,
+                  title: '超长精品课',
+                  pubdate: 1750000100,
+                  mid: 300,
+                  authorName: 'UP长片',
+                  duration: 4200,
+                ),
+              ],
+            ),
+          );
+        }
+        return Success(SearchArchiveReply(total: Int64(200), archives: []));
+      };
+
+      final ctr = BiliFeedController(channelId: upChannel.id)
+        ..debugShowToast = (_) {}
+        ..onInit();
+      await ctr.debugDiskHydrationFuture;
+      await _waitForControllerIdle(ctr);
+
+      expect(seenPages, containsAll(<int>[1, 2, 3, 4, 5]));
+      expect(ctr.items.map((e) => e.aid), [3999]);
+
+      // 继续触底遇到 rawCount == 0 时，应结束翻页且不再递增 currentPage
+      final pageBeforeEmpty =
+          BiliFeedStorage.getRules(channelId: upChannel.id).single.currentPage;
+      await ctr.onLoadMore();
+      expect(ctr.hasMore.value, isFalse);
+      final pageAfterEmpty =
+          BiliFeedStorage.getRules(channelId: upChannel.id).single.currentPage;
+      expect(pageAfterEmpty, pageBeforeEmpty);
+      ctr.onClose();
+    });
+
+    test('Step 5b 多 UP 补位 Round-Robin 均摊，同时过滤黑名单、充电与课堂视频', () async {
+      final upChannel = BiliFeedChannel(
+        id: 'up_fair',
+        name: '均摊',
+        channelTypeName: BiliFeedChannelType.upSpace.name,
+      );
+      await BiliFeedStorage.saveChannels([upChannel]);
+      await BiliFeedStorage.saveRules([
+        BiliFeedRule(id: 'r1', keyword: 'UP空', upMid: 101, order: 0),
+        BiliFeedRule(id: 'r2', keyword: 'UP二', upMid: 102, order: 1),
+        BiliFeedRule(id: 'r3', keyword: 'UP三', upMid: 103, order: 2),
+      ], channelId: upChannel.id);
+
+      // 将 UP二 第 1 条视频加入单视频黑名单
+      await BiliVideoBlacklistService.add(IdUtils.av2bv(20001));
+
+      BiliUpSpaceService.debugSpaceArchiveFetcher = ({
+        required int mid,
+        required int pn,
+        required int ps,
+      }) async {
+        if (mid == 101) {
+          return Success(SearchArchiveReply(total: Int64(0), archives: []));
+        }
+        final baseAid = mid == 102 ? 20000 : 30000;
+        final author = mid == 102 ? 'UP二' : 'UP三';
+        if (pn == 1) {
+          return Success(
+            SearchArchiveReply(
+              total: Int64(40),
+              archives: [
+                if (mid == 102) ...[
+                  // 黑名单视频
+                  _makeArc(
+                    aid: 20001,
+                    title: '被拉黑视频',
+                    pubdate: 1750009999,
+                    mid: 102,
+                    authorName: author,
+                  ),
+                  // 充电视频（ugcPay）
+                  _makeArc(
+                    aid: 20002,
+                    title: '付费充电视频',
+                    pubdate: 1750009998,
+                    mid: 102,
+                    authorName: author,
+                    ugcPay: 1,
+                  ),
+                  // 充电视频（badges）
+                  _makeArc(
+                    aid: 20003,
+                    title: '徽标充电视频',
+                    pubdate: 1750009997,
+                    mid: 102,
+                    authorName: author,
+                    badges: const ['充电专属'],
+                  ),
+                  // 课堂视频
+                  _makeArc(
+                    aid: 20004,
+                    title: '付费课堂',
+                    pubdate: 1750009996,
+                    mid: 102,
+                    authorName: author,
+                    isPugv: true,
+                  ),
+                ],
+                for (int i = 0; i < 6; i++)
+                  _makeArc(
+                    aid: baseAid + 10 + i,
+                    title: '${author}_p1_$i',
+                    pubdate: 1750005000 - i * 10 - (mid == 103 ? 5 : 0),
+                    mid: mid,
+                    authorName: author,
+                  ),
+              ],
+            ),
+          );
+        }
+        return Success(
+          SearchArchiveReply(
+            total: Int64(40),
+            archives: [
+              for (int i = 0; i < 6; i++)
+                _makeArc(
+                  aid: baseAid + 100 + i,
+                  title: '${author}_p2_$i',
+                  pubdate: 1750001000 - i * 10 - (mid == 103 ? 5 : 0),
+                  mid: mid,
+                  authorName: author,
+                ),
+            ],
+          ),
+        );
+      };
+
+      final ctr = BiliFeedController(channelId: upChannel.id)
+        ..debugShowToast = (_) {}
+        ..onInit();
+      await ctr.debugDiskHydrationFuture;
+      await _waitForControllerIdle(ctr);
+
+      // 总计 15 条，且剔除了黑名单/充电/课堂视频
+      expect(ctr.items.length, 15);
+      final aids = ctr.items.map((e) => e.aid).toSet();
+      expect(aids, isNot(contains(20001)));
+      expect(aids, isNot(contains(20002)));
+      expect(aids, isNot(contains(20003)));
+      expect(aids, isNot(contains(20004)));
+
+      // Step 5b 轮转均摊：UP二 与 UP三 均获得 7~8 条，不存在单个 UP 垄断剩余名额
+      final up2Count = ctr.items.where((e) => e.owner.mid == 102).length;
+      final up3Count = ctr.items.where((e) => e.owner.mid == 103).length;
+      expect(up2Count, inInclusiveRange(7, 8));
+      expect(up3Count, inInclusiveRange(7, 8));
+      expect(up2Count + up3Count, 15);
       ctr.onClose();
     });
   });
@@ -482,6 +999,192 @@ void main() {
         await GStorage.setting.flush();
         await GStorage.localCache.flush();
       });
+    });
+
+    testWidgets('UP 主设置页筛选副标题省略分区、增量开关不置位 needReload，且窄屏键盘弹窗无溢出并支持空提交取消在途搜索', (
+      tester,
+    ) async {
+      final upCh = BiliFeedChannel(
+        id: 'up_ui_reg',
+        name: '追更',
+        channelTypeName: BiliFeedChannelType.upSpace.name,
+      );
+      await tester.runAsync(() async {
+        await BiliFeedStorage.saveChannels([upCh]);
+        await BiliFeedStorage.saveRules([
+          BiliFeedRule(
+            id: 'up_r1',
+            keyword: '已有UP',
+            upMid: 946974,
+            enabled: true,
+            order: 0,
+          ),
+        ], channelId: upCh.id);
+      });
+
+      // 在 runAsync 中注册并完成控制器异步水合，避免真实磁盘 I/O 卡住 fakeAsync
+      late BiliFeedController ctr;
+      await tester.runAsync(() async {
+        ctr = BiliFeedController(channelId: upCh.id)
+          ..debugShowToast = (_) {}
+          ..debugFetchBatch =
+              ({
+                required requestType,
+                required epoch,
+                required isCancelled,
+              }) async => const [];
+        Get.put<BiliFeedController>(ctr, tag: 'curated_${upCh.id}');
+        await ctr.debugDiskHydrationFuture;
+        await _waitForControllerIdle(ctr);
+      });
+      expect(ctr.needReload, isFalse);
+
+      // 校验纯函数副标题同样省略分区
+      expect(
+        VideoSearchFilterSelection.empty.summaryText(includeZone: false),
+        '不限 · 全部时长',
+      );
+      expect(
+        VideoSearchFilterSelection.empty.summaryText(includeZone: true),
+        '不限 · 全部时长 · 全部',
+      );
+
+      final pendingSearch = Completer<LoadingState<SearchUserData>>();
+      BiliUpSpaceService.debugSearchUserFetcher = (kw) => pendingSearch.future;
+
+      final overflowErrors = <FlutterErrorDetails>[];
+      final oldOnError = FlutterError.onError;
+      FlutterError.onError = overflowErrors.add;
+      addTearDown(() {
+        FlutterError.onError = oldOnError;
+      });
+
+      await tester.binding.setSurfaceSize(const Size(360, 600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) {
+            final smart = FlutterSmartDialog.init()(context, child);
+            return MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                viewInsets: const EdgeInsets.only(bottom: 320),
+              ),
+              child: smart,
+            );
+          },
+          home: BiliFeedSettingPage(
+            channelId: upCh.id,
+            channelName: upCh.name,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 1. UP 主频道「内容筛选」副标题省略分区段
+      expect(find.text('不限 · 全部时长'), findsOneWidget);
+      expect(find.text('不限 · 全部时长 · 全部'), findsNothing);
+
+      // 2. 增量开关 UP 主不提前置位 controller.needReload
+      await tester.tap(find.byType(Switch).last);
+      await flushHiveAndPump(tester);
+      expect(ctr.needReload, isFalse);
+
+      // 3. 360x600 + 320dp 键盘下打开「添加 UP 主」弹窗不发生 RenderFlex overflow
+      await tester.tap(find.text('添加 UP 主'));
+      await tester.pumpAndSettle();
+      expect(find.text('添加 UP 主'), findsWidgets);
+
+      // 4. 发起在途搜索后，空提交（TextInputAction.search）应递增 seq 取消在途响应
+      await tester.enterText(find.byType(TextField), '影视飓风');
+      await tester.tap(find.text('搜索'));
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), '   ');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+
+      // 在途请求迟到返回时，不应渲染过期的搜索结果
+      pendingSearch.complete(
+        Success(
+          SearchUserData(
+            list: [
+              SearchUserItemModel(
+                mid: 777,
+                uname: '迟到结果UP',
+                upic: '',
+                fans: 100,
+                videos: 5,
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('迟到结果UP'), findsNothing);
+      expect(overflowErrors, isEmpty);
+
+      // 关闭弹窗并移除已注册控制器，再释放页面，避免 dispose 触发 fakeAsync 下的真实磁盘写盘
+      await tester.tap(find.byTooltip('关闭'));
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        Get.delete<BiliFeedController>(
+          tag: 'curated_${upCh.id}',
+          force: true,
+        );
+      });
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 3));
+      await flushHiveAndPump(tester);
+      await tester.runAsync(() async {
+        await GStorage.setting.flush();
+        await GStorage.localCache.flush();
+      });
+    });
+
+    testWidgets('点击外部遮罩可关闭选推内容筛选弹窗并返回 null，不保存草稿更改', (
+      tester,
+    ) async {
+      VideoSearchFilterSelection? sheetResult = const VideoSearchFilterSelection(
+        durationType: VideoDurationType.hour,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () async {
+                    sheetResult = await showBiliFeedSearchFilterSheet(
+                      context,
+                      initialSelection: VideoSearchFilterSelection.empty,
+                      showZoneFilter: false,
+                    );
+                  },
+                  child: const Text('打开筛选'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('打开筛选'));
+      await tester.pumpAndSettle();
+      expect(find.text('内容筛选'), findsOneWidget);
+      expect(find.text('内容分区'), findsNothing);
+
+      // 修改草稿选项后点击顶部外部遮罩，应直接关闭且返回 null
+      await tester.tap(find.text('0-10分钟'));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      expect(find.text('内容筛选'), findsNothing);
+      expect(sheetResult, isNull);
     });
   });
 }
