@@ -1201,7 +1201,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
               ],
             ),
           ),
-          if (_isUpSpaceChannel && rules.isEmpty)
+          if (rules.isEmpty)
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.symmetric(
@@ -1212,13 +1212,15 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      Icons.person_add_alt_1_outlined,
+                      _isUpSpaceChannel
+                          ? Icons.person_add_alt_1_outlined
+                          : Icons.playlist_add_rounded,
                       size: 40,
                       color: colorScheme.outline,
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      '尚未添加 UP 主',
+                      _isUpSpaceChannel ? '尚未添加 UP 主' : '尚未添加规则',
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w500,
@@ -1227,7 +1229,9 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      '点击右下角「添加 UP 主」搜索并点选头像，直连拉取其全量投稿',
+                      _isUpSpaceChannel
+                          ? '点击右下角「添加 UP 主」搜索并点选头像，直连拉取其全量投稿'
+                          : '点击右下角「添加规则」配置关键词、#标签或 @UP主 筛选',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 13,
@@ -1261,24 +1265,18 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
                     vertical: 4,
                   ),
                   child: ListTile(
-                    contentPadding: const EdgeInsets.fromLTRB(10, 0, 6, 0),
-                    horizontalTitleGap: 10,
-                    visualDensity: VisualDensity.compact,
                     leading: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         ReorderableDragStartListener(
                           index: index,
-                          child: const Icon(
-                            Icons.drag_indicator_rounded,
-                            size: 20,
-                          ),
+                          child: const Icon(Icons.drag_indicator_rounded),
                         ),
-                        const SizedBox(width: 6),
+                        const SizedBox(width: 8),
                         _buildUpAvatar(
                           rule.upFace,
                           colorScheme,
-                          size: 34,
+                          size: 36,
                           dimmed: !rule.enabled,
                         ),
                       ],
@@ -1309,32 +1307,21 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Transform.scale(
-                          scale: 0.8,
-                          child: Switch(
-                            materialTapTargetSize:
-                                MaterialTapTargetSize.shrinkWrap,
-                            value: rule.enabled,
-                            onChanged: (val) {
-                              rule.enabled = val;
-                              if (val) {
-                                rule.currentPage = 1;
-                              }
-                              _saveRules();
-                              setState(() {});
-                            },
-                          ),
+                        Switch(
+                          value: rule.enabled,
+                          onChanged: (val) {
+                            rule.enabled = val;
+                            if (val) {
+                              rule.currentPage = 1;
+                            }
+                            _saveRules();
+                            setState(() {});
+                          },
                         ),
                         IconButton(
                           tooltip: '删除',
                           icon: const Icon(Icons.delete_outline, size: 20),
                           color: colorScheme.error,
-                          visualDensity: VisualDensity.compact,
-                          padding: const EdgeInsets.all(6),
-                          constraints: const BoxConstraints(
-                            minWidth: 34,
-                            minHeight: 34,
-                          ),
                           onPressed: () => _deleteRule(index),
                         ),
                       ],
