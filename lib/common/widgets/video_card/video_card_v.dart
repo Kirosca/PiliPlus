@@ -281,18 +281,16 @@ class VideoCardV extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 4),
-          Text.rich(
+          OpticallyCenteredText(
+            DateFormatUtils.dateFormat(
+              videoItem.pubdate,
+              short: shortFormat,
+              long: longFormat,
+            ),
             maxLines: 1,
-            TextSpan(
-              style: TextStyle(
-                fontSize: theme.textTheme.labelSmall!.fontSize,
-                color: theme.colorScheme.outline.withValues(alpha: 0.8),
-              ),
-              text: DateFormatUtils.dateFormat(
-                videoItem.pubdate,
-                short: shortFormat,
-                long: longFormat,
-              ),
+            style: TextStyle(
+              fontSize: theme.textTheme.labelSmall!.fontSize,
+              color: theme.colorScheme.outline.withValues(alpha: 0.8),
             ),
           ),
           const SizedBox(width: 2),
