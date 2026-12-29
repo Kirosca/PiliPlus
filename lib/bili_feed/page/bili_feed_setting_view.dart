@@ -499,21 +499,8 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
     SmartDialog.dismiss(tag: 'feed_rule_reset_undo');
     _flushPendingChanges();
 
-    // 等顶层规则页退场露出首页后，再以柔和动效模拟人手滑至目标选推 Tab
-    final currentRoute = ModalRoute.of(context);
-    Duration animationDelay = Duration.zero;
-    if (currentRoute != null) {
-      final reverseMs = currentRoute.reverseTransitionDuration.inMilliseconds;
-      if (reverseMs > 0) {
-        final halfMs = reverseMs ~/ 2;
-        animationDelay = Duration(milliseconds: halfMs > 120 ? 120 : halfMs);
-      }
-    }
-
     final result = HomeController.jumpToCuratedChannelFromAnywhere(
       widget.channelId,
-      animate: true,
-      animationDelay: animationDelay,
     );
     if (!result.isSuccess) {
       SmartDialog.showToast(result.message);

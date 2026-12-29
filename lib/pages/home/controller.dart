@@ -48,10 +48,6 @@ class HomeController extends GetxController
   late int lateCheckSearchAt = 0;
 
   late final ScrollController _emptyScrollController = ScrollController();
-  Timer? _pendingTabJumpTimer;
-
-  static const Duration _curatedJumpAnimDuration = Duration(milliseconds: 420);
-  static const Curve _curatedJumpAnimCurve = Curves.easeOutCubic;
 
   bool get isEmptyTabs => tabEntries.isEmpty;
 
@@ -201,14 +197,8 @@ class HomeController extends GetxController
     WidgetsBinding.instance.addPostFrameCallback((_) => oldController.dispose());
   }
 
-  /// 切换到首页对应的选推频道 Tab（必要时先热同步 Tab 列表并切回首页主导航）
-  /// 默认使用柔和的 `easeOutCubic` 滑屏动效模拟人手切换；可通过 [animationDelay]
-  /// 与页面退场动画衔接，让用户在退回首页时清晰看到顺滑切过去的动态过程。
-  CuratedChannelJumpResult jumpToCuratedChannel(
-    String channelId, {
-    bool animate = true,
-    Duration animationDelay = Duration.zero,
-  }) {
+  /// 切换到首页对应的选推频道 Tab（必要时先热同步 Tab 列表并切回首页主导航，直接定位到位）
+  CuratedChannelJumpResult jumpToCuratedChannel(String channelId) {
     if (!_isCuratedTabEnabledInHome()) {
       return CuratedChannelJumpResult.curatedTabHidden;
     }
@@ -227,8 +217,7 @@ class HomeController extends GetxController
       (e) => e.type == HomeTabType.curated && e.channelId == channelId,
     );
     if (targetIdx < 0) {
-      // 若需开启动效，则热重载时保留原选中 Tab 作为滑动起点
-      reloadTabs(targetEntryKey: animate ? null : 'curated_$channelId');
+      reloadTabs(targetEntryKey: 'curated_$channelId');
       targetIdx = tabEntries.indexWhere(
         (e) => e.type == HomeTabType.curated && e.channelId == channelId,
       );
@@ -245,80 +234,36 @@ class HomeController extends GetxController
       mainCtr.barOffset?.value = 0.0;
     }
 
-    _pendingTabJumpTimer?.cancel();
-    _pendingTabJumpTimer = null;
-
-    if (tabController.index == targetIdx) {
-      if (activeTabIndex.value != targetIdx) {
-        activeTabIndex.value = targetIdx;
-      }
-      return CuratedChannelJumpResult.success;
-    }
-
-    if (!animate) {
-      tabController.index = targetIdx;
-      if (activeTabIndex.value != targetIdx) {
-        activeTabIndex.value = targetIdx;
-      }
-      return CuratedChannelJumpResult.success;
-    }
-
-    void runAnimatedSwitch() {
-      if (isClosed) return;
-      final idx = tabEntries.indexWhere(
-        (e) => e.type == HomeTabType.curated && e.channelId == channelId,
-      );
-      if (idx < 0 || idx >= tabController.length) return;
-      if (tabController.index == idx) return;
-      tabController.animateTo(
-        idx,
-        duration: _curatedJumpAnimDuration,
-        curve: _curatedJumpAnimCurve,
-      );
-    }
-
-    if (animationDelay > Duration.zero) {
-      _pendingTabJumpTimer = Timer(animationDelay, () {
-        _pendingTabJumpTimer = null;
-        runAnimatedSwitch();
-      });
-    } else {
-      runAnimatedSwitch();
+    if (tabController.index != targetIdx) {
+      // 直接通过新 TabController(initialIndex: targetIdx) 触发 TabBarView.didUpdateWidget 的
+      // _jumpToPage(targetIdx) 真正 0ms 瞬切，避免 `tabController.index = targetIdx` 触发
+      // Flutter TabBarView._warpToCurrentIndex() 的 300ms 补动画与子页换位闪烁。
+      reloadTabs(targetEntryKey: 'curated_$channelId');
+    } else if (activeTabIndex.value != targetIdx) {
+      activeTabIndex.value = targetIdx;
     }
     return CuratedChannelJumpResult.success;
   }
 
   /// 从任意页面直达首页对应选推 Tab（兼容默认页非首页导致 HomeController 尚未初始化的场景）
   static CuratedChannelJumpResult jumpToCuratedChannelFromAnywhere(
-    String channelId, {
-    bool animate = true,
-    Duration animationDelay = Duration.zero,
-  }) {
+    String channelId,
+  ) {
     if (Get.isRegistered<MainController>()) {
       final mainCtr = Get.find<MainController>();
       if (!mainCtr.navigationBars.contains(NavigationBarType.home)) {
         return CuratedChannelJumpResult.homeNavHidden;
       }
-      return mainCtr.homeController.jumpToCuratedChannel(
-        channelId,
-        animate: animate,
-        animationDelay: animationDelay,
-      );
+      return mainCtr.homeController.jumpToCuratedChannel(channelId);
     }
     if (Get.isRegistered<HomeController>()) {
-      return Get.find<HomeController>().jumpToCuratedChannel(
-        channelId,
-        animate: animate,
-        animationDelay: animationDelay,
-      );
+      return Get.find<HomeController>().jumpToCuratedChannel(channelId);
     }
     return CuratedChannelJumpResult.homeUnavailable;
   }
 
   @override
   void dispose() {
-    _pendingTabJumpTimer?.cancel();
-    _pendingTabJumpTimer = null;
     tabController.removeListener(_onTabChanged);
     tabController.dispose();
     _emptyScrollController.dispose();
