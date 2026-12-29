@@ -7,6 +7,7 @@ import 'package:PiliPlus/models/common/search/search_type.dart';
 import 'package:PiliPlus/models/search/result.dart';
 import 'package:PiliPlus/pages/search_panel/video/widgets/video_search_filter_sheet.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
+import 'package:PiliPlus/utils/em.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:fixnum/fixnum.dart' show Int64;
 import 'package:flutter/foundation.dart';
@@ -102,6 +103,12 @@ abstract final class BiliUpSpaceService {
     return Error(fallback);
   }
 
+  static String _sanitizeSearchText(String? raw) {
+    if (raw == null || raw.isEmpty) return '';
+    final stripped = raw.replaceAll(_htmlTagRe, '');
+    return Em.parseHtml(stripped).replaceAll('&#39;', "'").trim();
+  }
+
   /// 规范化 UP 主头像 URL（补齐协议头，避免 `//i0.hdslb.com/...` 加载失败）
   static String normalizeFaceUrl(String? raw) {
     final trimmed = raw?.trim() ?? '';
@@ -137,7 +144,7 @@ abstract final class BiliUpSpaceService {
       for (final user in list) {
         final mid = user.mid;
         if (mid == null || mid <= 0 || !seenMids.add(mid)) continue;
-        final name = (user.uname ?? '').replaceAll(_htmlTagRe, '').trim();
+        final name = _sanitizeSearchText(user.uname);
         if (name.isEmpty) continue;
         candidates.add(
           BiliUpSearchCandidate(
@@ -146,7 +153,7 @@ abstract final class BiliUpSpaceService {
             face: normalizeFaceUrl(user.upic),
             fans: user.fans ?? 0,
             videos: user.videos ?? 0,
-            sign: (user.usign ?? '').trim(),
+            sign: _sanitizeSearchText(user.usign),
           ),
         );
       }
@@ -160,9 +167,21 @@ abstract final class BiliUpSpaceService {
   static SearchVideoItemModel arcToSearchVideoItem(Arc item) {
     final arc = item.archive;
     final aid = arc.aid.toInt();
-    final bvid = IdUtils.av2bv(aid);
+    final bvid = aid > 0 ? IdUtils.av2bv(aid) : '';
     final durationSec = arc.duration.toInt();
-    return SearchVideoItemModel.fromJson({
+    final firstCid = arc.firstCid.toInt();
+    final rawTag = arc.tag.trim();
+    final tag = rawTag.isNotEmpty
+        ? rawTag
+        : arc.tags.where((t) => t.trim().isNotEmpty).join(',');
+    final uri = item.uri.trim();
+    final redirectUrl = arc.redirectUrl.trim();
+    final arcurl = uri.isNotEmpty ? uri : redirectUrl;
+    final bool isCharging =
+        arc.rights.arcPay == 1 ||
+        arc.rights.ugcPay == 1 ||
+        item.badges.any((b) => b.contains('充电'));
+    final model = SearchVideoItemModel.fromJson({
       'id': aid,
       'aid': aid,
       'bvid': bvid,
@@ -173,6 +192,8 @@ abstract final class BiliUpSpaceService {
       'senddate': arc.ctime.toInt(),
       'duration': DurationUtils.formatDuration(durationSec),
       'typename': arc.typeName,
+      if (tag.isNotEmpty) 'tag': tag,
+      if (arcurl.isNotEmpty) 'arcurl': arcurl,
       'mid': arc.author.mid.toInt(),
       'author': arc.author.name,
       'upic': arc.author.face,
@@ -182,8 +203,15 @@ abstract final class BiliUpSpaceService {
       'review': arc.stat.reply,
       'like': arc.stat.like,
       'type': item.isPugv ? 'ketang' : 'video',
-      'is_charging_arc': arc.rights.arcPay == 1,
+      'is_charging_arc': isCharging,
     })..duration = durationSec;
+    if (firstCid > 0) {
+      model.cid = firstCid;
+    }
+    if (redirectUrl.isNotEmpty) {
+      model.redirectUrl = redirectUrl;
+    }
+    return model;
   }
 
   /// 对单页空间投稿执行发布时间区间过滤，并判断是否已越过 `pubBegin` 下界
