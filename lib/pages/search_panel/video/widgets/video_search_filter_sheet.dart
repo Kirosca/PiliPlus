@@ -59,13 +59,18 @@ class VideoSearchFilterSelection {
   );
 
   /// 简洁筛选摘要文案
-  String get summary => VideoSearchFilterHelper.buildFilterSummary(
-    pubTimeType: normalizedPubTimeType,
-    customBegin: isCustomPubTime ? customBegin : null,
-    customEnd: isCustomPubTime ? customEnd : null,
-    durationType: durationType,
-    zoneType: zoneType,
-  );
+  String get summary => summaryText();
+
+  /// 简洁筛选摘要文案；[includeZone] 为 `false` 时省略分区维度（如 UP 主空间直连频道）
+  String summaryText({bool includeZone = true}) =>
+      VideoSearchFilterHelper.buildFilterSummary(
+        pubTimeType: normalizedPubTimeType,
+        customBegin: isCustomPubTime ? customBegin : null,
+        customEnd: isCustomPubTime ? customEnd : null,
+        durationType: durationType,
+        zoneType: includeZone ? zoneType : VideoZoneType.all,
+        includeZone: includeZone,
+      );
 
   Map<String, dynamic> toJson() {
     final normalizedPub = normalizedPubTimeType;
@@ -373,23 +378,25 @@ abstract final class VideoSearchFilterHelper {
     return tags;
   }
 
-  /// 构建筛选摘要文案；无激活项返回 `'不限 · 全部时长 · 全部'`，有激活项用 `' · '` 拼接
+  /// 构建筛选摘要文案；无激活项默认返回 `'不限 · 全部时长 · 全部'`
+  /// （[includeZone] 为 `false` 时返回 `'不限 · 全部时长'`），有激活项用 `' · '` 拼接
   static String buildFilterSummary({
     VideoPubTimeType? pubTimeType,
     DateTime? customBegin,
     DateTime? customEnd,
     VideoDurationType? durationType,
     VideoZoneType? zoneType,
+    bool includeZone = true,
   }) {
     final tags = buildActiveFilterTags(
       pubTimeType: pubTimeType,
       customBegin: customBegin,
       customEnd: customEnd,
       durationType: durationType,
-      zoneType: zoneType,
+      zoneType: includeZone ? zoneType : null,
     );
     if (tags.isEmpty) {
-      return '不限 · 全部时长 · 全部';
+      return includeZone ? '不限 · 全部时长 · 全部' : '不限 · 全部时长';
     }
     return tags.join(' · ');
   }

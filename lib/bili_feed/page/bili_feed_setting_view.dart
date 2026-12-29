@@ -1176,7 +1176,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
                   ),
                   title: const Text('内容筛选'),
                   subtitle: Text(
-                    _searchFilter.summary,
+                    _searchFilter.summaryText(includeZone: !_isUpSpaceChannel),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -1261,18 +1261,24 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
                     vertical: 4,
                   ),
                   child: ListTile(
+                    contentPadding: const EdgeInsets.fromLTRB(10, 0, 6, 0),
+                    horizontalTitleGap: 10,
+                    visualDensity: VisualDensity.compact,
                     leading: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         ReorderableDragStartListener(
                           index: index,
-                          child: const Icon(Icons.drag_indicator_rounded),
+                          child: const Icon(
+                            Icons.drag_indicator_rounded,
+                            size: 20,
+                          ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 6),
                         _buildUpAvatar(
                           rule.upFace,
                           colorScheme,
-                          size: 36,
+                          size: 34,
                           dimmed: !rule.enabled,
                         ),
                       ],
@@ -1292,6 +1298,8 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
                     subtitle: rule.upMid != null
                         ? Text(
                             'UID: ${rule.upMid}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 11.5,
                               color: colorScheme.onSurfaceVariant,
@@ -1301,20 +1309,32 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Switch(
-                          value: rule.enabled,
-                          onChanged: (val) {
-                            rule.enabled = val;
-                            if (val) {
-                              rule.currentPage = 1;
-                            }
-                            _saveRules();
-                            setState(() {});
-                          },
+                        Transform.scale(
+                          scale: 0.8,
+                          child: Switch(
+                            materialTapTargetSize:
+                                MaterialTapTargetSize.shrinkWrap,
+                            value: rule.enabled,
+                            onChanged: (val) {
+                              rule.enabled = val;
+                              if (val) {
+                                rule.currentPage = 1;
+                              }
+                              _saveRules();
+                              setState(() {});
+                            },
+                          ),
                         ),
                         IconButton(
+                          tooltip: '删除',
                           icon: const Icon(Icons.delete_outline, size: 20),
                           color: colorScheme.error,
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.all(6),
+                          constraints: const BoxConstraints(
+                            minWidth: 34,
+                            minHeight: 34,
+                          ),
                           onPressed: () => _deleteRule(index),
                         ),
                       ],
