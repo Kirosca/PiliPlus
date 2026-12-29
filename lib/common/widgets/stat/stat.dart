@@ -114,6 +114,8 @@ class StatWidget extends StatelessWidget {
   final dynamic value;
   final Color? color;
   final double iconSize;
+  final Offset iconOffset;
+  final Offset textOffset;
 
   const StatWidget({
     super.key,
@@ -121,6 +123,8 @@ class StatWidget extends StatelessWidget {
     required this.value,
     this.color,
     this.iconSize = 13,
+    this.iconOffset = Offset.zero,
+    this.textOffset = Offset.zero,
   });
 
   @override
@@ -128,20 +132,28 @@ class StatWidget extends StatelessWidget {
     Color color =
         this.color ??
         Theme.of(context).colorScheme.outline.withValues(alpha: 0.8);
+    Widget iconWidget = Icon(
+      type.iconData,
+      semanticLabel: type.label,
+      size: iconSize,
+      color: color,
+    );
+    if (iconOffset != Offset.zero) {
+      iconWidget = Transform.translate(offset: iconOffset, child: iconWidget);
+    }
+    Widget textWidget = OpticallyCenteredText(
+      NumUtils.numFormat(value),
+      style: TextStyle(fontSize: 12, color: color),
+    );
+    if (textOffset != Offset.zero) {
+      textWidget = Transform.translate(offset: textOffset, child: textWidget);
+    }
     return Row(
       spacing: 2,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(
-          type.iconData,
-          semanticLabel: type.label,
-          size: iconSize,
-          color: color,
-        ),
-        OpticallyCenteredText(
-          NumUtils.numFormat(value),
-          style: TextStyle(fontSize: 12, color: color),
-        ),
+        iconWidget,
+        textWidget,
       ],
     );
   }
