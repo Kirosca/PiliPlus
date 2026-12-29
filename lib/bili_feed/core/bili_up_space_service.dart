@@ -76,6 +76,32 @@ abstract final class BiliUpSpaceService {
     debugSpaceArchiveFetcher = null;
   }
 
+  /// 规范化错误文案：避免空字符串/null，并在 Release 构建仅返回 `code` 时保留错误码以支持风控识别
+  static String formatErrorMessage(
+    String? errMsg, {
+    int? code,
+    required String fallback,
+  }) {
+    final trimmed = errMsg?.trim() ?? '';
+    if (trimmed.isEmpty) {
+      return code != null ? '$fallback ($code)' : fallback;
+    }
+    if (code != null && !trimmed.contains(code.toString())) {
+      return '$trimmed ($code)';
+    }
+    return trimmed;
+  }
+
+  static Error _normalizeError(LoadingState<dynamic> res, String fallback) {
+    if (res is Error) {
+      return Error(
+        formatErrorMessage(res.errMsg, code: res.code, fallback: fallback),
+        code: res.code,
+      );
+    }
+    return Error(fallback);
+  }
+
   /// 规范化 UP 主头像 URL（补齐协议头，避免 `//i0.hdslb.com/...` 加载失败）
   static String normalizeFaceUrl(String? raw) {
     final trimmed = raw?.trim() ?? '';
@@ -127,7 +153,7 @@ abstract final class BiliUpSpaceService {
       return Success(candidates);
     }
 
-    return Error(res is Error ? res.errMsg : '搜索 UP 主失败');
+    return _normalizeError(res, '搜索 UP 主失败');
   }
 
   /// 将空间 gRPC 返回的 [Arc] 转换为通用 [SearchVideoItemModel]（保留完整 stat 以支持品质评分）
@@ -172,12 +198,8 @@ abstract final class BiliUpSpaceService {
     }
 
     final filtered = <SearchVideoItemModel>[];
-    int olderThanBeginCount = 0;
     for (final item in items) {
       final pub = item.pubdate;
-      if (pub != null && pub > 0 && pubBegin != null && pub < pubBegin) {
-        olderThanBeginCount++;
-      }
       if (VideoSearchFilterHelper.matchesPubTimeFilter(
         pubdate: pub,
         pubBegin: pubBegin,
@@ -194,8 +216,7 @@ abstract final class BiliUpSpaceService {
         items.isNotEmpty &&
         (items.last.pubdate ?? 0) > 0 &&
         items.last.pubdate! < pubBegin;
-    final bool reachedBoundary =
-        lastIsOlder && (items.length > 1 || olderThanBeginCount > 0);
+    final bool reachedBoundary = items.length > 1 && lastIsOlder;
 
     return (
       filtered: filtered,
@@ -239,6 +260,6 @@ abstract final class BiliUpSpaceService {
       );
     }
 
-    return Error(res is Error ? res.errMsg : '空间投稿请求失败');
+    return _normalizeError(res, '空间投稿请求失败');
   }
 }
