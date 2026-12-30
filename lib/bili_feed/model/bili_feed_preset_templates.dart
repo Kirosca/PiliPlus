@@ -79,13 +79,13 @@ class BiliFeedPresetTemplate {
   }
 }
 
-/// 内置 9 套开箱即用的高质量选推预设频道模板
+/// 内置 10 套开箱即用的高质量选推预设频道模板
 const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
   // 一、知识视野（5 套）
   BiliFeedPresetTemplate(
     id: 'hardcore_science',
-    name: '硬核科普',
-    description: '深度科学原理、趣味实验与硬核知识讲解，过滤低质盘点',
+    name: '科普',
+    description: '深度科学原理、趣味实验与硬核知识讲解',
     category: BiliFeedPresetCategory.knowledgeVision,
     keywords: [
       '科普 原理 -盘点',
@@ -97,8 +97,8 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
   ),
   BiliFeedPresetTemplate(
     id: 'ai_frontier',
-    name: 'AI前沿',
-    description: '大模型、Agent 工作流实测与开源 AI 工具，排除卖课培训',
+    name: 'AI',
+    description: '大模型、Agent 工作流实测与开源 AI 工具',
     category: BiliFeedPresetCategory.knowledgeVision,
     onlyCuratedQuality: false,
     keywords: [
@@ -113,7 +113,7 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
   BiliFeedPresetTemplate(
     id: 'master_class',
     name: '大师课',
-    description: 'TED 演讲、名校公开课与高质量思想演讲，排除鸡汤卖课',
+    description: 'TED 演讲、名校公开课与高质量思想演讲',
     category: BiliFeedPresetCategory.knowledgeVision,
     keywords: [
       'TED 演讲 | #TED',
@@ -137,8 +137,8 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
   ),
   BiliFeedPresetTemplate(
     id: 'finance_business',
-    name: '财经商业',
-    description: '商业分析、财经科普与理性理财，排除卖课与荐股',
+    name: '财经',
+    description: '商业分析、财经科普与理性理财',
     category: BiliFeedPresetCategory.knowledgeVision,
     keywords: [
       '商业分析 | #商业 -卖课 -认知',
@@ -148,11 +148,11 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     zoneType: VideoZoneType.knowledge,
   ),
 
-  // 二、生活治愈（4 套）
+  // 二、生活治愈（5 套）
   BiliFeedPresetTemplate(
     id: 'authentic_food',
-    name: '地道美食',
-    description: '家常菜、美食制作教程与真实探店，过滤吃播与摆拍',
+    name: '美食',
+    description: '家常菜、美食制作教程与真实探店',
     category: BiliFeedPresetCategory.lifeHealing,
     keywords: [
       '家常菜 | #家常菜 -吃播 -大胃王',
@@ -162,8 +162,8 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
   ),
   BiliFeedPresetTemplate(
     id: 'health_fitness',
-    name: '科学健身',
-    description: '力量训练、动作解析与居家跟练，过滤擦边与速成噱头',
+    name: '健身',
+    description: '力量训练、动作解析与居家跟练',
     category: BiliFeedPresetCategory.lifeHealing,
     keywords: [
       '力量训练 | #力量训练 -不良引导 -沉浸式',
@@ -174,8 +174,8 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
   ),
   BiliFeedPresetTemplate(
     id: 'music_playlist',
-    name: '音乐歌单',
-    description: '学习工作 BGM、宝藏歌单、音乐现场与高口碑翻唱',
+    name: '音乐',
+    description: '学习工作 BGM、宝藏歌单、音乐现场与翻唱',
     category: BiliFeedPresetCategory.lifeHealing,
     keywords: [
       '学习BGM | #纯音乐',
@@ -187,7 +187,7 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
   ),
   BiliFeedPresetTemplate(
     id: 'cute_pets',
-    name: '萌宠治愈',
+    name: '萌宠',
     description: '猫狗治愈日常与科学养宠经验，轻松解压陪伴',
     category: BiliFeedPresetCategory.lifeHealing,
     keywords: [
@@ -196,5 +196,16 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
       '养宠 | #养宠经验',
     ],
     zoneType: VideoZoneType.animal,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'video_podcast',
+    name: '播客',
+    description: '视频播客、深度访谈与人物思想对谈',
+    category: BiliFeedPresetCategory.lifeHealing,
+    keywords: [
+      '播客 | #视频播客',
+      '访谈 | #深度访谈',
+      '对谈 | #播客',
+    ],
   ),
 ];

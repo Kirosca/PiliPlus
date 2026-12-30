@@ -1,5 +1,6 @@
 import 'package:PiliPlus/models/common/search/video_search_type.dart';
 import 'package:PiliPlus/pages/search_panel/video/widgets/video_search_filter_sheet.dart';
+import 'package:characters/characters.dart';
 
 /// 选推频道类型：关键词选推（通用搜索）或 UP 主精选（空间 gRPC 直连）
 enum BiliFeedChannelType {
@@ -60,8 +61,11 @@ class BiliFeedChannel {
     return null;
   }
 
-  /// 频道名称最大字数（含默认频道）
-  static const int maxNameLength = 5;
+  /// 频道名称最大视觉宽度：3 个全角字符（等效 6 个半角字符，如 3 个汉字或 `AI前沿`）
+  static const int maxNameFullWidth = 3;
+
+  /// 频道名称最大半角宽度单位（1 个全角/汉字 = 2 单位，1 个半角英文/数字 = 1 单位）
+  static const int maxNameUnits = maxNameFullWidth * 2;
 
   /// 频道唯一标识（默认频道为 `'default'`，新建频道使用时间戳生成）
   final String id;
@@ -379,7 +383,7 @@ class BiliFeedChannel {
 
   Map<String, dynamic> toJson() => {
     'id': id,
-    'name': name,
+    'name': normalizeName(name),
     'enabled': enabled,
     'order': order,
     'useFilterSyntax': filterSyntaxEnabled,
@@ -411,12 +415,52 @@ class BiliFeedChannel {
         channelTypeName: _parseEnumName(json['channelTypeName']),
       );
 
-  /// 规范化频道名称：去除首尾空白、空值回退为「选推」并截断至 [maxNameLength]
+  static int _graphemeWidthUnits(String grapheme) {
+    final runes = grapheme.runes;
+    if (runes.length > 1) return 2;
+    final cp = runes.first;
+    // 基本拉丁、拉丁补充/扩展与半角片假名/符号按半角 1 单位计；
+    // 中文、全角标点、Emoji 等宽字符按全角 2 单位计。
+    if (cp <= 0x024F ||
+        (cp >= 0xFF61 && cp <= 0xFFDC) ||
+        (cp >= 0xFFE8 && cp <= 0xFFEE)) {
+      return 1;
+    }
+    return 2;
+  }
+
+  /// 计算频道名称的半角宽度单位总数
+  static int nameWidthUnits(String text) {
+    var total = 0;
+    for (final g in text.characters) {
+      total += _graphemeWidthUnits(g);
+    }
+    return total;
+  }
+
+  /// 校验频道名称是否不超过 [maxNameFullWidth] 个全角字符宽度
+  static bool isNameWithinLimit(String text) =>
+      nameWidthUnits(text) <= maxNameUnits;
+
+  /// 按 [maxNameUnits] 自动截断频道名称（按字形簇安全截断，不拆断 Emoji/代理对）
+  static String truncateName(String text) {
+    if (text.isEmpty) return text;
+    final buffer = StringBuffer();
+    var used = 0;
+    for (final g in text.characters) {
+      final w = _graphemeWidthUnits(g);
+      if (used + w > maxNameUnits) break;
+      buffer.write(g);
+      used += w;
+    }
+    return buffer.toString();
+  }
+
+  /// 规范化频道名称：去除首尾空白、空值回退为「选推」并自动截断至 3 全角以内
   static String normalizeName(String? raw) {
     final name = raw?.trim() ?? '';
     if (name.isEmpty) return '选推';
-    return name.length > maxNameLength
-        ? name.substring(0, maxNameLength)
-        : name;
+    final truncated = truncateName(name).trim();
+    return truncated.isEmpty ? '选推' : truncated;
   }
 }

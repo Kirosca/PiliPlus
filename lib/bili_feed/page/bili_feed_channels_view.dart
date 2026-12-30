@@ -10,6 +10,7 @@ import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/pages/home/controller.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -414,9 +415,9 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                 SmartDialog.showToast('请输入频道名称');
                 return;
               }
-              if (name.length > BiliFeedChannel.maxNameLength) {
+              if (!BiliFeedChannel.isNameWithinLimit(name)) {
                 SmartDialog.showToast(
-                  '频道名称最多 ${BiliFeedChannel.maxNameLength} 个字',
+                  '频道名称最多 ${BiliFeedChannel.maxNameFullWidth} 个汉字（英文/数字 2 个计 1 字）',
                 );
                 return;
               }
@@ -497,15 +498,21 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  TextField(
-                    controller: nameController,
-                    autofocus: true,
-                    maxLength: BiliFeedChannel.maxNameLength,
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (_) => submit(),
-                    decoration: const InputDecoration(
-                      labelText: '频道名称（显示在首页顶部）',
-                      border: OutlineInputBorder(),
+                  ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: nameController,
+                    builder: (_, value, _) => TextField(
+                      controller: nameController,
+                      autofocus: true,
+                      inputFormatters: const [_FullWidthNameInputFormatter()],
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => submit(),
+                      decoration: InputDecoration(
+                        labelText: '频道名称（显示在首页顶部）',
+                        helperText:
+                            '最多 ${BiliFeedChannel.maxNameFullWidth} 个汉字（英文/数字 2 个计 1 字）',
+                        counterText: _formatNameCounter(value.text),
+                        border: const OutlineInputBorder(),
+                      ),
                     ),
                   ),
                 ],
@@ -549,9 +556,9 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                 SmartDialog.showToast('频道名称不能为空');
                 return;
               }
-              if (newName.length > BiliFeedChannel.maxNameLength) {
+              if (!BiliFeedChannel.isNameWithinLimit(newName)) {
                 SmartDialog.showToast(
-                  '频道名称最多 ${BiliFeedChannel.maxNameLength} 个字',
+                  '频道名称最多 ${BiliFeedChannel.maxNameFullWidth} 个汉字（英文/数字 2 个计 1 字）',
                 );
                 return;
               }
@@ -576,15 +583,21 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
 
             return AlertDialog(
               title: const Text('修改频道名称'),
-              content: TextField(
-                controller: nameController,
-                autofocus: true,
-                maxLength: BiliFeedChannel.maxNameLength,
-                textInputAction: TextInputAction.done,
-                onSubmitted: (_) => submit(),
-                decoration: const InputDecoration(
-                  labelText: '频道名称（最多 5 字）',
-                  border: OutlineInputBorder(),
+              content: ValueListenableBuilder<TextEditingValue>(
+                valueListenable: nameController,
+                builder: (_, value, _) => TextField(
+                  controller: nameController,
+                  autofocus: true,
+                  inputFormatters: const [_FullWidthNameInputFormatter()],
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => submit(),
+                  decoration: InputDecoration(
+                    labelText: '频道名称',
+                    helperText:
+                        '最多 ${BiliFeedChannel.maxNameFullWidth} 个汉字（英文/数字 2 个计 1 字）',
+                    counterText: _formatNameCounter(value.text),
+                    border: const OutlineInputBorder(),
+                  ),
                 ),
               ),
               actions: [
@@ -880,7 +893,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
               child: Text(
                 '开启的频道会按顺序显示在首页顶部，点击即可单独配置规则'
-                '（名称最多 ${BiliFeedChannel.maxNameLength} 字）。',
+                '（名称最多 ${BiliFeedChannel.maxNameFullWidth} 字，英文/数字 2 个计 1 字）。',
                 style: TextStyle(
                   fontSize: 12.5,
                   color: colorScheme.onSurfaceVariant,
@@ -1238,6 +1251,44 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
         ),
       ),
     );
+  }
+
+  static String _formatNameCounter(String text) {
+    final units = BiliFeedChannel.nameWidthUnits(text);
+    final display = units.isEven ? '${units ~/ 2}' : '${units / 2}';
+    return '$display/${BiliFeedChannel.maxNameFullWidth} 字';
+  }
+}
+
+/// 限制频道名称输入不超过 3 个全角字符宽度（兼容中文输入法拼音组合）
+class _FullWidthNameInputFormatter extends TextInputFormatter {
+  const _FullWidthNameInputFormatter();
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    if (newValue.composing.isValid && !newValue.composing.isCollapsed) {
+      return newValue;
+    }
+    if (BiliFeedChannel.isNameWithinLimit(newValue.text)) {
+      return newValue;
+    }
+    final wasComposing =
+        oldValue.composing.isValid && !oldValue.composing.isCollapsed;
+    final isMultiCharEdit =
+        (newValue.text.length - oldValue.text.length).abs() > 1;
+    if (wasComposing ||
+        isMultiCharEdit ||
+        !BiliFeedChannel.isNameWithinLimit(oldValue.text)) {
+      final truncated = BiliFeedChannel.truncateName(newValue.text);
+      return TextEditingValue(
+        text: truncated,
+        selection: TextSelection.collapsed(offset: truncated.length),
+      );
+    }
+    return oldValue;
   }
 }
 

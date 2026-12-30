@@ -40,8 +40,8 @@ void main() {
   });
 
   group('选推预设频道模板库校验与持久化', () {
-    test('全部预设模板 ID 唯一、分类完整、名称符合 5 字规范且规则均非空', () {
-      expect(biliFeedPresetTemplates.length, 9);
+    test('全部预设模板 ID 唯一、分类完整、名称 2~3 字且规则均非空', () {
+      expect(biliFeedPresetTemplates.length, 10);
       final ids = <String>{};
       final names = <String>{};
       final categoryCounts = <BiliFeedPresetCategory, int>{};
@@ -51,11 +51,23 @@ void main() {
         expect(names.add(tpl.name), isTrue, reason: '重复模板名称: ${tpl.name}');
         expect(tpl.name.trim().isNotEmpty, isTrue);
         expect(
-          tpl.name.length,
-          lessThanOrEqualTo(BiliFeedChannel.maxNameLength),
-          reason: '频道名超过 5 字上限: ${tpl.name}',
+          BiliFeedChannel.isNameWithinLimit(tpl.name),
+          isTrue,
+          reason: '频道名超过 3 全角上限: ${tpl.name}',
+        );
+        expect(
+          BiliFeedChannel.nameWidthUnits(tpl.name),
+          inInclusiveRange(2, BiliFeedChannel.maxNameUnits),
+          reason: '模板名称视觉宽度应在 1~3 全角内: ${tpl.name}',
         );
         expect(tpl.description.trim().isNotEmpty, isTrue);
+        expect(
+          tpl.description.contains('排除') ||
+              tpl.description.contains('过滤') ||
+              tpl.description.contains('屏蔽'),
+          isFalse,
+          reason: '模板副标题不含负面排除描述: ${tpl.description}',
+        );
         expect(tpl.keywords.length, greaterThanOrEqualTo(3));
         for (final kw in tpl.keywords) {
           expect(kw.trim().isNotEmpty, isTrue);
@@ -64,7 +76,44 @@ void main() {
       }
 
       expect(categoryCounts[BiliFeedPresetCategory.knowledgeVision], 5);
-      expect(categoryCounts[BiliFeedPresetCategory.lifeHealing], 4);
+      expect(categoryCounts[BiliFeedPresetCategory.lifeHealing], 5);
+
+      final podcastTpl = biliFeedPresetTemplates.firstWhere(
+        (t) => t.id == 'video_podcast',
+      );
+      expect(podcastTpl.name, '播客');
+      expect(podcastTpl.category, BiliFeedPresetCategory.lifeHealing);
+      expect(podcastTpl.onlyCuratedQuality, isTrue);
+      expect(podcastTpl.zoneType, VideoZoneType.all);
+      expect(podcastTpl.pubTimeType, VideoPubTimeType.all);
+    });
+
+    test('频道名称按 3 全角（6 半角单位）校验，超长历史/导入名称自动安全截断', () async {
+      // 合法边界：3 汉字、中英混排 AI前沿/科技UP、6 位英文
+      expect(BiliFeedChannel.nameWidthUnits('大师课'), 6);
+      expect(BiliFeedChannel.nameWidthUnits('AI前沿'), 6);
+      expect(BiliFeedChannel.nameWidthUnits('科技UP'), 6);
+      expect(BiliFeedChannel.nameWidthUnits('Python'), 6);
+      expect(BiliFeedChannel.isNameWithinLimit('大师课'), isTrue);
+      expect(BiliFeedChannel.isNameWithinLimit('AI前沿'), isTrue);
+      expect(BiliFeedChannel.isNameWithinLimit('Python'), isTrue);
+
+      // 超长边界自动截断（含 Emoji 字形簇不拆断）
+      expect(BiliFeedChannel.isNameWithinLimit('影视飓风'), isFalse);
+      expect(BiliFeedChannel.normalizeName('影视飓风'), '影视飓');
+      expect(BiliFeedChannel.normalizeName('AI大模型'), 'AI大模');
+      expect(BiliFeedChannel.normalizeName('Flutter'), 'Flutte');
+      expect(BiliFeedChannel.normalizeName('🐱猫狗日常'), '🐱猫狗');
+      expect(BiliFeedChannel.normalizeName('   '), '选推');
+
+      // 历史存储在 Hive 里的 4~5 字频道名读取时自动截断兼容
+      await GStorage.setting.put('curatedFeedChannels', [
+        {'id': 'legacy_1', 'name': '硬核科普台', 'enabled': true, 'order': 0},
+        {'id': 'legacy_2', 'name': 'AI前沿', 'enabled': true, 'order': 1},
+      ]);
+      final loaded = BiliFeedStorage.getChannels();
+      expect(loaded[0].name, '硬核科');
+      expect(loaded[1].name, 'AI前沿');
     });
 
     test('预设模板生成的频道与规则持久化往返完全一致', () async {
@@ -79,7 +128,7 @@ void main() {
 
       final loadedChannel = BiliFeedStorage.getChannel('ch_ai_test');
       expect(loadedChannel, isNotNull);
-      expect(loadedChannel!.name, 'AI前沿');
+      expect(loadedChannel!.name, 'AI');
       expect(loadedChannel.curatedOnlyEnabled, isFalse);
       expect(loadedChannel.filterSyntaxEnabled, isTrue);
       expect(loadedChannel.resolvedPubTimeType, VideoPubTimeType.halfYear);
@@ -111,23 +160,23 @@ void main() {
       expect(find.text('全部'), findsOneWidget);
       expect(find.text('知识视野'), findsOneWidget);
       expect(find.text('生活治愈'), findsOneWidget);
-      expect(find.text('硬核科普'), findsOneWidget);
+      expect(find.text('科普'), findsOneWidget);
 
       await tester.tap(find.text('生活治愈'));
       await tester.pumpAndSettle();
-      expect(find.text('地道美食'), findsOneWidget);
-      expect(find.text('科学健身'), findsOneWidget);
-      expect(find.text('硬核科普'), findsNothing);
+      expect(find.text('美食'), findsOneWidget);
+      expect(find.text('健身'), findsOneWidget);
+      expect(find.text('科普'), findsNothing);
 
       await tester.tap(find.text('知识视野'));
       await tester.pumpAndSettle();
-      expect(find.text('硬核科普'), findsOneWidget);
+      expect(find.text('科普'), findsOneWidget);
       expect(find.text('大师课'), findsOneWidget);
-      expect(find.text('地道美食'), findsNothing);
+      expect(find.text('美食'), findsNothing);
 
       await tester.tap(find.text('全部'));
       await tester.pumpAndSettle();
-      expect(find.text('硬核科普'), findsOneWidget);
+      expect(find.text('科普'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();

@@ -714,7 +714,7 @@ class BiliFeedStorage {
       newChannel = BiliFeedChannel(
         id: nextChannelId,
         name: BiliFeedChannel.normalizeName(
-          rawName ?? (isUpSpace ? '导入UP' : '导入选推'),
+          rawName ?? (isUpSpace ? '导入UP' : '导入'),
         ),
         enabled: true,
         order: existingChannels.length,

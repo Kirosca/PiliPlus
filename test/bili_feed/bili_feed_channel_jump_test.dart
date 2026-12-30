@@ -482,7 +482,7 @@ void main() {
       expect(homeCtr.tabController.index, targetIdx);
     });
 
-    testWidgets('GetMaterialApp 路径：从频道管理添加地道美食模板 -> 进规则页 -> 点前往该频道正常回到首页不黑屏', (
+    testWidgets('GetMaterialApp 路径：从频道管理添加美食模板 -> 进规则页 -> 点前往该频道正常回到首页不黑屏', (
       tester,
     ) async {
       await tester.runAsync(() async {
@@ -544,7 +544,7 @@ void main() {
       await tester.tap(find.text('去频道管理'));
       await tester.pumpAndSettle();
 
-      // 打开预设模板库，切到生活治愈并添加「地道美食」
+      // 打开预设模板库，切到生活治愈并添加「美食」
       await tester.tap(find.byTooltip('预设频道模板库'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('生活治愈'));
@@ -552,7 +552,7 @@ void main() {
 
       final addFoodBtn = find.descendant(
         of: find.ancestor(
-          of: find.text('地道美食'),
+          of: find.text('美食'),
           matching: find.byType(Row),
         ),
         matching: find.text('添加'),
@@ -570,9 +570,9 @@ void main() {
       await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
 
-      // 进入「地道美食」规则管理页
-      expect(find.text('地道美食'), findsOneWidget);
-      await tester.tap(find.text('地道美食'));
+      // 进入「美食」规则管理页
+      expect(find.text('美食'), findsOneWidget);
+      await tester.tap(find.text('美食'));
       await tester.pumpAndSettle();
       expect(find.byType(BiliFeedSettingPage), findsOneWidget);
 
@@ -586,7 +586,7 @@ void main() {
       expect(observer.isCoveredByPageRoute, isFalse);
 
       final foodChannel = BiliFeedStorage.getChannels().firstWhere(
-        (c) => c.name == '地道美食',
+        (c) => c.name == '美食',
       );
       final expectedIdx = homeCtr.tabEntries.indexWhere(
         (e) => e.channelId == foodChannel.id,
