@@ -1342,30 +1342,22 @@ class BiliFeedController extends GetxController
     }
   }
 
-  /// 取消当前频道的本地最低时长筛选并持久化；
-  /// 仅当接口等效时长参数发生变化（例如 ≥60分钟 切回 不限）时才清缓存重载，否则 0 网络请求即时生效。
+  /// 取消当前频道的本地最低时长二次筛选并持久化：
+  /// 仅退回当前大档位全量（如 20-30分钟 -> 10-30分钟；UP 主频道退回不限），0 网络请求即时恢复存量视频。
   Future<void> clearMinDurationFilter() async {
     if (minDurationMinutes.value == null) return;
     minDurationMinutes.value = null;
     final ch = BiliFeedStorage.getChannel(channelId);
     if (ch == null) return;
-    final prevFp = ch.searchFilterFingerprint;
     final nextSelection = VideoSearchFilterSelection(
       pubTimeType: ch.resolvedPubTimeType,
       customBegin: ch.customPubBeginDate,
       customEnd: ch.customPubEndDate,
-      durationType: VideoDurationType.all,
+      durationType: ch.resolvedDurationType,
       minDurationMinutes: null,
       zoneType: ch.resolvedZoneType,
     );
-    final updated = await BiliFeedStorage.updateChannelSearchFilter(
-      channelId,
-      nextSelection,
-    );
-    if (updated != null && updated.searchFilterFingerprint != prevFp) {
-      await BiliFeedStorage.clearLastFeedItems(channelId: channelId);
-      await onReload();
-    }
+    await BiliFeedStorage.updateChannelSearchFilter(channelId, nextSelection);
   }
 
   /// 判断单条选推视频是否满足「精选」品级（排除常规、样本不足与预警低质）

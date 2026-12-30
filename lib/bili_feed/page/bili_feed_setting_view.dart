@@ -602,54 +602,51 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
     await BiliFeedStorage.updateChannelSortOrder(widget.channelId, value);
   }
 
-  /// 打开频道级内容筛选底部弹窗（关键词频道含分区，UP 主频道仅发布时间与内容时长）
+  /// 打开频道级内容筛选底部弹窗（关键词频道含 5 档时长/本地滑块/分区；UP 主频道仅发布时间与 0~60 本地时长滑块）
   Future<void> _editSearchFilter() async {
     final result = await showBiliFeedSearchFilterSheet(
       context,
       initialSelection: _searchFilter,
       showZoneFilter: !_isUpSpaceChannel,
+      showDurationPresets: !_isUpSpaceChannel,
     );
     if (result == null) return;
     final channelTypeName = _isUpSpaceChannel
         ? BiliFeedChannelType.upSpace.name
         : null;
-    final prevFingerprint =
-        (BiliFeedChannel(
-                id: widget.channelId,
-                name: widget.channelName,
-                channelTypeName: channelTypeName,
-              )
-              ..applySearchFilter(_searchFilter))
-            .searchFilterFingerprint;
-    final nextFingerprint =
-        (BiliFeedChannel(
-                id: widget.channelId,
-                name: widget.channelName,
-                channelTypeName: channelTypeName,
-              )
-              ..applySearchFilter(result))
-            .searchFilterFingerprint;
-    final bool requestFilterChanged = prevFingerprint != nextFingerprint;
+    final prevChannel = BiliFeedChannel(
+      id: widget.channelId,
+      name: widget.channelName,
+      channelTypeName: channelTypeName,
+    )..applySearchFilter(_searchFilter);
+    final nextChannel = BiliFeedChannel(
+      id: widget.channelId,
+      name: widget.channelName,
+      channelTypeName: channelTypeName,
+    )..applySearchFilter(result);
+    final bool requestFilterChanged =
+        prevChannel.searchFilterFingerprint !=
+        nextChannel.searchFilterFingerprint;
     final bool localMinDurChanged =
-        _searchFilter.normalizedMinDurationMinutes !=
-        result.normalizedMinDurationMinutes;
+        prevChannel.resolvedMinDurationMinutes !=
+        nextChannel.resolvedMinDurationMinutes;
     if (!requestFilterChanged && !localMinDurChanged) return;
 
     await BiliFeedStorage.updateChannelSearchFilter(widget.channelId, result);
     if (Get.isRegistered<BiliFeedController>(tag: _controllerTag)) {
       Get.find<BiliFeedController>(tag: _controllerTag)
           .minDurationMinutes
-          .value = result.normalizedMinDurationMinutes;
+          .value = nextChannel.resolvedMinDurationMinutes;
     }
-    // 仅当真正影响接口请求参数的维度（发布时间 / 接口时长档位 / 分区）变化时才重载；
-    // 单纯调整本地最低时长（如 不限 <-> 3~55分钟）直接作用于存量列表显示隐藏，0 网络请求。
+    // 仅当真正影响接口请求参数的维度（发布时间 / 原生时长档位 / 分区）变化时才重载；
+    // 单纯在当前档位内调整本地最低时长（或 UP 主频道 0~60 任意拖动）直接作用于存量列表，0 网络请求。
     if (requestFilterChanged) {
       BiliFeedRequestScheduler.instance.cancelChannel(widget.channelId);
       _hasChanged = true;
       _needFullReload = true;
     }
     if (mounted) {
-      setState(() => _searchFilter = result);
+      setState(() => _searchFilter = nextChannel.searchFilterSelection);
     }
   }
 
@@ -1205,7 +1202,10 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
                   ),
                   title: const Text('内容筛选'),
                   subtitle: Text(
-                    _searchFilter.summaryText(includeZone: !_isUpSpaceChannel),
+                    _searchFilter.summaryText(
+                      includeZone: !_isUpSpaceChannel,
+                      upSpaceFreeRange: _isUpSpaceChannel,
+                    ),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(

@@ -208,15 +208,32 @@ class BiliFeedChannel {
       ? DateTime.fromMillisecondsSinceEpoch(customPubEndMs!)
       : null;
 
-  /// 解析后的选推本地最低时长（分钟）；缺省或 ≤0 返回 `null`
-  int? get resolvedMinDurationMinutes =>
-      VideoSearchFilterHelper.normalizeMinDurationMinutes(minDurationMinutes);
-
-  /// 解析后的内容时长档位（启用本地最低时长时互斥回退为 [VideoDurationType.all]）
-  VideoDurationType get resolvedDurationType =>
-      resolvedMinDurationMinutes != null
+  /// 解析后的内容时长档位（UP 主频道无原生 5 档，恒返回 [VideoDurationType.all]）
+  VideoDurationType get resolvedDurationType => isUpSpaceChannel
       ? VideoDurationType.all
       : VideoSearchFilterHelper.parseDurationType(durationTypeName);
+
+  /// 解析后的选推本地最低时长（分钟）：
+  /// - UP 主频道：全区间 `0~60` 自由筛选，并自动将旧版 5 档折算为本地下限（10/30/60）；
+  /// - 关键词频道：结合当前 [resolvedDurationType] 校验合法区段，位于档位下限或 `60分钟+` 时返回 `null`。
+  int? get resolvedMinDurationMinutes {
+    if (isUpSpaceChannel) {
+      final explicit = VideoSearchFilterHelper.normalizeMinDurationMinutes(
+        minDurationMinutes,
+      );
+      if (explicit != null) return explicit;
+      if (durationTypeName != null) {
+        return VideoSearchFilterHelper.migrateUpSpaceDurationToMinMinutes(
+          VideoSearchFilterHelper.parseDurationType(durationTypeName),
+        );
+      }
+      return null;
+    }
+    return VideoSearchFilterHelper.resolveEffectiveMinDurationMinutes(
+      durationType: resolvedDurationType,
+      minDurationMinutes: minDurationMinutes,
+    );
+  }
 
   /// 解析后的内容分区（缺省或非法值回退为 [VideoZoneType.all]；UP 主频道不支持分区筛选，恒返回全部）
   VideoZoneType get resolvedZoneType => isUpSpaceChannel
@@ -241,6 +258,7 @@ class BiliFeedChannel {
         durationType: resolvedDurationType,
         minDurationMinutes: resolvedMinDurationMinutes,
         zoneType: resolvedZoneType,
+        upSpaceFreeRange: isUpSpaceChannel,
       );
 
   /// 当前筛选摘要文案
@@ -252,15 +270,17 @@ class BiliFeedChannel {
         durationType: resolvedDurationType,
         minDurationMinutes: resolvedMinDurationMinutes,
         zoneType: resolvedZoneType,
+        includeZone: !isUpSpaceChannel,
+        upSpaceFreeRange: isUpSpaceChannel,
       );
 
-  /// 稳定的请求级筛选配置指纹，仅包含真正影响接口请求参数的维度（发布时间 / 接口等效时长 / 分区）；
-  /// 选推本地最低时长（3~55 分钟）属于存量展示层的即时隐藏/显示，不触发缓存失效与重新请求。
+  /// 稳定的请求级筛选配置指纹，仅包含真正影响接口请求参数的维度（发布时间 / 接口时长档位 / 分区）；
+  /// 本地最低时长二次筛选属于存量展示层的即时隐藏/显示，不触发缓存失效与重新请求。
   String get searchFilterFingerprint {
     final pubKey = resolvedPubTimeType?.name ?? 'custom';
     final beginKey = hasCustomPubTime ? (customPubBeginMs ?? '') : '';
     final endKey = hasCustomPubTime ? (customPubEndMs ?? '') : '';
-    final apiDurKey = searchFilterSelection.effectiveApiDurationType.name;
+    final apiDurKey = resolvedDurationType.name;
     return '$pubKey|$beginKey|$endKey|$apiDurKey|${resolvedZoneType.name}';
   }
 
@@ -281,8 +301,9 @@ class BiliFeedChannel {
         zoneType: resolvedZoneType,
       );
 
-  /// 仅导出当前频道的三项筛选配置字典（不含非筛选频道字段）
-  Map<String, dynamic> searchFilterToJson() => searchFilterSelection.toJson();
+  /// 仅导出当前频道的筛选配置字典（不含非筛选频道字段）
+  Map<String, dynamic> searchFilterToJson() =>
+      searchFilterSelection.toJson(upSpaceFreeRange: isUpSpaceChannel);
 
   /// 应用新的筛选快照至当前频道实例
   void applySearchFilter(VideoSearchFilterSelection selection) {
@@ -303,15 +324,22 @@ class BiliFeedChannel {
       customPubBeginMs = null;
       customPubEndMs = null;
     }
-    final normalizedMinDur = selection.normalizedMinDurationMinutes;
-    if (normalizedMinDur != null) {
-      minDurationMinutes = normalizedMinDur;
+    if (isUpSpaceChannel) {
       durationTypeName = null;
+      minDurationMinutes =
+          selection.normalizedMinDurationMinutes ??
+          VideoSearchFilterHelper.migrateUpSpaceDurationToMinMinutes(
+            selection.durationType,
+          );
     } else {
-      minDurationMinutes = null;
       durationTypeName = selection.durationType == VideoDurationType.all
           ? null
           : selection.durationType.name;
+      minDurationMinutes =
+          VideoSearchFilterHelper.resolveEffectiveMinDurationMinutes(
+            durationType: selection.durationType,
+            minDurationMinutes: selection.minDurationMinutes,
+          );
     }
     zoneTypeName =
         (isUpSpaceChannel || selection.zoneType == VideoZoneType.all)
@@ -421,10 +449,10 @@ class BiliFeedChannel {
     if (pubTimeTypeName != null) 'pubTimeTypeName': pubTimeTypeName,
     if (customPubBeginMs != null) 'customPubBeginMs': customPubBeginMs,
     if (customPubEndMs != null) 'customPubEndMs': customPubEndMs,
+    if (!isUpSpaceChannel && resolvedDurationType != VideoDurationType.all)
+      'durationTypeName': resolvedDurationType.name,
     if (resolvedMinDurationMinutes != null)
-      'minDurationMinutes': resolvedMinDurationMinutes
-    else if (durationTypeName != null)
-      'durationTypeName': durationTypeName,
+      'minDurationMinutes': resolvedMinDurationMinutes,
     if (!isUpSpaceChannel && zoneTypeName != null) 'zoneTypeName': zoneTypeName,
     if (!isUpSpaceChannel && sortOrderName != null)
       'sortOrderName': sortOrderName,

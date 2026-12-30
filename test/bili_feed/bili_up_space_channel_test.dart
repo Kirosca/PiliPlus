@@ -163,11 +163,16 @@ void main() {
       expect(upChannel.resolvedZoneType, VideoZoneType.all);
       expect(upChannel.resolvedSortOrder, ArchiveFilterType.pubdate);
       expect(upChannel.hasCustomSortOrder, isFalse);
+      // UP 主频道无原生 5 档，旧版 halfHour 自动折算为本地最低时长 10 分钟
+      expect(upChannel.resolvedDurationType, VideoDurationType.all);
+      expect(upChannel.resolvedMinDurationMinutes, 10);
       expect(upChannel.configFingerprint, startsWith('type:upSpace|filter:'));
 
       final roundTrip = BiliFeedChannel.fromJson(upChannel.toJson());
       expect(roundTrip.isUpSpaceChannel, isTrue);
-      expect(roundTrip.resolvedDurationType, VideoDurationType.halfHour);
+      expect(roundTrip.resolvedDurationType, VideoDurationType.all);
+      expect(roundTrip.resolvedMinDurationMinutes, 10);
+      expect(roundTrip.toJson().containsKey('durationTypeName'), isFalse);
     });
 
     test('单频道导出/导入保留 upMid 与 upFace，并拦截跨类型误导', () async {
@@ -211,7 +216,7 @@ void main() {
         throwsA(isA<String>()),
       );
 
-      // 导入到 UP 主频道自动按 mid 去重并清理非法分区
+      // 导入到 UP 主频道自动按 mid 去重、清理非法分区并将旧版 5 档折算为本地最低时长
       exportedUp['filter'] = {
         'durationTypeName': 'halfHour',
         'zoneTypeName': 'tech',
@@ -224,7 +229,8 @@ void main() {
       expect(imported.rules.first.upMid, 946974);
       expect(imported.rules.first.upFace, 'https://i0.hdslb.com/1.jpg');
       expect(imported.filter?.zoneType, VideoZoneType.all);
-      expect(imported.filter?.durationType, VideoDurationType.halfHour);
+      expect(imported.filter?.durationType, VideoDurationType.all);
+      expect(imported.filter?.normalizedMinDurationMinutes, 10);
     });
 
     test('importAllChannelsData 具备写入原子性、防循环 ID 冲突并强校验 UP 主频道不变式', () async {
@@ -564,12 +570,12 @@ void main() {
   });
 
   group('BiliFeedController UP 主频道端到端拉取与混排', () {
-    test('多 UP 均分配额且批内按发布时间倒序排列，并支持突破 50 页上限与时长/黑名单过滤', () async {
+    test('多 UP 均分配额且批内按发布时间倒序排列，并支持突破 50 页上限且保留全量供本地时长即时过滤', () async {
       final upChannel = BiliFeedChannel(
         id: 'up_ch',
         name: '追更',
         channelTypeName: BiliFeedChannelType.upSpace.name,
-        durationTypeName: VideoDurationType.tenMins.name,
+        minDurationMinutes: 10,
       );
       await BiliFeedStorage.saveChannels([upChannel]);
       await BiliFeedStorage.saveRules([
@@ -658,8 +664,9 @@ void main() {
       // UP甲从第 55 页续翻（不触发通用搜索 50 页归 1 限制）
       expect(requestedPages, contains((100, 55)));
       expect(requestedPages, contains((200, 1)));
-      // 超长片(1002)被 0-10分钟 时长过滤；剩余 3 条按 pubdate 严格倒序排列
-      expect(ctr.items.map((e) => e.aid), [2001, 1001, 2002]);
+      // 全量 4 条按 pubdate 严格倒序入库，供展示层按 minDurationMinutes=10 零请求即时过滤
+      expect(ctr.items.map((e) => e.aid), [2001, 1002, 1001, 2002]);
+      expect(ctr.minDurationMinutes.value, 10);
       expect(ctr.items.first.stat.like, 9000);
       ctr.onClose();
     });
@@ -692,12 +699,15 @@ void main() {
       ctr.onClose();
     });
 
-    test('客户端时长筛选支持首屏跨多轮深扫，且 rawCount==0 不递增 currentPage', () async {
+    test('客户端发布时间筛选支持首屏跨多轮深扫，且 rawCount==0 不递增 currentPage', () async {
+      final cutoffDay = DateTime(2025, 6, 10);
+      final cutoffEndSec =
+          DateTime(2025, 6, 10, 23, 59, 59).millisecondsSinceEpoch ~/ 1000;
       final upChannel = BiliFeedChannel(
         id: 'up_deep_scan',
         name: '深扫',
         channelTypeName: BiliFeedChannelType.upSpace.name,
-        durationTypeName: VideoDurationType.hourPlus.name,
+        customPubEndMs: cutoffDay.millisecondsSinceEpoch,
       );
       await BiliFeedStorage.saveChannels([upChannel]);
       await BiliFeedStorage.saveRules([
@@ -718,8 +728,8 @@ void main() {
               archives: [
                 _makeArc(
                   aid: 3000 + pn,
-                  title: '短片$pn',
-                  pubdate: 1750001000 - pn * 100,
+                  title: '晚于截止日$pn',
+                  pubdate: cutoffEndSec + 10000 - pn * 100,
                   mid: 300,
                   authorName: 'UP长片',
                   duration: 300,
@@ -735,8 +745,8 @@ void main() {
               archives: [
                 _makeArc(
                   aid: 3999,
-                  title: '超长精品课',
-                  pubdate: 1750000100,
+                  title: '命中截止日内精品课',
+                  pubdate: cutoffEndSec - 3600,
                   mid: 300,
                   authorName: 'UP长片',
                   duration: 4200,
@@ -1198,7 +1208,7 @@ void main() {
         name: '科技UP',
         order: 1,
         onlyCuratedQuality: true,
-        durationTypeName: VideoDurationType.halfHour.name,
+        minDurationMinutes: 15,
         channelTypeName: BiliFeedChannelType.upSpace.name,
       );
       await BiliFeedStorage.saveChannels([baseCh, upCh]);
@@ -1221,7 +1231,8 @@ void main() {
       expect(importedUp.name, '科技UP');
       expect(importedUp.isUpSpaceChannel, isTrue);
       expect(importedUp.curatedOnlyEnabled, isTrue);
-      expect(importedUp.resolvedDurationType, VideoDurationType.halfHour);
+      expect(importedUp.resolvedDurationType, VideoDurationType.all);
+      expect(importedUp.resolvedMinDurationMinutes, 15);
       final importedUpRules = BiliFeedStorage.getRules(channelId: importedUp.id);
       expect(importedUpRules.length, 1);
       expect(importedUpRules.first.upMid, 946974);

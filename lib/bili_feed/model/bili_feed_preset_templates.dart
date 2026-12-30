@@ -1,6 +1,7 @@
 import 'package:PiliPlus/bili_feed/model/bili_feed_channel.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
 import 'package:PiliPlus/models/common/search/video_search_type.dart';
+import 'package:PiliPlus/pages/search_panel/video/widgets/video_search_filter_sheet.dart';
 
 /// 预设频道模板分类
 enum BiliFeedPresetCategory {
@@ -21,6 +22,7 @@ class BiliFeedPresetTemplate {
   final bool onlyCuratedQuality;
   final VideoPubTimeType pubTimeType;
   final VideoDurationType durationType;
+  final int? minDurationMinutes;
   final VideoZoneType zoneType;
 
   const BiliFeedPresetTemplate({
@@ -32,16 +34,23 @@ class BiliFeedPresetTemplate {
     this.onlyCuratedQuality = true,
     this.pubTimeType = VideoPubTimeType.all,
     this.durationType = VideoDurationType.all,
+    this.minDurationMinutes,
     this.zoneType = VideoZoneType.all,
   });
 
   /// 供 UI 展示的预设筛选摘要标签
-  List<String> get filterBadges => [
-    if (onlyCuratedQuality) '仅精选',
-    if (zoneType != VideoZoneType.all) '${zoneType.label}区',
-    if (durationType != VideoDurationType.all) durationType.label,
-    if (pubTimeType != VideoPubTimeType.all) pubTimeType.label,
-  ];
+  List<String> get filterBadges {
+    final durationTag = VideoSearchFilterHelper.formatDurationTag(
+      durationType: durationType,
+      minDurationMinutes: minDurationMinutes,
+    );
+    return [
+      if (onlyCuratedQuality) '仅精选',
+      if (zoneType != VideoZoneType.all) '${zoneType.label}区',
+      ?durationTag,
+      if (pubTimeType != VideoPubTimeType.all) pubTimeType.label,
+    ];
+  }
 
   /// 生成可直接持久化的频道配置对象
   BiliFeedChannel buildChannel({
@@ -61,6 +70,7 @@ class BiliFeedPresetTemplate {
       durationTypeName: durationType == VideoDurationType.all
           ? null
           : durationType.name,
+      minDurationMinutes: minDurationMinutes,
       zoneTypeName: zoneType == VideoZoneType.all ? null : zoneType.name,
     );
   }
@@ -133,6 +143,7 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
       '自然 | 地理 纪录片',
       '人文 | 社会 纪录片',
     ],
+    minDurationMinutes: 20,
     zoneType: VideoZoneType.documentary,
   ),
   BiliFeedPresetTemplate(
@@ -155,7 +166,7 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     description: '家常菜、美食制作教程与真实探店',
     category: BiliFeedPresetCategory.lifeHealing,
     keywords: [
-      '美食 -吃播 -大胃王',
+      '美食 -吃播 -大胃王 -#娱乐',
       '家常菜 | #家常菜 -吃播 -大胃王',
       '美食教程 | #美食制作 -吃播',
       '探店 | #美食探店 -大胃王',
@@ -208,5 +219,6 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
       '访谈 | #深度访谈',
       '对谈 | #播客',
     ],
+    minDurationMinutes: 15,
   ),
 ];

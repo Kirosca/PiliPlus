@@ -690,11 +690,20 @@ class _BiliFeedPageState extends State<BiliFeedPage>
               }).toList()
             : response;
         if (displayList.isEmpty) {
+          final currentCh = BiliFeedStorage.getChannel(widget.channelId);
+          final String? durLabel = activeMinDuration != null
+              ? (VideoSearchFilterHelper.formatDurationTag(
+                      durationType: currentCh?.resolvedDurationType,
+                      minDurationMinutes: activeMinDuration,
+                      upSpaceFreeRange: currentCh?.isUpSpaceChannel ?? false,
+                    ) ??
+                    '≥$activeMinDuration分钟')
+              : null;
           final String emptyHint;
-          if (effectiveOnlyCurated && activeMinDuration != null) {
-            emptyHint = '当前已加载内容中暂无符合「仅精选」且 ≥$activeMinDuration分钟的视频';
-          } else if (activeMinDuration != null) {
-            emptyHint = '当前已加载内容中暂无 ≥$activeMinDuration分钟的视频';
+          if (effectiveOnlyCurated && durLabel != null) {
+            emptyHint = '当前已加载内容中暂无符合「仅精选」且 $durLabel 的视频';
+          } else if (durLabel != null) {
+            emptyHint = '当前已加载内容中暂无 $durLabel 的视频';
           } else {
             emptyHint = '当前已加载内容中暂无精选视频';
           }

@@ -16,10 +16,10 @@ class VideoSearchFilterSelection {
   /// 自定义发布截止日期（按自然日 `23:59:59` 生效）
   final DateTime? customEnd;
 
-  /// 内容时长档位
+  /// 内容时长档位（关键词频道发往 B 站 API 的原生 5 档；UP 主频道恒为 `all`）
   final VideoDurationType durationType;
 
-  /// 选推专属本地最低时长筛选（单位：分钟，`null` 表示未启用；启用时与 [durationType] 互斥）
+  /// 选推专属本地最低时长筛选（单位：分钟，`null` 表示不额外收紧当前档位下限）
   final int? minDurationMinutes;
 
   /// 内容分区（一级分区单选）
@@ -41,20 +41,22 @@ class VideoSearchFilterSelection {
   int? get normalizedMinDurationMinutes =>
       VideoSearchFilterHelper.normalizeMinDurationMinutes(minDurationMinutes);
 
-  /// 是否启用了选推本地最低时长筛选
-  bool get hasMinDurationFilter => normalizedMinDurationMinutes != null;
+  /// 结合当前时长档位解析真正生效的本地最低时长（在档位下限或 `60分钟+` 时返回 `null`）
+  int? effectiveMinDurationMinutes({bool upSpaceFreeRange = false}) =>
+      VideoSearchFilterHelper.resolveEffectiveMinDurationMinutes(
+        durationType: durationType,
+        minDurationMinutes: minDurationMinutes,
+        upSpaceFreeRange: upSpaceFreeRange,
+      );
 
-  /// 发往 B 站搜索 API 的等效时长参数：
-  /// - 本地最低时长 ≥ 60 分钟时直接映射为 `hourPlus`（60分钟+）减少空翻页；
-  /// - 本地最低时长为 1~59 分钟时发 `all`（不切掉长视频，由客户端本地筛选）；
-  /// - 未启用本地最低时长时透传 [durationType]。
-  VideoDurationType get effectiveApiDurationType {
-    final minMins = normalizedMinDurationMinutes;
-    if (minMins != null) {
-      return minMins >= 60 ? VideoDurationType.hourPlus : VideoDurationType.all;
-    }
-    return durationType;
-  }
+  /// 是否启用了选推本地最低时长二次筛选
+  bool get hasMinDurationFilter =>
+      effectiveMinDurationMinutes() != null ||
+      (durationType == VideoDurationType.all &&
+          normalizedMinDurationMinutes != null);
+
+  /// 发往 B 站搜索 API 的时长档位参数（直接对应原生 5 档，不受本地最低时长影响）
+  VideoDurationType get effectiveApiDurationType => durationType;
 
   /// 是否启用了自定义日期范围
   bool get isCustomPubTime =>
@@ -69,7 +71,7 @@ class VideoSearchFilterSelection {
       isCustomPubTime ||
       (normalizedPubTimeType != null &&
           normalizedPubTimeType != VideoPubTimeType.all) ||
-      hasMinDurationFilter ||
+      normalizedMinDurationMinutes != null ||
       durationType != VideoDurationType.all ||
       zoneType != VideoZoneType.all;
 
@@ -78,7 +80,7 @@ class VideoSearchFilterSelection {
     pubTimeType: normalizedPubTimeType,
     customBegin: isCustomPubTime ? customBegin : null,
     customEnd: isCustomPubTime ? customEnd : null,
-    durationType: hasMinDurationFilter ? VideoDurationType.all : durationType,
+    durationType: durationType,
     minDurationMinutes: normalizedMinDurationMinutes,
     zoneType: zoneType,
   );
@@ -87,25 +89,28 @@ class VideoSearchFilterSelection {
   String get summary => summaryText();
 
   /// 简洁筛选摘要文案；[includeZone] 为 `false` 时省略分区维度（如 UP 主空间直连频道）
-  String summaryText({bool includeZone = true}) =>
-      VideoSearchFilterHelper.buildFilterSummary(
-        pubTimeType: normalizedPubTimeType,
-        customBegin: isCustomPubTime ? customBegin : null,
-        customEnd: isCustomPubTime ? customEnd : null,
-        durationType: hasMinDurationFilter
-            ? VideoDurationType.all
-            : durationType,
-        minDurationMinutes: normalizedMinDurationMinutes,
-        zoneType: includeZone ? zoneType : VideoZoneType.all,
-        includeZone: includeZone,
-      );
+  String summaryText({
+    bool includeZone = true,
+    bool upSpaceFreeRange = false,
+  }) => VideoSearchFilterHelper.buildFilterSummary(
+    pubTimeType: normalizedPubTimeType,
+    customBegin: isCustomPubTime ? customBegin : null,
+    customEnd: isCustomPubTime ? customEnd : null,
+    durationType: upSpaceFreeRange ? VideoDurationType.all : durationType,
+    minDurationMinutes: normalizedMinDurationMinutes,
+    zoneType: includeZone ? zoneType : VideoZoneType.all,
+    includeZone: includeZone,
+    upSpaceFreeRange: upSpaceFreeRange,
+  );
 
-  Map<String, dynamic> toJson() {
+  Map<String, dynamic> toJson({bool upSpaceFreeRange = false}) {
     final normalizedPub = normalizedPubTimeType;
     final normalizedDates = isCustomPubTime
         ? VideoSearchFilterHelper.normalizeCustomDates(customBegin, customEnd)
         : (begin: null, end: null);
-    final minMins = normalizedMinDurationMinutes;
+    final effectiveMin = effectiveMinDurationMinutes(
+      upSpaceFreeRange: upSpaceFreeRange,
+    );
     return {
       if (normalizedPub != null && normalizedPub != VideoPubTimeType.all)
         'pubTimeTypeName': normalizedPub.name,
@@ -113,10 +118,9 @@ class VideoSearchFilterSelection {
         'customPubBeginMs': normalizedDates.begin!.millisecondsSinceEpoch,
       if (normalizedDates.end != null)
         'customPubEndMs': normalizedDates.end!.millisecondsSinceEpoch,
-      if (minMins != null)
-        'minDurationMinutes': minMins
-      else if (durationType != VideoDurationType.all)
+      if (!upSpaceFreeRange && durationType != VideoDurationType.all)
         'durationTypeName': durationType.name,
+      'minDurationMinutes': ?effectiveMin,
       if (zoneType != VideoZoneType.all) 'zoneTypeName': zoneType.name,
     };
   }
@@ -138,6 +142,9 @@ class VideoSearchFilterSelection {
             endMs != null ? DateTime.fromMillisecondsSinceEpoch(endMs) : null,
           )
         : (begin: null, end: null);
+    final parsedDuration = VideoSearchFilterHelper.parseDurationType(
+      json['durationTypeName'] as String?,
+    );
     final minMins = VideoSearchFilterHelper.normalizeMinDurationMinutes(
       (json['minDurationMinutes'] as num?)?.toInt(),
     );
@@ -146,11 +153,7 @@ class VideoSearchFilterSelection {
       pubTimeType: hasCustom ? null : (parsedPreset ?? VideoPubTimeType.all),
       customBegin: normalizedDates.begin,
       customEnd: normalizedDates.end,
-      durationType: minMins != null
-          ? VideoDurationType.all
-          : VideoSearchFilterHelper.parseDurationType(
-              json['durationTypeName'] as String?,
-            ),
+      durationType: parsedDuration,
       minDurationMinutes: minMins,
       zoneType: VideoSearchFilterHelper.parseZoneType(
         json['zoneTypeName'] as String?,
@@ -340,7 +343,7 @@ abstract final class VideoSearchFilterHelper {
     return (pubBegin: beginSec, pubEnd: endSec);
   }
 
-  /// 选推专属本地最低时长滑块刻度（单位：分钟；0 表示不限，3 分钟起步后每 5 分钟一档至 60 分钟）
+  /// 选推专属本地最低时长固定总刻度尺（0~60 分钟共 14 档，13 格）
   static const List<int> customMinDurationStops = [
     0,
     3,
@@ -365,6 +368,54 @@ abstract final class VideoSearchFilterHelper {
     return minutes;
   }
 
+  /// 返回指定时长档位在 [customMinDurationStops] 中允许拖动的 `[minIndex, maxIndex]` 闭区间；
+  /// [upSpaceFreeRange] 为 `true`（UP 主频道无 5 档）时全区间 `0..13`（0~60 分钟）自由拖动。
+  static ({int minIndex, int maxIndex}) minDurationStopBounds({
+    required VideoDurationType durationType,
+    bool upSpaceFreeRange = false,
+  }) {
+    if (upSpaceFreeRange) {
+      return (minIndex: 0, maxIndex: customMinDurationStops.length - 1);
+    }
+    return switch (durationType) {
+      VideoDurationType.all => (minIndex: 0, maxIndex: 5), // 0~20 分钟
+      VideoDurationType.tenMins => (minIndex: 0, maxIndex: 2), // 0, 3, 5 分钟
+      VideoDurationType.halfHour => (minIndex: 3, maxIndex: 6), // 10, 15, 20, 25 分钟
+      VideoDurationType.hour => (minIndex: 7, maxIndex: 12), // 30~55 分钟
+      VideoDurationType.hourPlus => (minIndex: 13, maxIndex: 13), // 锁定 60 分钟
+    };
+  }
+
+  /// 将旧版 UP 主频道的原生 5 档时长折算为本地最低时长下限（`10-30 -> 10`、`30-60 -> 30`、`60+ -> 60`、`0-10/全部 -> null`）
+  static int? migrateUpSpaceDurationToMinMinutes(VideoDurationType type) {
+    return switch (type) {
+      VideoDurationType.all || VideoDurationType.tenMins => null,
+      VideoDurationType.halfHour => 10,
+      VideoDurationType.hour => 30,
+      VideoDurationType.hourPlus => 60,
+    };
+  }
+
+  /// 结合当前时长档位解析真正生效的本地最低时长：
+  /// - UP 主频道自由模式：`1..60` 原样保留；
+  /// - 关键词频道：`60分钟+` 或数值 ≤ 档位下限时返回 `null`（不叠加额外本地过滤）；超出档位允许上限时钳位至上限。
+  static int? resolveEffectiveMinDurationMinutes({
+    required VideoDurationType durationType,
+    required int? minDurationMinutes,
+    bool upSpaceFreeRange = false,
+  }) {
+    final normalized = normalizeMinDurationMinutes(minDurationMinutes);
+    if (normalized == null) return null;
+    if (upSpaceFreeRange) return normalized;
+    if (durationType == VideoDurationType.hourPlus) return null;
+    final bounds = minDurationStopBounds(durationType: durationType);
+    final floorMins = customMinDurationStops[bounds.minIndex];
+    final ceilMins = customMinDurationStops[bounds.maxIndex];
+    if (normalized <= floorMins) return null;
+    if (normalized > ceilMins) return ceilMins;
+    return normalized;
+  }
+
   /// 将分钟数映射到最接近的 [customMinDurationStops] 索引（供滑块吸附显示）
   static int minDurationStopIndex(int? minutes) {
     final normalized = normalizeMinDurationMinutes(minutes);
@@ -381,7 +432,36 @@ abstract final class VideoSearchFilterHelper {
     return bestIdx;
   }
 
-  /// 客户端时长二次校验，兜底过滤登录态下 B 站强插的时长不匹配推荐视频，并支持选推本地最低时长筛选
+  /// 合并格式化最终生效的时长标签（如 `'20-30分钟'`、`'45-60分钟'`、`'≥5分钟'`、`'60分钟+'`）；全默认时返回 `null`
+  static String? formatDurationTag({
+    VideoDurationType? durationType,
+    int? minDurationMinutes,
+    bool upSpaceFreeRange = false,
+  }) {
+    final effectiveType = upSpaceFreeRange
+        ? VideoDurationType.all
+        : (durationType ?? VideoDurationType.all);
+    final effectiveMin = resolveEffectiveMinDurationMinutes(
+      durationType: effectiveType,
+      minDurationMinutes: minDurationMinutes,
+      upSpaceFreeRange: upSpaceFreeRange,
+    );
+    if (upSpaceFreeRange || effectiveType == VideoDurationType.all) {
+      return effectiveMin != null ? '≥$effectiveMin分钟' : null;
+    }
+    return switch (effectiveType) {
+      VideoDurationType.all => null,
+      VideoDurationType.tenMins =>
+        effectiveMin != null ? '$effectiveMin-10分钟' : effectiveType.label,
+      VideoDurationType.halfHour =>
+        effectiveMin != null ? '$effectiveMin-30分钟' : effectiveType.label,
+      VideoDurationType.hour =>
+        effectiveMin != null ? '$effectiveMin-60分钟' : effectiveType.label,
+      VideoDurationType.hourPlus => effectiveType.label,
+    };
+  }
+
+  /// 客户端时长二次校验，支持原生档位校验以及叠加选推本地最低时长下限
   static bool matchesDurationFilter({
     required int durationSeconds,
     required bool isLive,
@@ -389,23 +469,28 @@ abstract final class VideoSearchFilterHelper {
     int? minDurationMinutes,
   }) {
     final normalizedMin = normalizeMinDurationMinutes(minDurationMinutes);
-    if (normalizedMin != null) {
-      if (isLive) return false;
-      return durationSeconds >= normalizedMin * 60;
-    }
-    if (durationType == null || durationType == VideoDurationType.all) {
+    final hasBucket = durationType != null && durationType != VideoDurationType.all;
+    if (!hasBucket && normalizedMin == null) {
       return true;
     }
     if (isLive) return false;
-    return switch (durationType) {
-      VideoDurationType.all => true,
-      VideoDurationType.tenMins => durationSeconds >= 0 && durationSeconds <= 600,
-      VideoDurationType.halfHour =>
-        durationSeconds >= 600 && durationSeconds <= 1800,
-      VideoDurationType.hour =>
-        durationSeconds >= 1800 && durationSeconds <= 3600,
-      VideoDurationType.hourPlus => durationSeconds >= 3600,
-    };
+    if (hasBucket) {
+      final matchesBucket = switch (durationType) {
+        VideoDurationType.all => true,
+        VideoDurationType.tenMins =>
+          durationSeconds >= 0 && durationSeconds <= 600,
+        VideoDurationType.halfHour =>
+          durationSeconds >= 600 && durationSeconds <= 1800,
+        VideoDurationType.hour =>
+          durationSeconds >= 1800 && durationSeconds <= 3600,
+        VideoDurationType.hourPlus => durationSeconds >= 3600,
+      };
+      if (!matchesBucket) return false;
+    }
+    if (normalizedMin != null && durationSeconds < normalizedMin * 60) {
+      return false;
+    }
+    return true;
   }
 
   /// 客户端发布时间二次校验；缺少有效 `pubdate` 时放行以免误杀
@@ -424,7 +509,7 @@ abstract final class VideoSearchFilterHelper {
         (pubEnd == null || pubdate <= pubEnd);
   }
 
-  /// 仅返回非默认项的简洁中文标签（如 `'最近一周'`、`'2026-01-01~2026-02-01'`、`'10-30分钟'`、`'≥5分钟'`、`'科技'`）
+  /// 仅返回非默认项的简洁中文标签（如 `'最近一周'`、`'2026-01-01~2026-02-01'`、`'20-30分钟'`、`'≥5分钟'`、`'科技'`）
   static List<String> buildActiveFilterTags({
     VideoPubTimeType? pubTimeType,
     DateTime? customBegin,
@@ -432,6 +517,7 @@ abstract final class VideoSearchFilterHelper {
     VideoDurationType? durationType,
     int? minDurationMinutes,
     VideoZoneType? zoneType,
+    bool upSpaceFreeRange = false,
   }) {
     final tags = <String>[];
     if (pubTimeType != null) {
@@ -452,11 +538,13 @@ abstract final class VideoSearchFilterHelper {
       }
     }
 
-    final normalizedMin = normalizeMinDurationMinutes(minDurationMinutes);
-    if (normalizedMin != null) {
-      tags.add('≥$normalizedMin分钟');
-    } else if (durationType != null && durationType != VideoDurationType.all) {
-      tags.add(durationType.label);
+    final durationTag = formatDurationTag(
+      durationType: durationType,
+      minDurationMinutes: minDurationMinutes,
+      upSpaceFreeRange: upSpaceFreeRange,
+    );
+    if (durationTag != null) {
+      tags.add(durationTag);
     }
 
     if (zoneType != null && zoneType != VideoZoneType.all) {
@@ -476,6 +564,7 @@ abstract final class VideoSearchFilterHelper {
     int? minDurationMinutes,
     VideoZoneType? zoneType,
     bool includeZone = true,
+    bool upSpaceFreeRange = false,
   }) {
     final tags = buildActiveFilterTags(
       pubTimeType: pubTimeType,
@@ -484,6 +573,7 @@ abstract final class VideoSearchFilterHelper {
       durationType: durationType,
       minDurationMinutes: minDurationMinutes,
       zoneType: includeZone ? zoneType : null,
+      upSpaceFreeRange: upSpaceFreeRange,
     );
     if (tags.isEmpty) {
       return includeZone ? '不限 · 全部时长 · 全部' : '不限 · 全部时长';
@@ -516,6 +606,9 @@ class VideoSearchFilterSections extends StatelessWidget {
   final bool allowOpenEndedCustomRange;
   final bool showZoneFilter;
 
+  /// 是否展示原生 5 档时长胶囊（关键词频道与搜索页开启；UP 主频道关闭，仅展示 0~60 本地滑块）
+  final bool showDurationPresets;
+
   /// 是否展示选推专属的本地最低时长滑块（仅选推筛选弹窗开启，搜索页默认关闭）
   final bool showMinDurationSlider;
 
@@ -537,6 +630,7 @@ class VideoSearchFilterSections extends StatelessWidget {
     required this.onZoneSelected,
     this.allowOpenEndedCustomRange = false,
     this.showZoneFilter = true,
+    this.showDurationPresets = true,
     this.showMinDurationSlider = false,
   });
 
@@ -640,42 +734,62 @@ class VideoSearchFilterSections extends StatelessWidget {
         ),
         const SizedBox(height: 20),
         const Text('内容时长', style: TextStyle(fontSize: 16)),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: VideoDurationType.values.map((e) {
-            final hasMinDuration =
-                showMinDurationSlider &&
-                VideoSearchFilterHelper.normalizeMinDurationMinutes(
-                      minDurationMinutes,
-                    ) !=
-                    null;
-            final isCurr = !hasMinDuration && e == durationType;
-            return SearchText(
-              text: e.label,
-              onTap: (_) => onDurationSelected(e),
-              bgColor: isCurr ? theme.colorScheme.secondaryContainer : null,
-              textColor: isCurr
-                  ? theme.colorScheme.onSecondaryContainer
-                  : null,
-            );
-          }).toList(),
-        ),
+        if (showDurationPresets) ...[
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: VideoDurationType.values.map((e) {
+              final isCurr = e == durationType;
+              return SearchText(
+                text: e.label,
+                onTap: (_) => onDurationSelected(e),
+                bgColor: isCurr ? theme.colorScheme.secondaryContainer : null,
+                textColor: isCurr
+                    ? theme.colorScheme.onSecondaryContainer
+                    : null,
+              );
+            }).toList(),
+          ),
+        ],
         if (showMinDurationSlider) ...[
-          const SizedBox(height: 12),
+          SizedBox(height: showDurationPresets ? 12 : 8),
           Builder(
             builder: (context) {
               const stops = VideoSearchFilterHelper.customMinDurationStops;
-              final normalizedMin =
-                  VideoSearchFilterHelper.normalizeMinDurationMinutes(
-                    minDurationMinutes,
-                  );
-              final stopIndex = VideoSearchFilterHelper.minDurationStopIndex(
-                normalizedMin,
+              final bool isFreeRange = !showDurationPresets;
+              final VideoDurationType activeBucket = isFreeRange
+                  ? VideoDurationType.all
+                  : (durationType ?? VideoDurationType.all);
+              final bounds = VideoSearchFilterHelper.minDurationStopBounds(
+                durationType: activeBucket,
+                upSpaceFreeRange: isFreeRange,
               );
-              final displayMinutes = normalizedMin ?? stops[stopIndex];
-              final isActive = normalizedMin != null;
+              final bool isLocked = bounds.minIndex == bounds.maxIndex;
+              final int? effectiveMin =
+                  VideoSearchFilterHelper.resolveEffectiveMinDurationMinutes(
+                    durationType: activeBucket,
+                    minDurationMinutes: minDurationMinutes,
+                    upSpaceFreeRange: isFreeRange,
+                  );
+              final int stopIndex = isLocked
+                  ? bounds.minIndex
+                  : (effectiveMin == null
+                        ? bounds.minIndex
+                        : VideoSearchFilterHelper.minDurationStopIndex(
+                            effectiveMin,
+                          ).clamp(bounds.minIndex, bounds.maxIndex));
+              final bool hasLocalRefinement = effectiveMin != null;
+              final String? mergedTag =
+                  VideoSearchFilterHelper.formatDurationTag(
+                    durationType: activeBucket,
+                    minDurationMinutes: effectiveMin,
+                    upSpaceFreeRange: isFreeRange,
+                  );
+              final String rightStatusText = isLocked
+                  ? '60分钟+（已锁定）'
+                  : (mergedTag ?? '不限');
+              final bool highlightStatus = hasLocalRefinement || isLocked;
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -690,13 +804,13 @@ class VideoSearchFilterSections extends StatelessWidget {
                       ),
                       const Spacer(),
                       Text(
-                        isActive ? '≥ $displayMinutes分钟' : '不限',
+                        rightStatusText,
                         style: TextStyle(
                           fontSize: 13,
-                          fontWeight: isActive
+                          fontWeight: highlightStatus
                               ? FontWeight.w600
                               : FontWeight.normal,
-                          color: isActive
+                          color: hasLocalRefinement
                               ? theme.colorScheme.primary
                               : theme.colorScheme.onSurfaceVariant,
                         ),
@@ -706,6 +820,16 @@ class VideoSearchFilterSections extends StatelessWidget {
                   SliderTheme(
                     data: SliderTheme.of(context).copyWith(
                       trackHeight: 4,
+                      trackShape: _RangedSliderTrackShape(
+                        minIndex: bounds.minIndex,
+                        maxIndex: bounds.maxIndex,
+                        totalSteps: stops.length - 1,
+                        disabledTrackColor: theme.colorScheme.outline
+                            .withValues(alpha: 0.16),
+                        availableTrackColor: theme.colorScheme.primary
+                            .withValues(alpha: 0.24),
+                        activeTrackColor: theme.colorScheme.primary,
+                      ),
                       thumbShape: const RoundSliderThumbShape(
                         enabledThumbRadius: 8,
                       ),
@@ -719,11 +843,21 @@ class VideoSearchFilterSections extends StatelessWidget {
                       max: (stops.length - 1).toDouble(),
                       divisions: stops.length - 1,
                       value: stopIndex.toDouble(),
-                      label: stopIndex == 0 ? '不限' : '≥ ${stops[stopIndex]}分钟',
-                      onChanged: (raw) {
-                        final mins = stops[raw.round()];
-                        onMinDurationChanged?.call(mins == 0 ? null : mins);
-                      },
+                      label: stopIndex == 0
+                          ? '不限'
+                          : '≥ ${stops[stopIndex]}分钟',
+                      onChanged: isLocked
+                          ? null
+                          : (raw) {
+                              final clamped = raw.round().clamp(
+                                bounds.minIndex,
+                                bounds.maxIndex,
+                              );
+                              final mins = stops[clamped];
+                              onMinDurationChanged?.call(
+                                clamped == bounds.minIndex ? null : mins,
+                              );
+                            },
                     ),
                   ),
                   SizedBox(
@@ -732,17 +866,28 @@ class VideoSearchFilterSections extends StatelessWidget {
                     child: CustomPaint(
                       painter: _MinDurationRulerPainter(
                         stops: stops,
+                        minIndex: bounds.minIndex,
+                        maxIndex: bounds.maxIndex,
                         selectedIndex: stopIndex,
-                        isActive: isActive,
+                        isActive: hasLocalRefinement,
                         horizontalInset: 16,
                         majorTickColor: theme.colorScheme.outline,
                         minorTickColor: theme.colorScheme.outline.withValues(
-                          alpha: 0.45,
+                          alpha: 0.5,
+                        ),
+                        disabledTickColor: theme.colorScheme.outline.withValues(
+                          alpha: 0.2,
                         ),
                         activeColor: theme.colorScheme.primary,
                         labelStyle: TextStyle(
                           fontSize: 10.5,
                           color: theme.colorScheme.outline,
+                        ),
+                        disabledLabelStyle: TextStyle(
+                          fontSize: 10.5,
+                          color: theme.colorScheme.outline.withValues(
+                            alpha: 0.3,
+                          ),
                         ),
                         activeLabelStyle: TextStyle(
                           fontSize: 10.5,
@@ -789,6 +934,7 @@ Future<VideoSearchFilterSelection?> showBiliFeedSearchFilterSheet(
   BuildContext context, {
   required VideoSearchFilterSelection initialSelection,
   bool showZoneFilter = true,
+  bool showDurationPresets = true,
 }) {
   final now = DateTime.now();
   DateTime defaultBegin() => DateTime(now.year, now.month, 1, 0, 0, 0);
@@ -809,10 +955,19 @@ Future<VideoSearchFilterSelection?> showBiliFeedSearchFilterSheet(
   );
   DateTime pubBeginDate = initialDates.pubBeginDate;
   DateTime pubEndDate = initialDates.pubEndDate;
-  VideoDurationType durationType = initialSelection.hasMinDurationFilter
+  final bool isUpSpaceFreeDuration = !showDurationPresets;
+  VideoDurationType durationType = isUpSpaceFreeDuration
       ? VideoDurationType.all
       : initialSelection.durationType;
-  int? minDurationMinutes = initialSelection.normalizedMinDurationMinutes;
+  int? minDurationMinutes = isUpSpaceFreeDuration
+      ? (initialSelection.normalizedMinDurationMinutes ??
+            VideoSearchFilterHelper.migrateUpSpaceDurationToMinMinutes(
+              initialSelection.durationType,
+            ))
+      : VideoSearchFilterHelper.resolveEffectiveMinDurationMinutes(
+          durationType: durationType,
+          minDurationMinutes: initialSelection.minDurationMinutes,
+        );
   VideoZoneType zoneType = showZoneFilter
       ? initialSelection.zoneType
       : VideoZoneType.all;
@@ -831,19 +986,25 @@ Future<VideoSearchFilterSelection?> showBiliFeedSearchFilterSheet(
             (pubTimeType != null && pubTimeType != VideoPubTimeType.all) ||
             (pubTimeType == null && (customPubBeginDate || customPubEndDate)) ||
             minDurationMinutes != null ||
-            durationType != VideoDurationType.all ||
+            (!isUpSpaceFreeDuration && durationType != VideoDurationType.all) ||
             (showZoneFilter && zoneType != VideoZoneType.all);
 
         VideoSearchFilterSelection buildResult() {
           final effectiveZone = showZoneFilter ? zoneType : VideoZoneType.all;
-          final effectiveDuration = minDurationMinutes != null
+          final effectiveDuration = isUpSpaceFreeDuration
               ? VideoDurationType.all
               : durationType;
+          final effectiveMinDur =
+              VideoSearchFilterHelper.resolveEffectiveMinDurationMinutes(
+                durationType: effectiveDuration,
+                minDurationMinutes: minDurationMinutes,
+                upSpaceFreeRange: isUpSpaceFreeDuration,
+              );
           if (pubTimeType != null) {
             return VideoSearchFilterSelection(
               pubTimeType: pubTimeType,
               durationType: effectiveDuration,
-              minDurationMinutes: minDurationMinutes,
+              minDurationMinutes: effectiveMinDur,
               zoneType: effectiveZone,
             );
           }
@@ -851,7 +1012,7 @@ Future<VideoSearchFilterSelection?> showBiliFeedSearchFilterSheet(
             return VideoSearchFilterSelection(
               pubTimeType: VideoPubTimeType.all,
               durationType: effectiveDuration,
-              minDurationMinutes: minDurationMinutes,
+              minDurationMinutes: effectiveMinDur,
               zoneType: effectiveZone,
             );
           }
@@ -872,7 +1033,7 @@ Future<VideoSearchFilterSelection?> showBiliFeedSearchFilterSheet(
                   )
                 : null,
             durationType: effectiveDuration,
-            minDurationMinutes: minDurationMinutes,
+            minDurationMinutes: effectiveMinDur,
             zoneType: effectiveZone,
           );
         }
@@ -936,6 +1097,7 @@ Future<VideoSearchFilterSelection?> showBiliFeedSearchFilterSheet(
                   zoneType: zoneType,
                   allowOpenEndedCustomRange: true,
                   showZoneFilter: showZoneFilter,
+                  showDurationPresets: showDurationPresets,
                   showMinDurationSlider: true,
                   onPubTimeSelected: (e) {
                     setState(() {
@@ -975,9 +1137,6 @@ Future<VideoSearchFilterSelection?> showBiliFeedSearchFilterSheet(
                   onMinDurationChanged: (mins) {
                     setState(() {
                       minDurationMinutes = mins;
-                      if (mins != null) {
-                        durationType = VideoDurationType.all;
-                      }
                     });
                   },
                   onZoneSelected: (e) {
@@ -996,29 +1155,145 @@ Future<VideoSearchFilterSelection?> showBiliFeedSearchFilterSheet(
   );
 }
 
-/// 选推最低时长滑块底部的细竖线刻度尺（主/次刻线分层，精准对齐 14 个吸附档位）
+/// 固定 0~60 轨道的区段高亮绘制器：区间外置灰、可用区段浅高亮、已拉过区段主色填充
+class _RangedSliderTrackShape extends RoundedRectSliderTrackShape {
+  final int minIndex;
+  final int maxIndex;
+  final int totalSteps;
+  final Color disabledTrackColor;
+  final Color availableTrackColor;
+  final Color activeTrackColor;
+
+  const _RangedSliderTrackShape({
+    required this.minIndex,
+    required this.maxIndex,
+    required this.totalSteps,
+    required this.disabledTrackColor,
+    required this.availableTrackColor,
+    required this.activeTrackColor,
+  });
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset offset, {
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required Animation<double> enableAnimation,
+    required TextDirection textDirection,
+    required Offset thumbCenter,
+    Offset? secondaryOffset,
+    bool isDiscrete = false,
+    bool isEnabled = false,
+    double additionalActiveTrackHeight = 2,
+  }) {
+    if (sliderTheme.trackHeight == null || sliderTheme.trackHeight! <= 0) {
+      return;
+    }
+    final trackRect = getPreferredRect(
+      parentBox: parentBox,
+      offset: offset,
+      sliderTheme: sliderTheme,
+      isEnabled: isEnabled,
+      isDiscrete: isDiscrete,
+    );
+    final canvas = context.canvas;
+    final radius = Radius.circular(trackRect.height / 2);
+
+    // 1. 整条底轨（置灰不可用底色）
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(trackRect, radius),
+      Paint()..color = disabledTrackColor,
+    );
+
+    if (totalSteps <= 0) return;
+    final pad = trackRect.height / 2;
+    final usableWidth = trackRect.width - pad * 2;
+    if (usableWidth <= 0) return;
+
+    double xOf(int idx) => trackRect.left + pad + usableWidth * (idx / totalSteps);
+    final availLeft = (xOf(minIndex) - pad).clamp(trackRect.left, trackRect.right);
+    final availRight = (xOf(maxIndex) + pad).clamp(trackRect.left, trackRect.right);
+
+    // 2. 当前档位允许拖动的区段底轨
+    if (availRight > availLeft) {
+      canvas.drawRRect(
+        RRect.fromLTRBAndCorners(
+          availLeft,
+          trackRect.top,
+          availRight,
+          trackRect.bottom,
+          topLeft: radius,
+          bottomLeft: radius,
+          topRight: radius,
+          bottomRight: radius,
+        ),
+        Paint()..color = availableTrackColor,
+      );
+    }
+
+    // 3. 当前档位下限到滑块手柄之间的主色激活段
+    final activeRight = thumbCenter.dx.clamp(availLeft, availRight);
+    if (activeRight > availLeft + 0.5) {
+      canvas.drawRRect(
+        RRect.fromLTRBAndCorners(
+          availLeft,
+          trackRect.top,
+          activeRight,
+          trackRect.bottom,
+          topLeft: radius,
+          bottomLeft: radius,
+          topRight: radius,
+          bottomRight: radius,
+        ),
+        Paint()..color = activeTrackColor,
+      );
+    }
+  }
+}
+
+/// 选推最低时长滑块底部的固定 0~60 细竖线刻度尺（区间外置灰，精准对齐 14 个吸附点）
 class _MinDurationRulerPainter extends CustomPainter {
-  static const Set<int> _majorMinutes = {0, 15, 30, 45, 60};
+  static const Map<int, String> _tickLabels = {
+    0: '不限',
+    3: '3',
+    5: '5',
+    10: '10',
+    20: '20',
+    30: '30',
+    40: '40',
+    50: '50',
+    60: '60分',
+  };
+  static const Set<int> _majorMinutes = {0, 10, 20, 30, 40, 50, 60};
 
   final List<int> stops;
+  final int minIndex;
+  final int maxIndex;
   final int selectedIndex;
   final bool isActive;
   final double horizontalInset;
   final Color majorTickColor;
   final Color minorTickColor;
+  final Color disabledTickColor;
   final Color activeColor;
   final TextStyle labelStyle;
+  final TextStyle disabledLabelStyle;
   final TextStyle activeLabelStyle;
 
   const _MinDurationRulerPainter({
     required this.stops,
+    required this.minIndex,
+    required this.maxIndex,
     required this.selectedIndex,
     required this.isActive,
     required this.horizontalInset,
     required this.majorTickColor,
     required this.minorTickColor,
+    required this.disabledTickColor,
     required this.activeColor,
     required this.labelStyle,
+    required this.disabledLabelStyle,
     required this.activeLabelStyle,
   });
 
@@ -1033,17 +1308,22 @@ class _MinDurationRulerPainter extends CustomPainter {
 
     for (int i = 0; i <= maxIdx; i++) {
       final mins = stops[i];
+      final label = _tickLabels[mins];
       final isMajor = _majorMinutes.contains(mins);
+      final hasLabel = label != null;
+      final inRange = i >= minIndex && i <= maxIndex;
       final isSelected = isActive && i == selectedIndex;
-      final isPassed = isActive && i <= selectedIndex;
+      final isPassed = isActive && inRange && i >= minIndex && i <= selectedIndex;
       final x = horizontalInset + usableWidth * (i / maxIdx);
 
       final double tickHeight = isSelected
           ? 9.0
-          : (isMajor ? 7.5 : 4.0);
+          : (isMajor ? 7.5 : (hasLabel ? 5.5 : 4.0));
       tickPaint
         ..strokeWidth = isSelected ? 1.6 : (isMajor ? 1.2 : 1.0)
-        ..color = isSelected
+        ..color = !inRange
+            ? disabledTickColor
+            : isSelected
             ? activeColor
             : isPassed
             ? activeColor.withValues(alpha: isMajor ? 0.75 : 0.45)
@@ -1051,12 +1331,13 @@ class _MinDurationRulerPainter extends CustomPainter {
 
       canvas.drawLine(Offset(x, 0), Offset(x, tickHeight), tickPaint);
 
-      if (isMajor) {
-        final text = mins == 0 ? '不限' : '$mins分';
+      if (hasLabel) {
         final tp = TextPainter(
           text: TextSpan(
-            text: text,
-            style: isSelected ? activeLabelStyle : labelStyle,
+            text: label,
+            style: !inRange
+                ? disabledLabelStyle
+                : (isSelected ? activeLabelStyle : labelStyle),
           ),
           textDirection: TextDirection.ltr,
         )..layout();
@@ -1068,7 +1349,9 @@ class _MinDurationRulerPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _MinDurationRulerPainter oldDelegate) {
-    return oldDelegate.selectedIndex != selectedIndex ||
+    return oldDelegate.minIndex != minIndex ||
+        oldDelegate.maxIndex != maxIndex ||
+        oldDelegate.selectedIndex != selectedIndex ||
         oldDelegate.isActive != isActive ||
         oldDelegate.majorTickColor != majorTickColor ||
         oldDelegate.activeColor != activeColor;

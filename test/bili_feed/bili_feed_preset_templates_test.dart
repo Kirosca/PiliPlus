@@ -86,6 +86,19 @@ void main() {
       expect(podcastTpl.onlyCuratedQuality, isTrue);
       expect(podcastTpl.zoneType, VideoZoneType.all);
       expect(podcastTpl.pubTimeType, VideoPubTimeType.all);
+      expect(podcastTpl.minDurationMinutes, 15);
+      expect(podcastTpl.filterBadges, contains('≥15分钟'));
+
+      final docTpl = biliFeedPresetTemplates.firstWhere(
+        (t) => t.id == 'documentary',
+      );
+      expect(docTpl.minDurationMinutes, 20);
+      expect(docTpl.filterBadges, contains('≥20分钟'));
+
+      final foodTpl = biliFeedPresetTemplates.firstWhere(
+        (t) => t.id == 'authentic_food',
+      );
+      expect(foodTpl.keywords.first, '美食 -吃播 -大胃王 -#娱乐');
     });
 
     test('频道名称按 3 全角（6 半角单位）校验，超长历史/导入名称自动安全截断', () async {
