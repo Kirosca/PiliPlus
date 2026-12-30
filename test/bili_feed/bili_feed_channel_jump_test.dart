@@ -13,6 +13,7 @@ import 'package:PiliPlus/pages/home/controller.dart';
 import 'package:PiliPlus/services/account_service.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
@@ -48,10 +49,14 @@ void main() {
   tearDownAll(() async {
     BiliFeedCacheStore.instance.resetForTest();
     BiliHistoryProgressService.instance.resetForTest();
-    await Hive.close();
-    if (tempDir.existsSync()) {
-      await tempDir.delete(recursive: true);
-    }
+    try {
+      await Hive.close().timeout(const Duration(seconds: 2));
+    } catch (_) {}
+    try {
+      if (tempDir.existsSync()) {
+        tempDir.deleteSync(recursive: true);
+      }
+    } catch (_) {}
   });
 
   Future<HomeController> registerHomeController(
@@ -475,6 +480,128 @@ void main() {
       );
       expect(targetIdx, greaterThanOrEqualTo(0));
       expect(homeCtr.tabController.index, targetIdx);
+    });
+
+    testWidgets('GetMaterialApp 路径：从频道管理添加地道美食模板 -> 进规则页 -> 点前往该频道正常回到首页不黑屏', (
+      tester,
+    ) async {
+      await tester.runAsync(() async {
+        await BiliFeedStorage.saveChannels([
+          BiliFeedChannel(id: 'default', name: '选推', enabled: true, order: 0),
+        ]);
+      });
+
+      final observer = BiliRouteHistoryObserver.instance;
+      Get.put(AccountService());
+      final homeCtr = Get.put(HomeController());
+
+      await tester.pumpWidget(
+        GetMaterialApp(
+          initialRoute: '/',
+          defaultTransition: Transition.native,
+          builder: FlutterSmartDialog.init(),
+          navigatorObservers: [observer, FlutterSmartDialog.observer],
+          getPages: [
+            GetPage(
+              name: '/',
+              page: () => Scaffold(
+                body: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text('首页根节点'),
+                      ElevatedButton(
+                        onPressed: () => Get.toNamed('/setting'),
+                        child: const Text('去设置'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            GetPage(
+              name: '/setting',
+              page: () => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () => Get.toNamed('/curatedFeedSetting'),
+                    child: const Text('去频道管理'),
+                  ),
+                ),
+              ),
+            ),
+            GetPage(
+              name: '/curatedFeedSetting',
+              page: () => const BiliFeedChannelsPage(),
+            ),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('去设置'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('去频道管理'));
+      await tester.pumpAndSettle();
+
+      // 打开预设模板库，切到生活消费并添加「地道美食」
+      await tester.tap(find.byTooltip('预设频道模板库'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('生活消费'));
+      await tester.pumpAndSettle();
+
+      final addFoodBtn = find.descendant(
+        of: find.ancestor(
+          of: find.text('地道美食'),
+          matching: find.byType(Row),
+        ),
+        matching: find.text('添加'),
+      );
+      await tester.tap(addFoodBtn.first);
+      for (int i = 0; i < 6; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+
+      // 关闭模板库底窗
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      // 进入「地道美食」规则管理页
+      expect(find.text('地道美食'), findsOneWidget);
+      await tester.tap(find.text('地道美食'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BiliFeedSettingPage), findsOneWidget);
+
+      // 点击右上角「前往该频道」图标
+      await tester.tap(find.byIcon(Icons.home_outlined));
+      await tester.pumpAndSettle();
+
+      expect(find.text('首页根节点'), findsOneWidget);
+      expect(find.byType(BiliFeedSettingPage), findsNothing);
+      expect(find.byType(BiliFeedChannelsPage), findsNothing);
+      expect(observer.isCoveredByPageRoute, isFalse);
+
+      final foodChannel = BiliFeedStorage.getChannels().firstWhere(
+        (c) => c.name == '地道美食',
+      );
+      final expectedIdx = homeCtr.tabEntries.indexWhere(
+        (e) => e.channelId == foodChannel.id,
+      );
+      expect(expectedIdx, greaterThanOrEqualTo(0));
+      expect(homeCtr.tabController.index, expectedIdx);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 3));
+      for (int i = 0; i < 4; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+      }
     });
   });
 }

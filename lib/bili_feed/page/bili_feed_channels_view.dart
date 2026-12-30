@@ -138,6 +138,8 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
 
   void _showPresetTemplatesSheet() {
     final addingIds = <String>{};
+    BiliFeedPresetCategory? selectedCategory;
+    final listController = ScrollController();
     showModalBottomSheet(
       context: context,
       useSafeArea: true,
@@ -151,6 +153,20 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
           builder: (context, setSheetState) {
             final colorScheme = ColorScheme.of(context);
             final viewPadding = MediaQuery.viewPaddingOf(context);
+            final visibleTemplates = selectedCategory == null
+                ? biliFeedPresetTemplates
+                : biliFeedPresetTemplates
+                      .where((t) => t.category == selectedCategory)
+                      .toList(growable: false);
+
+            void selectCategory(BiliFeedPresetCategory? category) {
+              if (selectedCategory == category) return;
+              selectedCategory = category;
+              setSheetState(() {});
+              if (listController.hasClients) {
+                listController.jumpTo(0);
+              }
+            }
 
             Future<void> triggerAdd(
               BiliFeedPresetTemplate tpl, {
@@ -217,19 +233,45 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                     ],
                   ),
                 ),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                  child: Row(
+                    spacing: 8,
+                    children: [
+                      ChoiceChip(
+                        label: const Text('全部'),
+                        selected: selectedCategory == null,
+                        onSelected: (_) => selectCategory(null),
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      for (final cat in BiliFeedPresetCategory.values)
+                        ChoiceChip(
+                          label: Text(cat.label),
+                          selected: selectedCategory == cat,
+                          onSelected: (_) => selectCategory(cat),
+                          visualDensity: VisualDensity.compact,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                        ),
+                    ],
+                  ),
+                ),
                 const Divider(height: 1),
                 Expanded(
                   child: ListView.separated(
+                    controller: listController,
                     padding: EdgeInsets.fromLTRB(
                       16,
                       12,
                       16,
                       16 + viewPadding.bottom,
                     ),
-                    itemCount: biliFeedPresetTemplates.length,
+                    itemCount: visibleTemplates.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 10),
                     itemBuilder: (context, index) {
-                      final tpl = biliFeedPresetTemplates[index];
+                      final tpl = visibleTemplates[index];
                       final isAdded = channels.any(
                         (c) =>
                             c.id.endsWith('_${tpl.id}') ||
@@ -350,7 +392,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
           },
         );
       },
-    );
+    ).whenComplete(listController.dispose);
   }
 
   void _addChannel() {
