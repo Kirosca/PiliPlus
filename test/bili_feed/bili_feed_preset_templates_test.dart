@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:PiliPlus/bili_feed/core/bili_filter_engine.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_channel.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_preset_templates.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
@@ -51,6 +52,23 @@ void main() {
         expect(tpl.keywords.length, greaterThanOrEqualTo(3));
         for (final kw in tpl.keywords) {
           expect(kw.trim().isNotEmpty, isTrue);
+          // 预设模板不使用 `|` 拼接跨主题规则，避免出站搜索强交集坍缩及优先级误用
+          expect(
+            kw.contains('|'),
+            isFalse,
+            reason: '预设模板不应使用 `|` 跨主题拼接: ${tpl.id} -> $kw',
+          );
+          final parsed = BiliFilterEngine.parseSearchQuery(kw);
+          expect(
+            parsed.branches.length,
+            1,
+            reason: '预设模板规则应为单正向分支: ${tpl.id} -> $kw',
+          );
+          expect(
+            BiliFilterEngine.cleanKeyword(kw).trim().isNotEmpty,
+            isTrue,
+            reason: '清洗后出站搜索词不能为空: ${tpl.id} -> $kw',
+          );
         }
       }
     });
