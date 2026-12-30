@@ -104,6 +104,9 @@ class BiliFeedChannel {
   /// 频道级内容筛选：内容时长枚举名（对应 [VideoDurationType.name]）
   String? durationTypeName;
 
+  /// 频道级内容筛选：选推本地最低时长（单位：分钟，`null` 表示未启用）
+  int? minDurationMinutes;
+
   /// 频道级内容筛选：内容分区枚举名（对应 [VideoZoneType.name]）
   String? zoneTypeName;
 
@@ -124,6 +127,7 @@ class BiliFeedChannel {
     this.customPubBeginMs,
     this.customPubEndMs,
     this.durationTypeName,
+    this.minDurationMinutes,
     this.zoneTypeName,
     this.sortOrderName,
     this.channelTypeName,
@@ -204,9 +208,15 @@ class BiliFeedChannel {
       ? DateTime.fromMillisecondsSinceEpoch(customPubEndMs!)
       : null;
 
-  /// 解析后的内容时长档位（缺省或非法值回退为 [VideoDurationType.all]）
+  /// 解析后的选推本地最低时长（分钟）；缺省或 ≤0 返回 `null`
+  int? get resolvedMinDurationMinutes =>
+      VideoSearchFilterHelper.normalizeMinDurationMinutes(minDurationMinutes);
+
+  /// 解析后的内容时长档位（启用本地最低时长时互斥回退为 [VideoDurationType.all]）
   VideoDurationType get resolvedDurationType =>
-      VideoSearchFilterHelper.parseDurationType(durationTypeName);
+      resolvedMinDurationMinutes != null
+      ? VideoDurationType.all
+      : VideoSearchFilterHelper.parseDurationType(durationTypeName);
 
   /// 解析后的内容分区（缺省或非法值回退为 [VideoZoneType.all]；UP 主频道不支持分区筛选，恒返回全部）
   VideoZoneType get resolvedZoneType => isUpSpaceChannel
@@ -218,6 +228,7 @@ class BiliFeedChannel {
       hasCustomPubTime ||
       (resolvedPubTimeType != null &&
           resolvedPubTimeType != VideoPubTimeType.all) ||
+      resolvedMinDurationMinutes != null ||
       resolvedDurationType != VideoDurationType.all ||
       resolvedZoneType != VideoZoneType.all;
 
@@ -228,6 +239,7 @@ class BiliFeedChannel {
         customBegin: customPubBeginDate,
         customEnd: customPubEndDate,
         durationType: resolvedDurationType,
+        minDurationMinutes: resolvedMinDurationMinutes,
         zoneType: resolvedZoneType,
       );
 
@@ -238,6 +250,7 @@ class BiliFeedChannel {
         customBegin: customPubBeginDate,
         customEnd: customPubEndDate,
         durationType: resolvedDurationType,
+        minDurationMinutes: resolvedMinDurationMinutes,
         zoneType: resolvedZoneType,
       );
 
@@ -246,7 +259,10 @@ class BiliFeedChannel {
     final pubKey = resolvedPubTimeType?.name ?? 'custom';
     final beginKey = hasCustomPubTime ? (customPubBeginMs ?? '') : '';
     final endKey = hasCustomPubTime ? (customPubEndMs ?? '') : '';
-    return '$pubKey|$beginKey|$endKey|${resolvedDurationType.name}|${resolvedZoneType.name}';
+    final durKey = resolvedMinDurationMinutes != null
+        ? 'min_${resolvedMinDurationMinutes}m'
+        : resolvedDurationType.name;
+    return '$pubKey|$beginKey|$endKey|$durKey|${resolvedZoneType.name}';
   }
 
   /// 稳定的频道级配置指纹（频道类型 + 筛选语法开关 + 内容筛选 + 排序方式），
@@ -262,6 +278,7 @@ class BiliFeedChannel {
         customBegin: customPubBeginDate,
         customEnd: customPubEndDate,
         durationType: resolvedDurationType,
+        minDurationMinutes: resolvedMinDurationMinutes,
         zoneType: resolvedZoneType,
       );
 
@@ -287,9 +304,16 @@ class BiliFeedChannel {
       customPubBeginMs = null;
       customPubEndMs = null;
     }
-    durationTypeName = selection.durationType == VideoDurationType.all
-        ? null
-        : selection.durationType.name;
+    final normalizedMinDur = selection.normalizedMinDurationMinutes;
+    if (normalizedMinDur != null) {
+      minDurationMinutes = normalizedMinDur;
+      durationTypeName = null;
+    } else {
+      minDurationMinutes = null;
+      durationTypeName = selection.durationType == VideoDurationType.all
+          ? null
+          : selection.durationType.name;
+    }
     zoneTypeName =
         (isUpSpaceChannel || selection.zoneType == VideoZoneType.all)
         ? null
@@ -302,6 +326,7 @@ class BiliFeedChannel {
     customPubBeginMs = null;
     customPubEndMs = null;
     durationTypeName = null;
+    minDurationMinutes = null;
     zoneTypeName = null;
   }
 
@@ -328,6 +353,7 @@ class BiliFeedChannel {
     Object? customPubBeginMs = _unset,
     Object? customPubEndMs = _unset,
     Object? durationTypeName = _unset,
+    Object? minDurationMinutes = _unset,
     Object? zoneTypeName = _unset,
     Object? sortOrderName = _unset,
     Object? channelTypeName = _unset,
@@ -365,6 +391,11 @@ class BiliFeedChannel {
           : identical(durationTypeName, _unset)
           ? this.durationTypeName
           : durationTypeName as String?,
+      minDurationMinutes: clearSearchFilter
+          ? null
+          : identical(minDurationMinutes, _unset)
+          ? this.minDurationMinutes
+          : minDurationMinutes as int?,
       zoneTypeName: clearSearchFilter
           ? null
           : identical(zoneTypeName, _unset)
@@ -391,7 +422,10 @@ class BiliFeedChannel {
     if (pubTimeTypeName != null) 'pubTimeTypeName': pubTimeTypeName,
     if (customPubBeginMs != null) 'customPubBeginMs': customPubBeginMs,
     if (customPubEndMs != null) 'customPubEndMs': customPubEndMs,
-    if (durationTypeName != null) 'durationTypeName': durationTypeName,
+    if (resolvedMinDurationMinutes != null)
+      'minDurationMinutes': resolvedMinDurationMinutes
+    else if (durationTypeName != null)
+      'durationTypeName': durationTypeName,
     if (!isUpSpaceChannel && zoneTypeName != null) 'zoneTypeName': zoneTypeName,
     if (!isUpSpaceChannel && sortOrderName != null)
       'sortOrderName': sortOrderName,
@@ -410,6 +444,9 @@ class BiliFeedChannel {
         customPubBeginMs: _parseInt(json['customPubBeginMs']),
         customPubEndMs: _parseInt(json['customPubEndMs']),
         durationTypeName: _parseEnumName(json['durationTypeName']),
+        minDurationMinutes: VideoSearchFilterHelper.normalizeMinDurationMinutes(
+          _parseInt(json['minDurationMinutes']),
+        ),
         zoneTypeName: _parseEnumName(json['zoneTypeName']),
         sortOrderName: _parseEnumName(json['sortOrderName']),
         channelTypeName: _parseEnumName(json['channelTypeName']),

@@ -11,6 +11,7 @@ import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   group('VideoSearchFilterHelper.computePubTimeRange', () {
@@ -687,8 +688,14 @@ void main() {
     });
 
     tearDownAll(() async {
-      await Hive.close();
-      await tempDir.delete(recursive: true);
+      try {
+        await Hive.close().timeout(const Duration(seconds: 2));
+      } catch (_) {}
+      try {
+        if (tempDir.existsSync()) {
+          tempDir.deleteSync(recursive: true);
+        }
+      } catch (_) {}
     });
 
     test('updateChannelSearchFilter 与 resetChannelSearchFilter 正常持久化', () async {
@@ -908,6 +915,192 @@ void main() {
       );
 
       ctr.onClose();
+    });
+
+    test('选推本地最低时长刻度、过滤判定、API 等效映射与持久化导入导出往返一致', () async {
+      // 1. 刻度表：[0, 3, 5, 10, ..., 60] 共 14 档（13 格）
+      expect(
+        VideoSearchFilterHelper.customMinDurationStops,
+        [0, 3, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60],
+      );
+      expect(VideoSearchFilterHelper.normalizeMinDurationMinutes(null), isNull);
+      expect(VideoSearchFilterHelper.normalizeMinDurationMinutes(0), isNull);
+      expect(VideoSearchFilterHelper.normalizeMinDurationMinutes(-5), isNull);
+      expect(VideoSearchFilterHelper.normalizeMinDurationMinutes(3), 3);
+      expect(VideoSearchFilterHelper.normalizeMinDurationMinutes(90), 60);
+      expect(VideoSearchFilterHelper.minDurationStopIndex(null), 0);
+      expect(VideoSearchFilterHelper.minDurationStopIndex(3), 1);
+      expect(VideoSearchFilterHelper.minDurationStopIndex(5), 2);
+      expect(VideoSearchFilterHelper.minDurationStopIndex(60), 13);
+
+      // 2. matchesDurationFilter：启用 minDurationMinutes 时过滤短片与直播，保留长视频
+      expect(
+        VideoSearchFilterHelper.matchesDurationFilter(
+          durationSeconds: 179,
+          isLive: false,
+          minDurationMinutes: 3,
+        ),
+        isFalse,
+      );
+      expect(
+        VideoSearchFilterHelper.matchesDurationFilter(
+          durationSeconds: 180,
+          isLive: false,
+          minDurationMinutes: 3,
+        ),
+        isTrue,
+      );
+      expect(
+        VideoSearchFilterHelper.matchesDurationFilter(
+          durationSeconds: 4200,
+          isLive: false,
+          minDurationMinutes: 3,
+        ),
+        isTrue,
+      );
+      expect(
+        VideoSearchFilterHelper.matchesDurationFilter(
+          durationSeconds: 9999,
+          isLive: true,
+          minDurationMinutes: 3,
+        ),
+        isFalse,
+      );
+
+      // 3. API 等效参数映射与互斥：3~55 -> all；60 -> hourPlus
+      const sel3 = VideoSearchFilterSelection(
+        durationType: VideoDurationType.tenMins,
+        minDurationMinutes: 3,
+        zoneType: VideoZoneType.sports,
+      );
+      expect(sel3.hasMinDurationFilter, isTrue);
+      expect(sel3.hasActiveFilter, isTrue);
+      expect(sel3.effectiveApiDurationType, VideoDurationType.all);
+      expect(sel3.activeTags, ['≥3分钟', '运动']);
+      expect(sel3.summary, '≥3分钟 · 运动');
+
+      const sel60 = VideoSearchFilterSelection(minDurationMinutes: 60);
+      expect(sel60.effectiveApiDurationType, VideoDurationType.hourPlus);
+      expect(sel60.summary, '≥60分钟');
+
+      // 4. BiliFeedChannel 持久化、指纹变更与导出/导入往返
+      const chId = 'ch_min_dur_test';
+      final ch = BiliFeedChannel(id: chId, name: '健身');
+      final fpDefault = ch.searchFilterFingerprint;
+      expect(fpDefault, 'all|||all|all');
+
+      ch.applySearchFilter(sel3);
+      expect(ch.resolvedMinDurationMinutes, 3);
+      expect(ch.resolvedDurationType, VideoDurationType.all);
+      expect(ch.searchFilterFingerprint, 'all|||min_3m|sports');
+      expect(ch.searchFilterFingerprint, isNot(fpDefault));
+
+      await BiliFeedStorage.saveChannels([ch]);
+      await BiliFeedStorage.saveRules([
+        BiliFeedRule(id: 'r1', keyword: '力量训练', order: 0),
+      ], channelId: chId);
+
+      final loaded = BiliFeedStorage.getChannel(chId)!;
+      expect(loaded.resolvedMinDurationMinutes, 3);
+      expect(loaded.resolvedDurationType, VideoDurationType.all);
+      expect(loaded.searchFilterSummary, '≥3分钟 · 运动');
+
+      // 单频道导出并追加导入为新频道保留 minDurationMinutes
+      final exported = BiliFeedStorage.exportSingleChannelData(channelId: chId);
+      final importedCh = await BiliFeedStorage.importSingleChannelAsNew(
+        exported,
+      );
+      expect(importedCh.resolvedMinDurationMinutes, 3);
+      expect(importedCh.resolvedZoneType, VideoZoneType.sports);
+
+      // 重置筛选清空 minDurationMinutes
+      ch.resetSearchFilter();
+      expect(ch.resolvedMinDurationMinutes, isNull);
+      expect(ch.searchFilterFingerprint, fpDefault);
+    });
+
+    testWidgets('选推筛选弹窗展示最低时长滑块并与原生时长档位互斥，搜索页默认组件不展示滑块', (
+      tester,
+    ) async {
+      // 1. 搜索页默认 VideoSearchFilterSections 不展示本地最低时长滑块
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: VideoSearchFilterSections(
+                pubTimeType: VideoPubTimeType.all,
+                pubBeginDate: DateTime(2026, 5, 1),
+                pubEndDate: DateTime(2026, 5, 10),
+                customPubBeginDate: false,
+                customPubEndDate: false,
+                durationType: VideoDurationType.all,
+                zoneType: VideoZoneType.all,
+                onPubTimeSelected: (_) {},
+                onCustomBeginDateSelected: (_) {},
+                onCustomEndDateSelected: (_) {},
+                onDurationSelected: (_) {},
+                onZoneSelected: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('最低时长（本地筛选）'), findsNothing);
+      expect(find.byType(Slider), findsNothing);
+
+      // 2. 选推专用 showBiliFeedSearchFilterSheet 展示 13 格滑块且支持交互与重置
+      VideoSearchFilterSelection? result;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () async {
+                  result = await showBiliFeedSearchFilterSheet(
+                    context,
+                    initialSelection: const VideoSearchFilterSelection(
+                      minDurationMinutes: 3,
+                    ),
+                  );
+                },
+                child: const Text('打开筛选'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('打开筛选'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('最低时长（本地筛选）'), findsOneWidget);
+      expect(find.text('≥ 3分钟'), findsOneWidget);
+      final slider = tester.widget<Slider>(find.byType(Slider));
+      expect(slider.divisions, 13);
+      expect(slider.value, 1.0);
+
+      // 点击原生 10-30分钟 档位后，滑块归零回「不限」
+      await tester.tap(find.text('10-30分钟'));
+      await tester.pumpAndSettle();
+      expect(find.text('≥ 3分钟'), findsNothing);
+      expect(tester.widget<Slider>(find.byType(Slider)).value, 0.0);
+
+      // 拖到最右侧应选中 60 分钟，点「完成」返回 minDurationMinutes=60
+      final sliderFinder = find.byType(Slider);
+      final sliderRect = tester.getRect(sliderFinder);
+      await tester.tapAt(Offset(sliderRect.right - 2, sliderRect.center.dy));
+      await tester.pumpAndSettle();
+      expect(find.text('≥ 60分钟'), findsOneWidget);
+
+      await tester.tap(find.text('完成'));
+      await tester.pumpAndSettle();
+      expect(result, isNotNull);
+      expect(result!.normalizedMinDurationMinutes, 60);
+      expect(result!.durationType, VideoDurationType.all);
+      expect(result!.effectiveApiDurationType, VideoDurationType.hourPlus);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
     });
   });
 }

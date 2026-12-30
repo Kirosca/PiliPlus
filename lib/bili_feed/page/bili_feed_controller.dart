@@ -106,7 +106,7 @@ class _KeywordWorker {
     searchController.order = sortOrder == ArchiveFilterType.totalrank
         ? ''
         : sortOrder.name;
-    searchController.videoDurationType = searchFilter.durationType;
+    searchController.videoDurationType = searchFilter.effectiveApiDurationType;
     searchController.videoZoneType = searchFilter.zoneType;
     searchController.pubBegin = pubRange.pubBegin;
     searchController.pubEnd = pubRange.pubEnd;
@@ -233,6 +233,7 @@ class _KeywordWorker {
               durationSeconds: item.duration,
               isLive: item.isLive == true,
               durationType: searchFilter.durationType,
+              minDurationMinutes: searchFilter.normalizedMinDurationMinutes,
             )) {
               continue;
             }
@@ -317,6 +318,7 @@ class _KeywordWorker {
               durationSeconds: item.duration,
               isLive: item.isLive == true,
               durationType: searchFilter.durationType,
+              minDurationMinutes: searchFilter.normalizedMinDurationMinutes,
             )) {
               continue;
             }

@@ -473,6 +473,7 @@ class BiliFeedStorage {
           customBegin: effectiveFilter.customBegin,
           customEnd: effectiveFilter.customEnd,
           durationType: effectiveFilter.durationType,
+          minDurationMinutes: effectiveFilter.minDurationMinutes,
           zoneType: VideoZoneType.all,
         );
       }

@@ -155,6 +155,7 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     description: '家常菜、美食制作教程与真实探店',
     category: BiliFeedPresetCategory.lifeHealing,
     keywords: [
+      '美食 -吃播 -大胃王',
       '家常菜 | #家常菜 -吃播 -大胃王',
       '美食教程 | #美食制作 -吃播',
       '探店 | #美食探店 -大胃王',
