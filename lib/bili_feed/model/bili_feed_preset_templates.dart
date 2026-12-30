@@ -12,6 +12,7 @@ class BiliFeedPresetTemplate {
   final VideoPubTimeType pubTimeType;
   final VideoDurationType durationType;
   final VideoZoneType zoneType;
+  final ArchiveFilterType sortOrder;
 
   const BiliFeedPresetTemplate({
     required this.id,
@@ -22,12 +23,18 @@ class BiliFeedPresetTemplate {
     this.pubTimeType = VideoPubTimeType.all,
     this.durationType = VideoDurationType.all,
     this.zoneType = VideoZoneType.all,
+    this.sortOrder = ArchiveFilterType.totalrank,
   });
+
+  String get _zoneBadgeLabel => zoneType == VideoZoneType.documentary
+      ? '纪录片区'
+      : '${zoneType.label}区';
 
   /// 供 UI 展示的预设筛选摘要标签
   List<String> get filterBadges => [
     if (onlyCuratedQuality) '仅精选',
-    if (zoneType != VideoZoneType.all) '${zoneType.label}区',
+    if (sortOrder != ArchiveFilterType.totalrank) sortOrder.desc,
+    if (zoneType != VideoZoneType.all) _zoneBadgeLabel,
     if (durationType != VideoDurationType.all) durationType.label,
     if (pubTimeType != VideoPubTimeType.all) pubTimeType.label,
   ];
@@ -51,6 +58,9 @@ class BiliFeedPresetTemplate {
           ? null
           : durationType.name,
       zoneTypeName: zoneType == VideoZoneType.all ? null : zoneType.name,
+      sortOrderName: sortOrder == ArchiveFilterType.totalrank
+          ? null
+          : sortOrder.name,
     );
   }
 
@@ -82,6 +92,7 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
       '生物 #科普 -盘点 -细思极恐',
     ],
     zoneType: VideoZoneType.knowledge,
+    sortOrder: ArchiveFilterType.stow,
   ),
   BiliFeedPresetTemplate(
     id: 'ai_frontier',
@@ -108,7 +119,7 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
       '显示器 评测 -开箱 -拼多多',
       '耳机 横评 -开箱 -拼多多',
     ],
-    durationType: VideoDurationType.halfHour,
+    pubTimeType: VideoPubTimeType.halfYear,
     zoneType: VideoZoneType.tech,
   ),
   BiliFeedPresetTemplate(
@@ -123,6 +134,7 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
       '剧评 -一口气 -速看 -盘点',
     ],
     zoneType: VideoZoneType.cinephile,
+    sortOrder: ArchiveFilterType.stow,
   ),
   BiliFeedPresetTemplate(
     id: 'history_humanities',
@@ -136,6 +148,7 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
       '哲学 #人文 -认知 -觉醒 -底层逻辑',
     ],
     zoneType: VideoZoneType.knowledge,
+    sortOrder: ArchiveFilterType.stow,
   ),
   BiliFeedPresetTemplate(
     id: 'coding_dev',
@@ -149,6 +162,7 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
       '全栈 实战 -卖课 -培训班 -零基础',
     ],
     zoneType: VideoZoneType.tech,
+    sortOrder: ArchiveFilterType.stow,
   ),
   BiliFeedPresetTemplate(
     id: 'documentary',
@@ -161,7 +175,9 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
       '自然 生态 -盘点 -一口气',
       '人文 地理 -盘点 -一口气',
     ],
+    durationType: VideoDurationType.hour,
     zoneType: VideoZoneType.documentary,
+    sortOrder: ArchiveFilterType.stow,
   ),
   BiliFeedPresetTemplate(
     id: 'productivity_tools',
@@ -174,5 +190,7 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
       '自动化 脚本 -卖课 -副业',
       '知识管理 -卖课 -认知 -焦虑',
     ],
+    pubTimeType: VideoPubTimeType.halfYear,
+    sortOrder: ArchiveFilterType.stow,
   ),
 ];

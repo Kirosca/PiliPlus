@@ -94,6 +94,23 @@ void main() {
 
       final loadedRules = BiliFeedStorage.getRules(channelId: 'ch_ai_test');
       expect(loadedRules.map((r) => r.keyword).toList(), aiTpl.keywords);
+      expect(loadedChannel.resolvedSortOrder, ArchiveFilterType.totalrank);
+
+      // 校验含自定义排序、时长与纪录片区文案的模板往返
+      final docTpl = biliFeedPresetTemplates.firstWhere(
+        (t) => t.id == 'documentary',
+      );
+      expect(docTpl.filterBadges, contains('纪录片区'));
+      expect(docTpl.filterBadges, isNot(contains('记录区')));
+      expect(docTpl.filterBadges, contains(ArchiveFilterType.stow.desc));
+
+      final docChannel = docTpl.buildChannel(id: 'ch_doc_test', order: 2);
+      await BiliFeedStorage.saveChannels([channel, docChannel]);
+      final loadedDoc = BiliFeedStorage.getChannel('ch_doc_test');
+      expect(loadedDoc, isNotNull);
+      expect(loadedDoc!.resolvedSortOrder, ArchiveFilterType.stow);
+      expect(loadedDoc.resolvedDurationType, VideoDurationType.hour);
+      expect(loadedDoc.resolvedZoneType, VideoZoneType.documentary);
     });
   });
 }
