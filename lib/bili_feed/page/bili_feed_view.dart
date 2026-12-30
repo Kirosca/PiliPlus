@@ -55,7 +55,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
   );
 
   /// 切入空选推 Tab 时的首屏请求防抖时长（快速划过多个 Tab 时不触发无效排队）
-  static const Duration _kActiveTabLoadDebounce = Duration(milliseconds: 300);
+  static const Duration _kActiveTabLoadDebounce = Duration(milliseconds: 180);
 
   String get _controllerTag => 'curated_${widget.channelId}';
 
@@ -115,9 +115,11 @@ class _BiliFeedPageState extends State<BiliFeedPage>
   }
 
   void _syncActiveTabLoadState() {
-    if (!controller.deferInitialLoadUntilActive) return;
+    if (!Get.isRegistered<HomeController>()) return;
     if (_isCurrentActiveTab()) {
-      if (controller.items.isEmpty && controller.hasEnabledRules.value) {
+      if (controller.deferInitialLoadUntilActive &&
+          controller.items.isEmpty &&
+          controller.hasEnabledRules.value) {
         _activeLoadDebounceTimer?.cancel();
         _activeLoadDebounceTimer = Timer(_kActiveTabLoadDebounce, () {
           _activeLoadDebounceTimer = null;
@@ -128,7 +130,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
     } else {
       _activeLoadDebounceTimer?.cancel();
       _activeLoadDebounceTimer = null;
-      controller.cancelPendingIfEmpty();
+      controller.cancelPendingOnTabInactive();
     }
   }
 
@@ -773,12 +775,14 @@ class _BiliFeedPageState extends State<BiliFeedPage>
           gridDelegate: gridDelegate,
           delegate: SliverChildBuilderDelegate(
             (context, index) {
-              // 滑动至最后一项时自动预加载下一批（延后至帧结束后触发，避免 build 期间修改 loadingRx 触发 Obx setState）
+              // 滑动至最后一项时自动预加载下一批（仅限当前激活 Tab，避免离屏保活页重建时抢占全局调度槽）
               if (index == displayList.length - 1 &&
                   controller.hasMore.value &&
-                  !controller.isLoading) {
+                  !controller.isLoading &&
+                  _isCurrentActiveTab()) {
                 WidgetsBinding.instance.addPostFrameCallback((_) {
                   if (mounted &&
+                      _isCurrentActiveTab() &&
                       controller.hasMore.value &&
                       !controller.isLoading) {
                     controller.onLoadMore();

@@ -81,8 +81,13 @@ class BiliFeedRequestScheduler {
 
   final Map<String, _ScheduledChannelTask<dynamic>> _pendingByChannel = {};
   final Map<String, int> _cancelGenerations = {};
+  final Map<String, Set<void Function()>> _sleepCancellers = {};
   final List<DateTime> _recentRequestTimestamps = <DateTime>[];
   final math.Random _random = math.Random();
+  DateTime? _lastNetworkRequestAt;
+  DateTime? _lastNetworkRequestCompletedAt;
+  String? _lastNetworkRequestChannelId;
+  String? _foregroundChannelId;
   DateTime? _cooldownUntil;
   DateTime? _lastCooldownToastAt;
   String? _activeChannelId;
@@ -95,6 +100,14 @@ class BiliFeedRequestScheduler {
   /// 是否有任务正在执行
   bool get isRunning => _isRunning;
 
+  /// 当前前台可见的选推频道 ID（用于多频道排队时让当前可见页优先出队）
+  String? get foregroundChannelId => _foregroundChannelId;
+
+  /// 更新当前前台可见的选推频道 ID（切到非选推 Tab 时传 null）
+  void setForegroundChannel(String? channelId) {
+    _foregroundChannelId = channelId;
+  }
+
   void _pruneRequestWindow() {
     if (_recentRequestTimestamps.isEmpty) return;
     final cutoff = _now().subtract(_slidingWindow);
@@ -102,9 +115,110 @@ class BiliFeedRequestScheduler {
   }
 
   /// 记录一次真实网络搜索请求，用于跨频道滑动窗口自适应降速
-  void recordNetworkRequest() {
+  void recordNetworkRequest({String? channelId}) {
+    final now = _now();
     _pruneRequestWindow();
-    _recentRequestTimestamps.add(_now());
+    _recentRequestTimestamps.add(now);
+    _lastNetworkRequestAt = now;
+    if (channelId != null) {
+      _lastNetworkRequestChannelId = channelId;
+    }
+  }
+
+  /// 记录最近一次真实网络请求返回的时间，用于计算下次请求前的真实静默间隔
+  void markNetworkRequestCompleted({String? channelId}) {
+    _lastNetworkRequestCompletedAt = _now();
+    if (channelId != null) {
+      _lastNetworkRequestChannelId = channelId;
+    }
+  }
+
+  /// 可被频道取消 / 全局熔断 0ms 立即唤醒的延迟等待
+  Future<bool> cancellableDelay({
+    required String channelId,
+    required Duration duration,
+    required bool Function() isCancelled,
+  }) {
+    if (duration <= Duration.zero) {
+      return Future<bool>.value(!isCancelled() && !isInRiskControlCooldown);
+    }
+    if (isCancelled() || isInRiskControlCooldown) {
+      return Future<bool>.value(false);
+    }
+    final completer = Completer<bool>();
+    late final Timer timer;
+    late final void Function() cancelFn;
+
+    void finish(bool completedNormally) {
+      final set = _sleepCancellers[channelId];
+      set?.remove(cancelFn);
+      if (set != null && set.isEmpty) {
+        _sleepCancellers.remove(channelId);
+      }
+      if (timer.isActive) {
+        timer.cancel();
+      }
+      if (!completer.isCompleted) {
+        completer.complete(completedNormally);
+      }
+    }
+
+    cancelFn = () => finish(false);
+    timer = Timer(duration, () {
+      finish(!isCancelled() && !isInRiskControlCooldown);
+    });
+    _sleepCancellers
+        .putIfAbsent(channelId, () => <void Function()>{})
+        .add(cancelFn);
+    return completer.future;
+  }
+
+  void _wakeChannelSleeps(String channelId) {
+    final set = _sleepCancellers.remove(channelId);
+    if (set == null || set.isEmpty) return;
+    for (final fn in List<void Function()>.from(set)) {
+      fn();
+    }
+  }
+
+  void _wakeAllSleeps() {
+    final allChannels = List<String>.from(_sleepCancellers.keys);
+    for (final chId in allChannels) {
+      _wakeChannelSleeps(chId);
+    }
+  }
+
+  /// 发起下一次真实网络请求前的自适应节流等待：
+  /// - 仅在真正要发下一次网络请求前补齐距上次请求结束还差的那一段间隔，杜绝批次末尾白等与跨频道双重休眠；
+  /// - 若用户在阅读/浏览期间已自然经过足够时间，直接 0ms 放行；
+  /// - 等待期间若频道被切走取消或命中风控熔断，0ms 立即唤醒释放调度槽。
+  Future<bool> waitBeforeNextRequest({
+    required String channelId,
+    required bool Function() isCancelled,
+    math.Random? random,
+  }) async {
+    if (isCancelled() || isInRiskControlCooldown) return false;
+    if (!enableAdaptiveThrottle) return true;
+    final lastRef = _lastNetworkRequestCompletedAt ?? _lastNetworkRequestAt;
+    if (lastRef == null) return true;
+
+    Duration requiredGap = nextAdaptiveRequestDelay(random: random);
+    if (_lastNetworkRequestChannelId != null &&
+        _lastNetworkRequestChannelId != channelId &&
+        betweenChannelsDelay > requiredGap) {
+      requiredGap = betweenChannelsDelay;
+    }
+
+    final elapsed = _now().difference(lastRef);
+    final remaining = requiredGap - elapsed;
+    if (remaining <= Duration.zero) {
+      return !isCancelled() && !isInRiskControlCooldown;
+    }
+    return cancellableDelay(
+      channelId: channelId,
+      duration: remaining,
+      isCancelled: isCancelled,
+    );
   }
 
   /// 最近 60 秒内跨频道累计发起的搜索请求次数
@@ -132,11 +246,10 @@ class BiliFeedRequestScheduler {
 
   Duration _resolveBetweenChannelsDelay() {
     if (betweenChannelsDelay <= Duration.zero) return Duration.zero;
-    if (!enableAdaptiveThrottle) return betweenChannelsDelay;
-    final count = recentRequestCount;
-    if (count <= 8) return betweenChannelsDelay;
-    if (count <= 18) return const Duration(milliseconds: 1200);
-    return const Duration(milliseconds: 2000);
+    // 开启自适应节流时，真实网络请求间隔已由 waitBeforeNextRequest 精确按已流逝时间补齐，
+    // 不再在通道切换边界叠加第二次硬休眠，避免白等且保证纯本地缓存/库存命中 0ms 出图。
+    if (enableAdaptiveThrottle) return Duration.zero;
+    return betweenChannelsDelay;
   }
 
   /// 当前是否处于全局风控冷却期
@@ -188,6 +301,7 @@ class BiliFeedRequestScheduler {
         _cooldownUntil = candidate;
       }
     }
+    _wakeAllSleeps();
     cancelPending();
   }
 
@@ -199,6 +313,7 @@ class BiliFeedRequestScheduler {
     for (final task in pendingTasks) {
       _cancelGenerations[task.channelId] =
           _currentGeneration(task.channelId) + 1;
+      _wakeChannelSleeps(task.channelId);
       task.completeAll(null);
     }
   }
@@ -208,6 +323,9 @@ class BiliFeedRequestScheduler {
     _cooldownUntil = null;
     _lastCooldownToastAt = null;
     _recentRequestTimestamps.clear();
+    _lastNetworkRequestAt = null;
+    _lastNetworkRequestCompletedAt = null;
+    _lastNetworkRequestChannelId = null;
   }
 
   int _currentGeneration(String channelId) =>
@@ -268,9 +386,10 @@ class BiliFeedRequestScheduler {
     return completer.future;
   }
 
-  /// 取消指定频道的排队任务，并令该频道当前在途任务的取消检查生效
+  /// 取消指定频道的排队任务，并令该频道当前在途任务的取消检查与节流休眠立即生效
   void cancelChannel(String channelId) {
     _cancelGenerations[channelId] = _currentGeneration(channelId) + 1;
+    _wakeChannelSleeps(channelId);
     final pending = _pendingByChannel.remove(channelId);
     pending?.completeAll(null);
   }
@@ -285,27 +404,36 @@ class BiliFeedRequestScheduler {
     for (final id in ids) {
       _cancelGenerations[id] = _currentGeneration(id) + 1;
     }
+    _wakeAllSleeps();
     final pendingTasks = _pendingByChannel.values.toList();
     _pendingByChannel.clear();
     for (final task in pendingTasks) {
       task.completeAll(null);
     }
+    _foregroundChannelId = null;
     resetRiskControlState();
   }
 
   _ScheduledChannelTask<dynamic>? _pickNextTask() {
     if (_pendingByChannel.isEmpty) return null;
+    final fgId = _foregroundChannelId;
     final tasks = _pendingByChannel.values.toList()
       ..sort((a, b) {
         // 1. 刷新优先于加载更多
         final aRefresh = a.type == BiliFeedRequestType.refresh ? 0 : 1;
         final bRefresh = b.type == BiliFeedRequestType.refresh ? 0 : 1;
         if (aRefresh != bRefresh) return aRefresh.compareTo(bRefresh);
-        // 2. 同优先级按频道排序 order 升序
+        // 2. 当前前台可见频道优先于后台频道
+        if (fgId != null) {
+          final aFg = a.channelId == fgId ? 0 : 1;
+          final bFg = b.channelId == fgId ? 0 : 1;
+          if (aFg != bFg) return aFg.compareTo(bFg);
+        }
+        // 3. 同优先级按频道排序 order 升序
         if (a.channelOrder != b.channelOrder) {
           return a.channelOrder.compareTo(b.channelOrder);
         }
-        // 3. order 相同时按入队先后
+        // 4. order 相同时按入队先后
         return a.enqueuedSeq.compareTo(b.enqueuedSeq);
       });
     final next = tasks.first;
@@ -331,8 +459,13 @@ class BiliFeedRequestScheduler {
         if (hasExecutedAny) {
           final delay = _resolveBetweenChannelsDelay();
           if (delay > Duration.zero) {
-            await Future.delayed(delay);
-            if (isCancelled(next.channelId, next.cancelGeneration) ||
+            final ok = await cancellableDelay(
+              channelId: next.channelId,
+              duration: delay,
+              isCancelled: () => isCancelled(next.channelId, next.cancelGeneration),
+            );
+            if (!ok ||
+                isCancelled(next.channelId, next.cancelGeneration) ||
                 isInRiskControlCooldown) {
               next.completeAll(null);
               continue;

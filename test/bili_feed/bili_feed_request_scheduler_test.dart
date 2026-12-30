@@ -362,5 +362,114 @@ void main() {
       final recoveredDelay = scheduler.nextAdaptiveRequestDelay();
       expect(recoveredDelay.inMilliseconds, inInclusiveRange(350, 500));
     });
+
+    test('前台可见频道在多频道排队时优先于 order 更靠前的后台频道出队', () async {
+      final scheduler = BiliFeedRequestScheduler.forTest();
+      final gate = Completer<void>();
+      final order = <String>[];
+
+      final blocker = scheduler.schedule<void>(
+        channelId: 'ch_blocker',
+        channelOrder: 0,
+        type: BiliFeedRequestType.loadMore,
+        task: (_) async {
+          order.add('blocker');
+          await gate.future;
+        },
+      );
+
+      final bgLowOrder = scheduler.schedule<void>(
+        channelId: 'ch_a',
+        channelOrder: 1,
+        type: BiliFeedRequestType.loadMore,
+        task: (_) async {
+          order.add('ch_a');
+        },
+      );
+
+      scheduler.setForegroundChannel('ch_b');
+      final fgHighOrder = scheduler.schedule<void>(
+        channelId: 'ch_b',
+        channelOrder: 8,
+        type: BiliFeedRequestType.loadMore,
+        task: (_) async {
+          order.add('ch_b');
+        },
+      );
+
+      gate.complete();
+      await Future.wait([blocker, bgLowOrder, fgHighOrder]);
+      expect(order, ['blocker', 'ch_b', 'ch_a']);
+    });
+
+    test('切走频道取消任务时可 0ms 立即唤醒节流休眠并释放调度槽给新频道', () async {
+      DateTime fakeNow = DateTime(2026, 12, 31, 0, 0, 0);
+      final scheduler = BiliFeedRequestScheduler.forTest(
+        enableAdaptiveThrottle: true,
+        nowProvider: () => fakeNow,
+      );
+      // 模拟重节流档（> 18 次，正常休眠 1.8~2.8s）
+      for (int i = 0; i < 20; i++) {
+        scheduler.recordNetworkRequest(channelId: 'ch_a');
+      }
+      scheduler.markNetworkRequestCompleted(channelId: 'ch_a');
+
+      final enteredSleep = Completer<void>();
+      final sw = Stopwatch()..start();
+
+      final fA = scheduler.schedule<String>(
+        channelId: 'ch_a',
+        channelOrder: 0,
+        type: BiliFeedRequestType.loadMore,
+        task: (isCancelled) async {
+          enteredSleep.complete();
+          final ok = await scheduler.waitBeforeNextRequest(
+            channelId: 'ch_a',
+            isCancelled: isCancelled,
+          );
+          return ok ? 'a_done' : 'a_cancelled';
+        },
+      );
+
+      await enteredSleep.future;
+      final fB = scheduler.schedule<String>(
+        channelId: 'ch_b',
+        channelOrder: 1,
+        type: BiliFeedRequestType.loadMore,
+        task: (_) async => 'b_done',
+      );
+
+      // 立即取消 A，应 0ms 打断长达 1.8~2.8s 的节流休眠，迅速执行 B
+      scheduler.cancelChannel('ch_a');
+      final results = await Future.wait([fA, fB]);
+      sw.stop();
+
+      expect(results, [null, 'b_done']);
+      expect(sw.elapsedMilliseconds, lessThan(400));
+    });
+
+    test('距上次请求结束已自然流逝足够时间时，waitBeforeNextRequest 0ms 放行不白等', () async {
+      DateTime fakeNow = DateTime(2026, 12, 31, 0, 0, 0);
+      final scheduler = BiliFeedRequestScheduler.forTest(
+        enableAdaptiveThrottle: true,
+        nowProvider: () => fakeNow,
+      );
+      for (int i = 0; i < 12; i++) {
+        scheduler.recordNetworkRequest(channelId: 'ch_a');
+      }
+      scheduler.markNetworkRequestCompleted(channelId: 'ch_a');
+
+      // 用户在 A 频道阅读了 3 秒后再切到 B 频道（已超过 1.0~1.6s 节流间隔）
+      fakeNow = fakeNow.add(const Duration(seconds: 3));
+      final sw = Stopwatch()..start();
+      final ok = await scheduler.waitBeforeNextRequest(
+        channelId: 'ch_b',
+        isCancelled: () => false,
+      );
+      sw.stop();
+
+      expect(ok, isTrue);
+      expect(sw.elapsedMilliseconds, lessThan(100));
+    });
   });
 }

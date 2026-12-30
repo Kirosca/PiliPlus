@@ -271,4 +271,79 @@ void main() {
     expect(find.byType(HttpError), findsOneWidget);
     expect(find.byTooltip('频道规则设置'), findsOneWidget);
   });
+
+  test('滚动 A 频道触底加载时切到 B 频道：立即取消 A 后台加载并保留 A 已有列表，让 B 立刻执行', () async {
+    const chA = 'ch_scroll_a';
+    const chB = 'ch_target_b';
+    await BiliFeedStorage.saveChannels([
+      BiliFeedChannel(id: chA, name: 'A频道', enabled: true, order: 0),
+      BiliFeedChannel(id: chB, name: 'B频道', enabled: true, order: 1),
+    ]);
+    await BiliFeedStorage.saveRules(
+      [BiliFeedRule(id: 'ra_1', keyword: '科普', enabled: true, order: 0)],
+      channelId: chA,
+    );
+    await BiliFeedStorage.saveRules(
+      [BiliFeedRule(id: 'rb_1', keyword: '美食', enabled: true, order: 0)],
+      channelId: chB,
+    );
+    await BiliFeedStorage.saveLastFeedItems(
+      [buildVideo('BV_A_EXIST', fromKeyword: '科普')],
+      channelId: chA,
+    );
+
+    final aEntered = Completer<void>();
+    final aGate = Completer<void>();
+    bool aSawCancelled = false;
+
+    final ctrA = BiliFeedController(channelId: chA)
+      ..debugFetchBatch = (({
+        required requestType,
+        required epoch,
+        required isCancelled,
+      }) async {
+        aEntered.complete();
+        await aGate.future;
+        aSawCancelled = isCancelled();
+        return [buildVideo('BV_A_MORE', fromKeyword: '科普')];
+      })
+      ..onInit();
+    await ctrA.debugDiskHydrationFuture;
+
+    final ctrB = BiliFeedController(
+      channelId: chB,
+      deferInitialLoadUntilActive: true,
+    )
+      ..debugFetchBatch = (({
+        required requestType,
+        required epoch,
+        required isCancelled,
+      }) async {
+        return [buildVideo('BV_B_FIRST', fromKeyword: '美食')];
+      })
+      ..onInit();
+    await ctrB.debugDiskHydrationFuture;
+
+    // A 已有内容，滚动触底触发 onLoadMore 占用全局单并发调度槽
+    final loadMoreA = ctrA.onLoadMore();
+    await aEntered.future;
+    expect(ctrA.isLoading, isTrue);
+
+    // 切离 A 到 B：取消 A 后台触底加载，B 立即入队并拿到结果
+    ctrA.cancelPendingOnTabInactive();
+    expect(ctrA.isLoading, isFalse);
+    expect(ctrA.loadingRx.value, isFalse);
+    expect(ctrA.items.map((e) => e.bvid), ['BV_A_EXIST']);
+
+    final loadB = ctrB.triggerInitialLoadIfNeeded();
+    aGate.complete();
+    await Future.wait([loadMoreA, loadB]);
+
+    expect(aSawCancelled, isTrue);
+    expect(ctrA.items.map((e) => e.bvid), ['BV_A_EXIST']);
+    expect(ctrB.items.map((e) => e.bvid), ['BV_B_FIRST']);
+
+    ctrA.onClose();
+    ctrB.onClose();
+  });
 }

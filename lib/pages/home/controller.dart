@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:PiliPlus/bili_feed/bili_feed_hook.dart';
+import 'package:PiliPlus/bili_feed/core/bili_feed_request_scheduler.dart';
 import 'package:PiliPlus/bili_feed/core/bili_route_history_observer.dart';
 import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/init.dart';
@@ -129,7 +130,10 @@ class HomeController extends GetxController
               label: channel.name,
               channelId: chId,
               ctr: () => Get.putOrFind<BiliFeedController>(
-                () => BiliFeedController(channelId: chId),
+                () => BiliFeedController(
+                  channelId: chId,
+                  deferInitialLoadUntilActive: true,
+                ),
                 tag: 'curated_$chId',
               ),
               pageBuilder: () => CuratedFeedPage(
@@ -154,9 +158,20 @@ class HomeController extends GetxController
     return entries;
   }
 
+  void _syncForegroundCuratedChannel(int index) {
+    final String? channelId =
+        (index >= 0 &&
+            index < tabEntries.length &&
+            tabEntries[index].type == HomeTabType.curated)
+        ? tabEntries[index].channelId
+        : null;
+    BiliFeedRequestScheduler.instance.setForegroundChannel(channelId);
+  }
+
   void _onTabChanged() {
     if (activeTabIndex.value != tabController.index) {
       activeTabIndex.value = tabController.index;
+      _syncForegroundCuratedChannel(tabController.index);
     }
   }
 
@@ -170,6 +185,7 @@ class HomeController extends GetxController
       vsync: this,
     )..addListener(_onTabChanged);
     activeTabIndex.value = initIdx;
+    _syncForegroundCuratedChannel(initIdx);
   }
 
   bool _isCuratedTabEnabledInHome() {
@@ -231,6 +247,7 @@ class HomeController extends GetxController
       vsync: this,
     )..addListener(_onTabChanged);
     activeTabIndex.value = newIndex;
+    _syncForegroundCuratedChannel(newIndex);
     tabsRevision.value++;
   }
 
@@ -312,6 +329,7 @@ class HomeController extends GetxController
       reloadTabs(targetEntryKey: targetKey);
     } else if (activeTabIndex.value != targetIdx) {
       activeTabIndex.value = targetIdx;
+      _syncForegroundCuratedChannel(targetIdx);
     }
     return CuratedChannelJumpResult.success;
   }
@@ -335,6 +353,7 @@ class HomeController extends GetxController
 
   @override
   void dispose() {
+    BiliFeedRequestScheduler.instance.setForegroundChannel(null);
     BiliRouteHistoryObserver.instance.removeRootReturnListener(
       flushPendingReloadTabs,
     );
