@@ -292,7 +292,7 @@ Commit Hash: ${BuildConfig.commitHash}''',
                                 GStorage.setting.clear(),
                                 GStorage.video.clear(),
                               ]);
-                              SmartDialog.showToast('重置成功');
+                              SmartDialog.showToast('重置成功，部分设置重启后生效');
                             },
                             child: const Text('重置可导出的设置', style: style),
                           ),
@@ -300,7 +300,7 @@ Commit Hash: ${BuildConfig.commitHash}''',
                             onPressed: () async {
                               Get.back();
                               await GStorage.clear();
-                              SmartDialog.showToast('重置成功');
+                              SmartDialog.showToast('重置成功，部分设置重启后生效');
                             },
                             child: const Text('重置所有数据（含登录信息）', style: style),
                           ),

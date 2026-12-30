@@ -408,5 +408,73 @@ void main() {
       ).colorScheme;
       expect(iconWidget.color, colorScheme.outline);
     });
+
+    testWidgets('子页面覆盖首页时 reloadTabs 自动挂起，退回首页根路由后再同步执行', (
+      tester,
+    ) async {
+      await tester.runAsync(() async {
+        await BiliFeedStorage.saveChannels([
+          BiliFeedChannel(id: 'ch_1', name: '频道一', enabled: true, order: 0),
+        ]);
+      });
+
+      final observer = BiliRouteHistoryObserver.instance;
+      Get.put(AccountService());
+      final homeCtr = Get.put(HomeController());
+      final initialRev = homeCtr.tabsRevision.value;
+
+      late BuildContext rootCtx;
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorObservers: [observer],
+          home: Builder(
+            builder: (ctx) {
+              rootCtx = ctx;
+              return const Scaffold(body: Text('首页'));
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(observer.isCoveredByPageRoute, isFalse);
+
+      // 压入一个子页面覆盖首页
+      late BuildContext childCtx;
+      Navigator.of(rootCtx).push(
+        MaterialPageRoute<void>(
+          builder: (ctx) {
+            childCtx = ctx;
+            return const Scaffold(body: Text('子页面'));
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(observer.isCoveredByPageRoute, isTrue);
+
+      // 在子页面修改频道并调用 reloadTabs：应挂起而不立即离屏重建首页 Tab
+      await tester.runAsync(() async {
+        await BiliFeedStorage.saveChannels([
+          BiliFeedChannel(id: 'ch_1', name: '频道一', enabled: true, order: 0),
+          BiliFeedChannel(id: 'ch_2', name: '频道二', enabled: true, order: 1),
+        ]);
+      });
+      homeCtr.reloadTabs(targetEntryKey: 'curated_ch_2');
+      expect(homeCtr.tabsRevision.value, initialRev);
+      expect(
+        homeCtr.tabEntries.any((e) => e.entryKey == 'curated_ch_2'),
+        isFalse,
+      );
+
+      // 退回首页根路由时自动冲刷挂起的重载并切到目标 Tab
+      Navigator.of(childCtx).pop();
+      await tester.pumpAndSettle();
+      expect(observer.isCoveredByPageRoute, isFalse);
+      expect(homeCtr.tabsRevision.value, initialRev + 1);
+      final targetIdx = homeCtr.tabEntries.indexWhere(
+        (e) => e.entryKey == 'curated_ch_2',
+      );
+      expect(targetIdx, greaterThanOrEqualTo(0));
+      expect(homeCtr.tabController.index, targetIdx);
+    });
   });
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:PiliPlus/bili_feed/bili_feed_hook.dart';
+import 'package:PiliPlus/bili_feed/core/bili_route_history_observer.dart';
 import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/models/common/home_tab_type.dart';
@@ -49,6 +50,11 @@ class HomeController extends GetxController
 
   late final ScrollController _emptyScrollController = ScrollController();
 
+  bool _hasPendingReload = false;
+  String? _pendingTargetEntryKey;
+  final List<TabController> _staleTabControllers = <TabController>[];
+  bool _disposeStaleScheduled = false;
+
   bool get isEmptyTabs => tabEntries.isEmpty;
 
   ScrollOrRefreshMixin? get _currentController =>
@@ -83,6 +89,9 @@ class HomeController extends GetxController
     }
 
     setTabConfig();
+    BiliRouteHistoryObserver.instance.addRootReturnListener(
+      flushPendingReloadTabs,
+    );
   }
 
   @override
@@ -169,8 +178,36 @@ class HomeController extends GetxController
     return rawSort.contains(HomeTabType.curated.index);
   }
 
-  /// 热更新首页 Tab 栏（在选推频道增删、改名、排序或启停后调用，无需重启 App）
+  /// 热更新首页 Tab 栏（在选推频道增删、改名、排序或启停后调用，无需重启 App）。
+  ///
+  /// 若当前首页被子页面（如关于页/设置页/频道管理页）覆盖，则延迟至退回首页根路由时再执行，
+  /// 避免离屏状态下 `TabBarView` 误挂新 Tab 导致 GetX 将其控制器错误绑定到子路由并在 pop 时销毁。
   void reloadTabs({String? targetEntryKey}) {
+    if (BiliRouteHistoryObserver.instance.isCoveredByPageRoute) {
+      _hasPendingReload = true;
+      if (targetEntryKey != null) {
+        _pendingTargetEntryKey = targetEntryKey;
+      }
+      return;
+    }
+    _hasPendingReload = false;
+    _pendingTargetEntryKey = null;
+    _applyReloadTabs(targetEntryKey: targetEntryKey);
+  }
+
+  /// 退回首页根路由时冲刷挂起的 Tab 重载（此时 `Get.routing.current` 已恢复为根路由）
+  void flushPendingReloadTabs() {
+    if (!_hasPendingReload ||
+        BiliRouteHistoryObserver.instance.isCoveredByPageRoute) {
+      return;
+    }
+    final target = _pendingTargetEntryKey;
+    _hasPendingReload = false;
+    _pendingTargetEntryKey = null;
+    _applyReloadTabs(targetEntryKey: target);
+  }
+
+  void _applyReloadTabs({String? targetEntryKey}) {
     final currentKey =
         targetEntryKey ??
         ((tabEntries.isNotEmpty && tabController.index < tabEntries.length)
@@ -184,8 +221,9 @@ class HomeController extends GetxController
       newIndex = max(0, newEntries.indexWhere((e) => e.type == HomeTabType.rcmd));
     }
 
-    final oldController = tabController;
-    oldController.removeListener(_onTabChanged);
+    final oldController = tabController
+      ..removeListener(_onTabChanged);
+    _staleTabControllers.add(oldController);
     tabEntries = newEntries;
     tabController = TabController(
       initialIndex: newIndex,
@@ -194,7 +232,23 @@ class HomeController extends GetxController
     )..addListener(_onTabChanged);
     activeTabIndex.value = newIndex;
     tabsRevision.value++;
-    WidgetsBinding.instance.addPostFrameCallback((_) => oldController.dispose());
+  }
+
+  /// 仅在 `HomePage.build()` 已将新 `tabController` 交给 `TabBar`/`TabBarView` 后，
+  /// 于帧末安全释放旧的 `TabController`，杜绝离屏未重建时提前 dispose 引发空指针崩溃。
+  void scheduleDisposeStaleTabControllers() {
+    if (_staleTabControllers.isEmpty || _disposeStaleScheduled) return;
+    _disposeStaleScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _disposeStaleScheduled = false;
+      final toDispose = List<TabController>.from(_staleTabControllers);
+      _staleTabControllers.clear();
+      for (final ctr in toDispose) {
+        if (!identical(ctr, tabController)) {
+          ctr.dispose();
+        }
+      }
+    });
   }
 
   /// 切换到首页对应的选推频道 Tab（必要时先热同步 Tab 列表并切回首页主导航，直接定位到位）
@@ -213,11 +267,28 @@ class HomeController extends GetxController
       }
     }
 
+    final targetKey = 'curated_$channelId';
+    if (BiliRouteHistoryObserver.instance.isCoveredByPageRoute) {
+      final channel = BiliFeedStorage.getChannel(channelId);
+      if (channel == null || !channel.enabled) {
+        return CuratedChannelJumpResult.channelDisabled;
+      }
+      if (mainCtr != null) {
+        if (mainCtr.selectedIndex.value != homeNavIdx) {
+          mainCtr.setIndex(homeNavIdx, animate: false);
+        }
+        showTopBar?.value = true;
+        mainCtr.barOffset?.value = 0.0;
+      }
+      reloadTabs(targetEntryKey: targetKey);
+      return CuratedChannelJumpResult.success;
+    }
+
     int targetIdx = tabEntries.indexWhere(
       (e) => e.type == HomeTabType.curated && e.channelId == channelId,
     );
     if (targetIdx < 0) {
-      reloadTabs(targetEntryKey: 'curated_$channelId');
+      reloadTabs(targetEntryKey: targetKey);
       targetIdx = tabEntries.indexWhere(
         (e) => e.type == HomeTabType.curated && e.channelId == channelId,
       );
@@ -238,7 +309,7 @@ class HomeController extends GetxController
       // 直接通过新 TabController(initialIndex: targetIdx) 触发 TabBarView.didUpdateWidget 的
       // _jumpToPage(targetIdx) 真正 0ms 瞬切，避免 `tabController.index = targetIdx` 触发
       // Flutter TabBarView._warpToCurrentIndex() 的 300ms 补动画与子页换位闪烁。
-      reloadTabs(targetEntryKey: 'curated_$channelId');
+      reloadTabs(targetEntryKey: targetKey);
     } else if (activeTabIndex.value != targetIdx) {
       activeTabIndex.value = targetIdx;
     }
@@ -264,6 +335,15 @@ class HomeController extends GetxController
 
   @override
   void dispose() {
+    BiliRouteHistoryObserver.instance.removeRootReturnListener(
+      flushPendingReloadTabs,
+    );
+    for (final ctr in _staleTabControllers) {
+      if (!identical(ctr, tabController)) {
+        ctr.dispose();
+      }
+    }
+    _staleTabControllers.clear();
     tabController.removeListener(_onTabChanged);
     tabController.dispose();
     _emptyScrollController.dispose();

@@ -45,6 +45,7 @@ class _HomePageState extends CommonPageState<HomePage>
     super.build(context);
     return Obx(() {
       _homeController.tabsRevision.value;
+      _homeController.scheduleDisposeStaleTabControllers();
       Widget tabBar;
       if (_homeController.tabEntries.length > 1) {
         tabBar = Padding(
