@@ -418,6 +418,9 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
   late VideoSearchFilterSelection _searchFilter;
   late ArchiveFilterType _sortOrder;
   late ArchiveFilterType _initialSortOrder;
+  String _lastUpSearchQuery = '';
+  bool _lastUpHasSearched = false;
+  List<BiliUpSearchCandidate> _lastUpSearchResults = const [];
 
   @override
   void initState() {
@@ -637,7 +640,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
     }
   }
 
-  /// 弹出「搜索并添加 UP 主」底部弹窗（按名称搜索后展示头像与粉丝数，点击即加入）
+  /// 弹出「搜索并添加 UP 主」底部弹窗（记忆本次页面内最近一次搜索结果）
   void _showAddUpDialog() {
     showModalBottomSheet<void>(
       context: context,
@@ -652,6 +655,19 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
           child: _AddUpSearchSheet(
             isAdded: (upMid) => rules.any((r) => r.upMid == upMid),
             onAddCandidate: _addUpCandidate,
+            initialQuery: _lastUpSearchQuery,
+            initialHasSearched: _lastUpHasSearched,
+            initialResults: _lastUpSearchResults,
+            onSearchStateChanged:
+                ({
+                  required String query,
+                  required bool hasSearched,
+                  required List<BiliUpSearchCandidate> results,
+                }) {
+                  _lastUpSearchQuery = query;
+                  _lastUpHasSearched = hasSearched;
+                  _lastUpSearchResults = results;
+                },
           ),
         );
       },
@@ -1265,6 +1281,11 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
                     vertical: 4,
                   ),
                   child: ListTile(
+                    onTap: rule.upMid != null && rule.upMid! > 0
+                        ? () => Get.toNamed(
+                            '/member?mid=${rule.upMid}&tab=contribute',
+                          )
+                        : null,
                     leading: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -1413,10 +1434,23 @@ Widget _buildUpAvatar(
 class _AddUpSearchSheet extends StatefulWidget {
   final bool Function(int upMid) isAdded;
   final void Function(BiliUpSearchCandidate candidate) onAddCandidate;
+  final String initialQuery;
+  final bool initialHasSearched;
+  final List<BiliUpSearchCandidate> initialResults;
+  final void Function({
+    required String query,
+    required bool hasSearched,
+    required List<BiliUpSearchCandidate> results,
+  })
+  onSearchStateChanged;
 
   const _AddUpSearchSheet({
     required this.isAdded,
     required this.onAddCandidate,
+    required this.initialQuery,
+    required this.initialHasSearched,
+    required this.initialResults,
+    required this.onSearchStateChanged,
   });
 
   @override
@@ -1424,16 +1458,26 @@ class _AddUpSearchSheet extends StatefulWidget {
 }
 
 class _AddUpSearchSheetState extends State<_AddUpSearchSheet> {
-  late final TextEditingController _searchController = TextEditingController()
-    ..addListener(_onSearchTextChanged);
-  bool _hasSearchText = false;
+  late final TextEditingController _searchController = TextEditingController(
+    text: widget.initialQuery,
+  )..addListener(_onSearchTextChanged);
+  late bool _hasSearchText = widget.initialQuery.isNotEmpty;
   bool _isSearching = false;
-  bool _hasSearched = false;
+  late bool _hasSearched = widget.initialHasSearched;
   String? _errorMsg;
-  List<BiliUpSearchCandidate> _results = const [];
+  late List<BiliUpSearchCandidate> _results = widget.initialResults;
   int _searchSeq = 0;
 
+  void _syncSearchState() {
+    widget.onSearchStateChanged(
+      query: _searchController.text,
+      hasSearched: _hasSearched,
+      results: _results,
+    );
+  }
+
   void _onSearchTextChanged() {
+    _syncSearchState();
     final hasText = _searchController.text.isNotEmpty;
     if (hasText != _hasSearchText && mounted) {
       setState(() => _hasSearchText = hasText);
@@ -1478,6 +1522,7 @@ class _AddUpSearchSheetState extends State<_AddUpSearchSheet> {
             : '搜索失败，请稍后重试';
       }
     });
+    _syncSearchState();
   }
 
   void _handleAdd(BiliUpSearchCandidate candidate) {
@@ -1533,7 +1578,7 @@ class _AddUpSearchSheetState extends State<_AddUpSearchSheet> {
     if (!_hasSearched) {
       return _wrapStateBody(
         Text(
-          '输入 UP 主名称并点击搜索，点选头像即可加入当前频道',
+          '输入 UP 主名称并点击搜索，点「添加」加入频道，点列表项可查看投稿',
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 13,
@@ -1606,7 +1651,9 @@ class _AddUpSearchSheetState extends State<_AddUpSearchSheet> {
                   ),
                   child: const Text('添加'),
                 ),
-          onTap: added ? null : () => _handleAdd(candidate),
+          onTap: () => Get.toNamed(
+            '/member?mid=${candidate.mid}&tab=contribute',
+          ),
         );
       },
     );
@@ -1653,7 +1700,7 @@ class _AddUpSearchSheetState extends State<_AddUpSearchSheet> {
               Expanded(
                 child: TextField(
                   controller: _searchController,
-                  autofocus: true,
+                  autofocus: !widget.initialHasSearched,
                   textInputAction: TextInputAction.search,
                   onSubmitted: (_) => _runSearch(),
                   decoration: InputDecoration(
@@ -1664,11 +1711,15 @@ class _AddUpSearchSheetState extends State<_AddUpSearchSheet> {
                             tooltip: '清空',
                             icon: const Icon(Icons.clear, size: 18),
                             onPressed: () {
-                              _searchController.clear();
                               _searchSeq++;
-                              if (_isSearching) {
-                                setState(() => _isSearching = false);
-                              }
+                              setState(() {
+                                _isSearching = false;
+                                _hasSearched = false;
+                                _errorMsg = null;
+                                _results = const [];
+                              });
+                              _searchController.clear();
+                              _syncSearchState();
                             },
                           )
                         : null,

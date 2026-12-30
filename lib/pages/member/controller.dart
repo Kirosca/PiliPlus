@@ -63,6 +63,7 @@ class MemberController extends CommonDataController<SpaceData, SpaceData?>
   List<ReservationCardItem>? reserves;
 
   final fromViewAid = Get.parameters['from_view_aid'];
+  final initialTabParam = Get.parameters['tab'];
 
   final nestedKey = GlobalKey<ExtendedNestedScrollViewState>();
 
@@ -123,11 +124,19 @@ class MemberController extends CommonDataController<SpaceData, SpaceData?>
       }
       if (tab2!.isNotEmpty) {
         int initialIndex = -1;
-        MemberTabType memberTab = Pref.memberTab;
-        if (memberTab != MemberTabType.def) {
+        if (initialTabParam case final tabParam? when tabParam.isNotEmpty) {
+          final targetParam = tabParam == 'video' ? 'contribute' : tabParam;
           initialIndex = tab2!.indexWhere((item) {
-            return item.param == memberTab.name;
+            return item.param == targetParam;
           });
+        }
+        if (initialIndex == -1) {
+          MemberTabType memberTab = Pref.memberTab;
+          if (memberTab != MemberTabType.def) {
+            initialIndex = tab2!.indexWhere((item) {
+              return item.param == memberTab.name;
+            });
+          }
         }
         if (initialIndex == -1) {
           if (data.defaultTab == 'video') {
