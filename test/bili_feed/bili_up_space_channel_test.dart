@@ -1309,10 +1309,10 @@ void main() {
       await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
 
-      // 2. 打开右上角「导入/导出全部频道」弹窗，校验包含「导入单个频道」选项
-      await tester.tap(find.byTooltip('导入/导出全部频道文件'));
+      // 2. 打开右上角「导入/导出频道文件」弹窗，校验包含「导入单个频道」选项且位于上方
+      await tester.tap(find.byTooltip('导入/导出频道文件'));
       await tester.pumpAndSettle();
-      expect(find.text('导入/导出全部选推频道'), findsOneWidget);
+      expect(find.text('导入/导出选推频道'), findsOneWidget);
       final importSingleClip = find.text('从剪贴板导入单个频道');
       final importAllClip = find.text('从剪贴板导入全部频道');
       expect(importSingleClip, findsOneWidget);
@@ -1323,6 +1323,44 @@ void main() {
         tester.getTopLeft(importSingleClip).dy,
         lessThan(tester.getTopLeft(importAllClip).dy),
       );
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      // 3. 打开预设频道模板库，校验状态徽章「已添加」与动词按钮「再添加」及二次确认
+      await tester.tap(find.byTooltip('预设频道模板库'));
+      await tester.pumpAndSettle();
+      expect(find.text('预设频道模板库'), findsOneWidget);
+      expect(find.text('已添加'), findsNothing);
+      await tester.tap(find.text('添加').first);
+      await flushHiveAndPump(tester);
+
+      expect(find.text('已添加'), findsOneWidget);
+      expect(find.text('再添加'), findsOneWidget);
+      expect(BiliFeedStorage.getChannels().length, 2);
+
+      // 点「再添加」弹出确认框：点「取消」不新增，点「再添加」确认才新增
+      await tester.tap(find.text('再添加'));
+      await tester.pumpAndSettle();
+      expect(find.text('重复添加模板'), findsOneWidget);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(BiliFeedStorage.getChannels().length, 2);
+
+      await tester.tap(find.text('再添加'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('再添加'),
+        ),
+      );
+      await flushHiveAndPump(tester);
+      expect(BiliFeedStorage.getChannels().length, 3);
+
+      // 清理 toast 计时器与页面
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 3));
+      await flushHiveAndPump(tester);
     });
   });
 }

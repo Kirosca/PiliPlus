@@ -137,6 +137,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
   }
 
   void _showPresetTemplatesSheet() {
+    final addingIds = <String>{};
     showModalBottomSheet(
       context: context,
       useSafeArea: true,
@@ -150,7 +151,45 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
           builder: (context, setSheetState) {
             final colorScheme = ColorScheme.of(context);
             final viewPadding = MediaQuery.viewPaddingOf(context);
-            final existingNames = channels.map((c) => c.name.trim()).toSet();
+
+            Future<void> triggerAdd(
+              BiliFeedPresetTemplate tpl, {
+              required bool needConfirm,
+            }) async {
+              if (addingIds.contains(tpl.id)) return;
+              if (needConfirm) {
+                final confirmed = await showDialog<bool>(
+                  context: context,
+                  builder: (dialogCtx) => AlertDialog(
+                    title: const Text('重复添加模板'),
+                    content: Text(
+                      '当前已有「${tpl.name}」模板频道，确定要再添加一份默认模板吗？',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.of(dialogCtx).pop(false),
+                        child: const Text('取消'),
+                      ),
+                      FilledButton(
+                        onPressed: () => Navigator.of(dialogCtx).pop(true),
+                        child: const Text('再添加'),
+                      ),
+                    ],
+                  ),
+                );
+                if (confirmed != true || !sheetCtx.mounted) return;
+              }
+              addingIds.add(tpl.id);
+              setSheetState(() {});
+              try {
+                await _addPresetTemplate(tpl);
+              } finally {
+                addingIds.remove(tpl.id);
+                if (sheetCtx.mounted) {
+                  setSheetState(() {});
+                }
+              }
+            }
 
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -191,7 +230,12 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                     separatorBuilder: (_, _) => const SizedBox(height: 10),
                     itemBuilder: (context, index) {
                       final tpl = biliFeedPresetTemplates[index];
-                      final isAdded = existingNames.contains(tpl.name);
+                      final isAdded = channels.any(
+                        (c) =>
+                            c.id.endsWith('_${tpl.id}') ||
+                            c.name.trim() == tpl.name,
+                      );
+                      final isAdding = addingIds.contains(tpl.id);
                       final badges = tpl.filterBadges;
                       return Container(
                         padding: const EdgeInsets.all(12),
@@ -211,12 +255,26 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      Text(
-                                        tpl.name,
-                                        style: const TextStyle(
-                                          fontSize: 14.5,
-                                          fontWeight: FontWeight.w600,
-                                        ),
+                                      Wrap(
+                                        spacing: 6,
+                                        runSpacing: 4,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        children: [
+                                          Text(
+                                            tpl.name,
+                                            style: const TextStyle(
+                                              fontSize: 14.5,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          if (isAdded)
+                                            _buildMetaBadge(
+                                              colorScheme,
+                                              label: '已添加',
+                                              highlight: true,
+                                            ),
+                                        ],
                                       ),
                                       const SizedBox(height: 2),
                                       Text(
@@ -232,24 +290,24 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                                 const SizedBox(width: 8),
                                 isAdded
                                     ? OutlinedButton(
-                                        onPressed: () async {
-                                          await _addPresetTemplate(tpl);
-                                          if (sheetCtx.mounted) {
-                                            setSheetState(() {});
-                                          }
-                                        },
+                                        onPressed: isAdding
+                                            ? null
+                                            : () => triggerAdd(
+                                                tpl,
+                                                needConfirm: true,
+                                              ),
                                         style: OutlinedButton.styleFrom(
                                           visualDensity: VisualDensity.compact,
                                         ),
-                                        child: const Text('已添加'),
+                                        child: const Text('再添加'),
                                       )
                                     : FilledButton.tonal(
-                                        onPressed: () async {
-                                          await _addPresetTemplate(tpl);
-                                          if (sheetCtx.mounted) {
-                                            setSheetState(() {});
-                                          }
-                                        },
+                                        onPressed: isAdding
+                                            ? null
+                                            : () => triggerAdd(
+                                                tpl,
+                                                needConfirm: false,
+                                              ),
                                         style: FilledButton.styleFrom(
                                           visualDensity: VisualDensity.compact,
                                         ),
