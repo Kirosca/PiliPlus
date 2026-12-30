@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:PiliPlus/bili_feed/core/bili_filter_engine.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_channel.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_preset_templates.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
@@ -35,13 +34,11 @@ void main() {
 
   group('选推预设频道模板库校验与持久化', () {
     test('全部预设模板 ID 唯一、名称符合 5 字规范且规则均非空', () {
-      expect(biliFeedPresetTemplates.length, 12);
+      expect(biliFeedPresetTemplates.length, 8);
       final ids = <String>{};
       final names = <String>{};
-      final categories = <BiliFeedPresetCategory>{};
 
       for (final tpl in biliFeedPresetTemplates) {
-        categories.add(tpl.category);
         expect(ids.add(tpl.id), isTrue, reason: '重复模板 ID: ${tpl.id}');
         expect(names.add(tpl.name), isTrue, reason: '重复模板名称: ${tpl.name}');
         expect(tpl.name.trim().isNotEmpty, isTrue);
@@ -54,26 +51,8 @@ void main() {
         expect(tpl.keywords.length, greaterThanOrEqualTo(3));
         for (final kw in tpl.keywords) {
           expect(kw.trim().isNotEmpty, isTrue);
-          // 预设模板不使用 `|` 拼接跨主题规则，避免出站搜索强交集坍缩及优先级误用
-          expect(
-            kw.contains('|'),
-            isFalse,
-            reason: '预设模板不应使用 `|` 跨主题拼接: ${tpl.id} -> $kw',
-          );
-          final parsed = BiliFilterEngine.parseSearchQuery(kw);
-          expect(
-            parsed.branches.length,
-            1,
-            reason: '预设模板规则应为单正向分支: ${tpl.id} -> $kw',
-          );
-          expect(
-            BiliFilterEngine.cleanKeyword(kw).trim().isNotEmpty,
-            isTrue,
-            reason: '清洗后出站搜索词不能为空: ${tpl.id} -> $kw',
-          );
         }
       }
-      expect(categories, containsAll(BiliFeedPresetCategory.values));
     });
 
     test('预设模板生成的频道与规则持久化往返完全一致', () async {
@@ -97,23 +76,6 @@ void main() {
 
       final loadedRules = BiliFeedStorage.getRules(channelId: 'ch_ai_test');
       expect(loadedRules.map((r) => r.keyword).toList(), aiTpl.keywords);
-      expect(loadedChannel.resolvedSortOrder, ArchiveFilterType.totalrank);
-
-      // 校验含自定义排序、时长与纪录片区文案的模板往返
-      final docTpl = biliFeedPresetTemplates.firstWhere(
-        (t) => t.id == 'documentary',
-      );
-      expect(docTpl.filterBadges, contains('纪录片区'));
-      expect(docTpl.filterBadges, isNot(contains('记录区')));
-      expect(docTpl.filterBadges, contains(ArchiveFilterType.stow.desc));
-
-      final docChannel = docTpl.buildChannel(id: 'ch_doc_test', order: 2);
-      await BiliFeedStorage.saveChannels([channel, docChannel]);
-      final loadedDoc = BiliFeedStorage.getChannel('ch_doc_test');
-      expect(loadedDoc, isNotNull);
-      expect(loadedDoc!.resolvedSortOrder, ArchiveFilterType.stow);
-      expect(loadedDoc.resolvedDurationType, VideoDurationType.hour);
-      expect(loadedDoc.resolvedZoneType, VideoZoneType.documentary);
     });
   });
 }

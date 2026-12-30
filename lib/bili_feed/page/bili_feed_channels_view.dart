@@ -138,7 +138,6 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
 
   void _showPresetTemplatesSheet() {
     final addingIds = <String>{};
-    BiliFeedPresetCategory? selectedCategory;
     showModalBottomSheet(
       context: context,
       useSafeArea: true,
@@ -152,11 +151,6 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
           builder: (context, setSheetState) {
             final colorScheme = ColorScheme.of(context);
             final viewPadding = MediaQuery.viewPaddingOf(context);
-            final visibleTemplates = selectedCategory == null
-                ? biliFeedPresetTemplates
-                : biliFeedPresetTemplates
-                      .where((t) => t.category == selectedCategory)
-                      .toList();
 
             Future<void> triggerAdd(
               BiliFeedPresetTemplate tpl, {
@@ -201,7 +195,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -223,39 +217,6 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                     ],
                   ),
                 ),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                  child: Row(
-                    children: [
-                      ChoiceChip(
-                        label: const Text('全部'),
-                        selected: selectedCategory == null,
-                        showCheckmark: false,
-                        visualDensity: VisualDensity.compact,
-                        onSelected: (_) {
-                          if (selectedCategory == null) return;
-                          selectedCategory = null;
-                          setSheetState(() {});
-                        },
-                      ),
-                      for (final cat in BiliFeedPresetCategory.values) ...[
-                        const SizedBox(width: 8),
-                        ChoiceChip(
-                          label: Text(cat.label),
-                          selected: selectedCategory == cat,
-                          showCheckmark: false,
-                          visualDensity: VisualDensity.compact,
-                          onSelected: (_) {
-                            if (selectedCategory == cat) return;
-                            selectedCategory = cat;
-                            setSheetState(() {});
-                          },
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
                 const Divider(height: 1),
                 Expanded(
                   child: ListView.separated(
@@ -265,20 +226,15 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                       16,
                       16 + viewPadding.bottom,
                     ),
-                    itemCount: visibleTemplates.length,
+                    itemCount: biliFeedPresetTemplates.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 10),
                     itemBuilder: (context, index) {
-                      final tpl = visibleTemplates[index];
-                      BiliFeedChannel? matchedChannel;
-                      for (int i = channels.length - 1; i >= 0; i--) {
-                        final c = channels[i];
-                        if (c.id.endsWith('_${tpl.id}') ||
-                            c.name.trim() == tpl.name) {
-                          matchedChannel = c;
-                          break;
-                        }
-                      }
-                      final isAdded = matchedChannel != null;
+                      final tpl = biliFeedPresetTemplates[index];
+                      final isAdded = channels.any(
+                        (c) =>
+                            c.id.endsWith('_${tpl.id}') ||
+                            c.name.trim() == tpl.name,
+                      );
                       final isAdding = addingIds.contains(tpl.id);
                       final badges = tpl.filterBadges;
                       return Container(
@@ -332,49 +288,31 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                                   ),
                                 ),
                                 const SizedBox(width: 8),
-                                if (isAdded) ...[
-                                  TextButton(
-                                    onPressed: isAdding
-                                        ? null
-                                        : () {
-                                            final target = matchedChannel!;
-                                            Navigator.of(sheetCtx).pop();
-                                            _openChannelRules(target);
-                                          },
-                                    style: TextButton.styleFrom(
-                                      visualDensity: VisualDensity.compact,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
+                                isAdded
+                                    ? OutlinedButton(
+                                        onPressed: isAdding
+                                            ? null
+                                            : () => triggerAdd(
+                                                tpl,
+                                                needConfirm: true,
+                                              ),
+                                        style: OutlinedButton.styleFrom(
+                                          visualDensity: VisualDensity.compact,
+                                        ),
+                                        child: const Text('再添加'),
+                                      )
+                                    : FilledButton.tonal(
+                                        onPressed: isAdding
+                                            ? null
+                                            : () => triggerAdd(
+                                                tpl,
+                                                needConfirm: false,
+                                              ),
+                                        style: FilledButton.styleFrom(
+                                          visualDensity: VisualDensity.compact,
+                                        ),
+                                        child: const Text('添加'),
                                       ),
-                                    ),
-                                    child: const Text('去编辑'),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  OutlinedButton(
-                                    onPressed: isAdding
-                                        ? null
-                                        : () => triggerAdd(
-                                            tpl,
-                                            needConfirm: true,
-                                          ),
-                                    style: OutlinedButton.styleFrom(
-                                      visualDensity: VisualDensity.compact,
-                                    ),
-                                    child: const Text('再添加'),
-                                  ),
-                                ] else
-                                  FilledButton.tonal(
-                                    onPressed: isAdding
-                                        ? null
-                                        : () => triggerAdd(
-                                            tpl,
-                                            needConfirm: false,
-                                          ),
-                                    style: FilledButton.styleFrom(
-                                      visualDensity: VisualDensity.compact,
-                                    ),
-                                    child: const Text('添加'),
-                                  ),
                               ],
                             ),
                             if (badges.isNotEmpty) ...[
