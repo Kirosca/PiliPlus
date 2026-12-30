@@ -188,12 +188,12 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
   BiliFeedPresetTemplate(
     id: 'cute_pets',
     name: '萌宠',
-    description: '猫狗治愈日常与科学养宠经验，轻松解压陪伴',
+    description: '猫狗治愈日常与可爱小动物，轻松解压陪伴',
     category: BiliFeedPresetCategory.lifeHealing,
     keywords: [
       '猫咪 | #喵星人',
       '狗狗 | #汪星人',
-      '养宠 | #养宠经验',
+      '萌宠日常 | #萌宠日常',
     ],
     zoneType: VideoZoneType.animal,
   ),
