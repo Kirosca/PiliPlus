@@ -5,6 +5,7 @@ import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
 import 'package:PiliPlus/bili_feed/page/bili_feed_controller.dart';
 import 'package:PiliPlus/bili_feed/page/bili_feed_setting_view.dart';
 import 'package:PiliPlus/common/widgets/dialog/export_import.dart';
+import 'package:PiliPlus/common/widgets/dialog/simple_dialog_option.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/pages/home/controller.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -571,47 +572,170 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     );
   }
 
+  Future<void> _handleImportAllChannels(dynamic json) async {
+    final imported = await BiliFeedStorage.importAllChannelsData(json);
+    final importedIds = imported.map((n) => n.id).toSet();
+    final removedIds = <String>[
+      for (final ch in channels)
+        if (!importedIds.contains(ch.id)) ch.id,
+    ];
+    for (final id in removedIds) {
+      BiliFeedRequestScheduler.instance.cancelChannel(id);
+      final tag = 'curated_$id';
+      if (Get.isRegistered<BiliFeedController>(tag: tag)) {
+        Get.delete<BiliFeedController>(tag: tag, force: true);
+      }
+      _deletedChannelIds.add(id);
+      await BiliFeedStorage.deleteChannelData(id);
+    }
+    // 全频道导入覆盖了同 id 频道的配置与规则：统一清理旧缓存、归零页码并通知存活控制器重载
+    for (final ch in imported) {
+      BiliFeedRequestScheduler.instance.cancelChannel(ch.id);
+      await BiliFeedStorage.clearLastFeedItems(channelId: ch.id);
+      await BiliFeedStorage.resetRulePages(channelId: ch.id);
+      final tag = 'curated_${ch.id}';
+      if (Get.isRegistered<BiliFeedController>(tag: tag)) {
+        Get.find<BiliFeedController>(tag: tag).markNeedReload();
+      }
+    }
+    channels = imported;
+    _refreshChannelRules();
+    _hasChanged = true;
+    _syncHomeTabs();
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  Future<void> _handleImportSingleChannel(dynamic json) async {
+    await BiliFeedStorage.importSingleChannelAsNew(json);
+    channels = BiliFeedStorage.getChannels();
+    _refreshChannelRules();
+    _hasChanged = true;
+    _syncHomeTabs();
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  void _exportSingleChannel(BiliFeedChannel channel) {
+    String exportJson() => Utils.jsonEncoder.convert(
+      BiliFeedStorage.exportSingleChannelPackage(
+        channel.id,
+        channel: channel,
+        rules: _channelRules[channel.id],
+      ),
+    );
+    showDialog<void>(
+      context: context,
+      builder: (dialogCtx) {
+        const style = TextStyle(fontSize: 15);
+        return SimpleDialog(
+          clipBehavior: .hardEdge,
+          title: Text('导出频道「${channel.name}」'),
+          children: [
+            DialogOption(
+              child: const Text('导出至剪贴板', style: style),
+              onPressed: () {
+                Navigator.of(dialogCtx).pop();
+                exportToClipBoard(onExport: exportJson);
+              },
+            ),
+            DialogOption(
+              child: const Text('导出文件至本地', style: style),
+              onPressed: () {
+                Navigator.of(dialogCtx).pop();
+                exportToLocalFile(
+                  onExport: exportJson,
+                  localFileName: () => 'curated_feed_channel_${channel.id}',
+                );
+              },
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   void _showImportExport() {
-    showImportExportDialog<dynamic>(
-      context,
-      title: '全部选推频道',
-      enableInput: false,
-      localFileName: () => 'curated_feed_channels',
-      onExport: () =>
-          Utils.jsonEncoder.convert(BiliFeedStorage.exportAllChannelsData()),
-      onImport: (dynamic json) async {
-        final imported = await BiliFeedStorage.importAllChannelsData(json);
-        final importedIds = imported.map((n) => n.id).toSet();
-        final removedIds = <String>[
-          for (final ch in channels)
-            if (!importedIds.contains(ch.id)) ch.id,
-        ];
-        for (final id in removedIds) {
-          BiliFeedRequestScheduler.instance.cancelChannel(id);
-          final tag = 'curated_$id';
-          if (Get.isRegistered<BiliFeedController>(tag: tag)) {
-            Get.delete<BiliFeedController>(tag: tag, force: true);
-          }
-          _deletedChannelIds.add(id);
-          await BiliFeedStorage.deleteChannelData(id);
-        }
-        // 全频道导入覆盖了同 id 频道的配置与规则：统一清理旧缓存、归零页码并通知存活控制器重载
-        for (final ch in imported) {
-          BiliFeedRequestScheduler.instance.cancelChannel(ch.id);
-          await BiliFeedStorage.clearLastFeedItems(channelId: ch.id);
-          await BiliFeedStorage.resetRulePages(channelId: ch.id);
-          final tag = 'curated_${ch.id}';
-          if (Get.isRegistered<BiliFeedController>(tag: tag)) {
-            Get.find<BiliFeedController>(tag: tag).markNeedReload();
-          }
-        }
-        channels = imported;
-        _refreshChannelRules();
-        _hasChanged = true;
-        _syncHomeTabs();
-        if (mounted) {
-          setState(() {});
-        }
+    final pageContext = context;
+    String exportAllJson() =>
+        Utils.jsonEncoder.convert(BiliFeedStorage.exportAllChannelsData());
+
+    showDialog<void>(
+      context: context,
+      builder: (dialogCtx) {
+        const style = TextStyle(fontSize: 15);
+        final dividerColor = ColorScheme.of(
+          dialogCtx,
+        ).outline.withValues(alpha: 0.1);
+        return SimpleDialog(
+          clipBehavior: .hardEdge,
+          title: const Text('导入/导出选推频道'),
+          children: [
+            DialogOption(
+              child: const Text('导出至剪贴板', style: style),
+              onPressed: () {
+                Navigator.of(dialogCtx).pop();
+                exportToClipBoard(onExport: exportAllJson);
+              },
+            ),
+            DialogOption(
+              child: const Text('导出文件至本地', style: style),
+              onPressed: () {
+                Navigator.of(dialogCtx).pop();
+                exportToLocalFile(
+                  onExport: exportAllJson,
+                  localFileName: () => 'curated_feed_channels',
+                );
+              },
+            ),
+            Divider(height: 1, color: dividerColor),
+            DialogOption(
+              child: const Text('从剪贴板导入单个频道', style: style),
+              onPressed: () {
+                Navigator.of(dialogCtx).pop();
+                importFromClipBoard<dynamic>(
+                  pageContext,
+                  title: '单个选推频道',
+                  onExport: exportAllJson,
+                  onImport: _handleImportSingleChannel,
+                );
+              },
+            ),
+            DialogOption(
+              child: const Text('从本地文件导入单个频道', style: style),
+              onPressed: () {
+                Navigator.of(dialogCtx).pop();
+                importFromLocalFile<dynamic>(
+                  onImport: _handleImportSingleChannel,
+                );
+              },
+            ),
+            Divider(height: 1, color: dividerColor),
+            DialogOption(
+              child: const Text('从剪贴板导入全部频道', style: style),
+              onPressed: () {
+                Navigator.of(dialogCtx).pop();
+                importFromClipBoard<dynamic>(
+                  pageContext,
+                  title: '全部选推频道',
+                  onExport: exportAllJson,
+                  onImport: _handleImportAllChannels,
+                );
+              },
+            ),
+            DialogOption(
+              child: const Text('从本地文件导入全部频道', style: style),
+              onPressed: () {
+                Navigator.of(dialogCtx).pop();
+                importFromLocalFile<dynamic>(
+                  onImport: _handleImportAllChannels,
+                );
+              },
+            ),
+          ],
+        );
       },
     );
   }
@@ -632,7 +756,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
           ),
           IconButton(
             icon: const Icon(Icons.import_export_outlined),
-            tooltip: '导入/导出全部频道文件',
+            tooltip: '导入/导出频道文件',
             onPressed: _showImportExport,
           ),
           const SizedBox(width: 8),
@@ -846,6 +970,8 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                           _openChannelRules(channel);
                         case 'curated':
                           _toggleChannelCuratedOnly(channel);
+                        case 'export':
+                          _exportSingleChannel(channel);
                         case 'rename':
                           _renameChannel(channel);
                         case 'delete':
@@ -891,6 +1017,16 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                             ],
                           ),
                         ),
+                      const PopupMenuItem(
+                        value: 'export',
+                        child: Row(
+                          spacing: 8,
+                          children: [
+                            Icon(Icons.file_upload_outlined, size: 18),
+                            Text('导出频道'),
+                          ],
+                        ),
+                      ),
                       const PopupMenuItem(
                         value: 'rename',
                         child: Row(

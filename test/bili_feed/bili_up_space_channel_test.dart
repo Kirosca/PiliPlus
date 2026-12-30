@@ -1186,5 +1186,143 @@ void main() {
       expect(find.text('内容筛选'), findsNothing);
       expect(sheetResult, isNull);
     });
+
+    test('单频道打包导出与追加导入（兼容关键词/UP主/规则页格式，不覆盖现有频道并拦截多频道数组）', () async {
+      final baseCh = BiliFeedChannel(
+        id: 'default',
+        name: '原有',
+        order: 0,
+      );
+      final upCh = BiliFeedChannel(
+        id: 'up_src',
+        name: '科技UP',
+        order: 1,
+        onlyCuratedQuality: true,
+        durationTypeName: VideoDurationType.halfHour.name,
+        channelTypeName: BiliFeedChannelType.upSpace.name,
+      );
+      await BiliFeedStorage.saveChannels([baseCh, upCh]);
+      await BiliFeedStorage.saveRules([
+        BiliFeedRule(
+          id: 'up_r1',
+          keyword: '影视飓风',
+          upMid: 946974,
+          upFace: 'https://i0.hdslb.com/a.jpg',
+          currentPage: 5,
+        ),
+      ], channelId: upCh.id);
+
+      // 1. 导出单个 UP 主频道包并追加导入为新频道
+      final exportedPkg = BiliFeedStorage.exportSingleChannelPackage(upCh.id);
+      final importedUp = await BiliFeedStorage.importSingleChannelAsNew(
+        exportedPkg,
+      );
+      expect(importedUp.id, isNot(upCh.id));
+      expect(importedUp.name, '科技UP');
+      expect(importedUp.isUpSpaceChannel, isTrue);
+      expect(importedUp.curatedOnlyEnabled, isTrue);
+      expect(importedUp.resolvedDurationType, VideoDurationType.halfHour);
+      final importedUpRules = BiliFeedStorage.getRules(channelId: importedUp.id);
+      expect(importedUpRules.length, 1);
+      expect(importedUpRules.first.upMid, 946974);
+      expect(importedUpRules.first.currentPage, 1);
+
+      // 原有频道完好无损，列表总数从 2 变为 3
+      expect(BiliFeedStorage.getChannels().length, 3);
+
+      // 2. 兼容规则管理页 exportSingleChannelData 导出的关键词规则包
+      final kwCh = BiliFeedChannel(
+        id: 'kw_src',
+        name: '深度',
+        useFilterSyntax: false,
+        onlyCuratedQuality: true,
+        sortOrderName: ArchiveFilterType.click.name,
+        zoneTypeName: VideoZoneType.knowledge.name,
+      );
+      final ruleExport = BiliFeedStorage.exportSingleChannelData(
+        channelId: kwCh.id,
+        channel: kwCh,
+        rules: [
+          BiliFeedRule(id: 'kr1', keyword: '科普 原理'),
+        ],
+      );
+      final importedKw = await BiliFeedStorage.importSingleChannelAsNew(
+        ruleExport,
+      );
+      expect(importedKw.name, '深度');
+      expect(importedKw.isUpSpaceChannel, isFalse);
+      expect(importedKw.filterSyntaxEnabled, isFalse);
+      expect(importedKw.curatedOnlyEnabled, isTrue);
+      expect(importedKw.resolvedSortOrder, ArchiveFilterType.click);
+      expect(importedKw.resolvedZoneType, VideoZoneType.knowledge);
+      expect(
+        BiliFeedStorage.getRules(channelId: importedKw.id).first.keyword,
+        '科普 原理',
+      );
+      expect(BiliFeedStorage.getChannels().length, 4);
+
+      // 3. 多频道数组应被拦截并提示改用「导入全部频道」
+      final allExport = BiliFeedStorage.exportAllChannelsData();
+      expect(
+        () => BiliFeedStorage.importSingleChannelAsNew(allExport),
+        throwsA(contains('导入全部频道')),
+      );
+    });
+
+    testWidgets('选推频道管理：更多操作中「导出频道」位于「重命名」上方，且导入导出弹窗包含「导入单个频道」', (
+      tester,
+    ) async {
+      await tester.runAsync(() async {
+        await BiliFeedStorage.saveChannels([
+          BiliFeedChannel(id: 'default', name: '选推', order: 0),
+        ]);
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: FlutterSmartDialog.init(),
+          home: const BiliFeedChannelsPage(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 1. 打开频道卡片「更多操作」，校验「导出频道」存在且位于「重命名」上方
+      await tester.tap(find.byTooltip('更多操作').first);
+      await tester.pumpAndSettle();
+      final exportFinder = find.text('导出频道');
+      final renameFinder = find.text('重命名');
+      expect(exportFinder, findsOneWidget);
+      expect(renameFinder, findsOneWidget);
+      expect(
+        tester.getTopLeft(exportFinder).dy,
+        lessThan(tester.getTopLeft(renameFinder).dy),
+      );
+
+      // 点击「导出频道」应弹出单频道导出选项弹窗
+      await tester.tap(exportFinder);
+      await tester.pumpAndSettle();
+      expect(find.text('导出频道「选推」'), findsOneWidget);
+      expect(find.text('导出至剪贴板'), findsOneWidget);
+      expect(find.text('导出文件至本地'), findsOneWidget);
+
+      // 关闭单频道导出弹窗
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      // 2. 打开右上角「导入/导出全部频道」弹窗，校验包含「导入单个频道」选项
+      await tester.tap(find.byTooltip('导入/导出全部频道文件'));
+      await tester.pumpAndSettle();
+      expect(find.text('导入/导出全部选推频道'), findsOneWidget);
+      final importSingleClip = find.text('从剪贴板导入单个频道');
+      final importAllClip = find.text('从剪贴板导入全部频道');
+      expect(importSingleClip, findsOneWidget);
+      expect(find.text('从本地文件导入单个频道'), findsOneWidget);
+      expect(importAllClip, findsOneWidget);
+      expect(find.text('从本地文件导入全部频道'), findsOneWidget);
+      expect(
+        tester.getTopLeft(importSingleClip).dy,
+        lessThan(tester.getTopLeft(importAllClip).dy),
+      );
+    });
   });
 }

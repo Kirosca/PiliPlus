@@ -261,7 +261,7 @@ class BiliFeedStorage {
   static Future<BiliFeedChannel?> resetChannelSortOrder(String channelId) =>
       updateChannelSortOrder(channelId, ArchiveFilterType.totalrank);
 
-  /// 导出单频道规则、筛选与排序配置（打包为 `{rules: [...], filter: {...}, sortOrderName: '...', channelTypeName?: 'upSpace'}`）
+  /// 导出单频道规则、筛选、排序与开关配置（打包为 `{channelName, channelTypeName?, useFilterSyntax, onlyCuratedQuality, rules, filter, sortOrderName?}`）
   static Map<String, dynamic> exportSingleChannelData({
     String channelId = defaultChannelId,
     List<BiliFeedRule>? rules,
@@ -271,7 +271,12 @@ class BiliFeedStorage {
     final targetChannel = channel ?? getChannel(channelId);
     final isUpSpace = targetChannel?.isUpSpaceChannel ?? false;
     return {
+      if (targetChannel != null) 'channelName': targetChannel.name,
       if (isUpSpace) 'channelTypeName': BiliFeedChannelType.upSpace.name,
+      if (!isUpSpace && targetChannel != null)
+        'useFilterSyntax': targetChannel.filterSyntaxEnabled,
+      if (targetChannel != null)
+        'onlyCuratedQuality': targetChannel.curatedOnlyEnabled,
       'rules': targetRules.map((r) => r.toJson()).toList(),
       'filter': targetChannel?.searchFilterToJson() ?? <String, dynamic>{},
       if (!isUpSpace)
@@ -281,7 +286,26 @@ class BiliFeedStorage {
     };
   }
 
-  /// 解析单频道导入 JSON：同时支持新格式 `{rules: [...], filter: {...}, sortOrderName: '...', channelTypeName?: '...'}` 与历史纯数组 `[...]` / `{curatedFeedRules: [...]}`
+  /// 导出单个完整频道配置包（含完整 `channel` 元数据与 `rules` 列表，供频道管理页「导出频道」使用）
+  static Map<String, dynamic> exportSingleChannelPackage(
+    String channelId, {
+    BiliFeedChannel? channel,
+    List<BiliFeedRule>? rules,
+  }) {
+    final targetChannel =
+        channel ??
+        getChannel(channelId) ??
+        BiliFeedChannel(id: channelId, name: '选推');
+    final targetRules = rules ?? getRules(channelId: targetChannel.id);
+    return {
+      'channel': targetChannel.toJson(),
+      'rules': targetRules.map((r) => r.toJson()).toList(),
+    };
+  }
+
+  /// 解析单频道导入 JSON：同时支持完整频道包 `{channel: {...}, rules: [...]}`、
+  /// 规则包 `{rules: [...], filter: {...}, sortOrderName: '...', channelTypeName?: '...'}`
+  /// 与历史纯数组 `[...]` / `{curatedFeedRules: [...]}`
   ///
   /// 返回解析出的规则列表、可选的筛选配置、可选的排序方式与可选的频道类型（历史格式不含对应字段时返回 `null`，调用方可保留原配置）。
   static ({
@@ -297,6 +321,16 @@ class BiliFeedStorage {
     BiliFeedChannelType? channelType;
     if (json is List) {
       list = json;
+    } else if (json is Map && json['channel'] is Map && json['rules'] is List) {
+      final ch = BiliFeedChannel.fromJson(
+        Map<String, dynamic>.from(json['channel'] as Map),
+      );
+      list = json['rules'] as List;
+      channelType = ch.resolvedChannelType;
+      filter = ch.searchFilterSelection;
+      if (!ch.isUpSpaceChannel) {
+        sortOrder = ch.resolvedSortOrder;
+      }
     } else if (json is Map && json['curatedFeedRules'] is List) {
       list = json['curatedFeedRules'] as List;
       if (json['channelTypeName'] is String) {
@@ -584,6 +618,158 @@ class BiliFeedStorage {
     final newChannels = prepared.map((e) => e.channel).toList();
     await saveChannels(newChannels);
     return newChannels;
+  }
+
+  /// 将单个频道配置导入并追加为新频道（不覆盖现有其他频道）
+  ///
+  /// 兼容：
+  /// - 频道管理页「导出频道」格式：`{channel: {...}, rules: [...]}`
+  /// - 规则管理页「导出规则/UP 主」格式：`{rules: [...], filter: {...}, sortOrderName?: '...', channelTypeName?: '...'}`
+  /// - 历史格式：`{curatedFeedRules: [...]}`、纯规则数组 `[...]` 或仅含 1 个频道对象的单元素数组
+  static Future<BiliFeedChannel> importSingleChannelAsNew(dynamic json) async {
+    dynamic effectiveJson = json;
+    if (effectiveJson is Map && effectiveJson['channels'] is List) {
+      final chList = effectiveJson['channels'] as List;
+      if (chList.length == 1 && chList.first is Map) {
+        effectiveJson = chList.first;
+      } else {
+        throw '检测到多频道配置，请使用「导入全部频道」';
+      }
+    } else if (effectiveJson is List &&
+        effectiveJson.isNotEmpty &&
+        effectiveJson.every((e) => e is Map && e['channel'] is Map)) {
+      if (effectiveJson.length == 1) {
+        effectiveJson = effectiveJson.first;
+      } else {
+        throw '检测到多频道配置，请使用「导入全部频道」';
+      }
+    }
+
+    final existingChannels = getChannels();
+    final existingIds = existingChannels.map((c) => c.id).toSet();
+    String nextChannelId;
+    do {
+      nextChannelId = BiliFeedChannel.generateFallbackId();
+    } while (!existingIds.add(nextChannelId));
+
+    BiliFeedChannel newChannel;
+    List<BiliFeedRule> parsedRules;
+
+    if (effectiveJson is Map && effectiveJson['channel'] is Map) {
+      final rawChannel = BiliFeedChannel.fromJson(
+        Map<String, dynamic>.from(effectiveJson['channel'] as Map),
+      );
+      newChannel = rawChannel.copyWith(
+        id: nextChannelId,
+        enabled: true,
+        order: existingChannels.length,
+      );
+      if (newChannel.isUpSpaceChannel) {
+        newChannel
+          ..zoneTypeName = null
+          ..sortOrderName = null;
+      }
+      final rawRules = effectiveJson['rules'];
+      parsedRules = <BiliFeedRule>[];
+      if (rawRules is List) {
+        for (final r in rawRules) {
+          if (r is Map) {
+            parsedRules.add(
+              BiliFeedRule.fromJson(Map<String, dynamic>.from(r))
+                ..order = parsedRules.length
+                ..currentPage = 1,
+            );
+          } else if (r is String && r.trim().isNotEmpty) {
+            parsedRules.add(
+              BiliFeedRule(
+                id: BiliFeedRule.generateFallbackId(),
+                keyword: r.trim(),
+                order: parsedRules.length,
+              ),
+            );
+          }
+        }
+      }
+    } else {
+      final parsed = parseSingleChannelData(effectiveJson);
+      final isUpSpace =
+          parsed.channelType == BiliFeedChannelType.upSpace ||
+          (parsed.channelType == null &&
+              parsed.rules.isNotEmpty &&
+              parsed.rules.every((r) => r.isUpRule));
+      String? rawName;
+      bool? useFilterSyntax;
+      bool? onlyCuratedQuality;
+      if (effectiveJson is Map) {
+        rawName = BiliFeedRule._parseNonEmptyString(
+          effectiveJson['channelName'] ?? effectiveJson['name'],
+        );
+        useFilterSyntax = BiliFeedRule._parseBool(
+          effectiveJson['useFilterSyntax'],
+        );
+        onlyCuratedQuality = BiliFeedRule._parseBool(
+          effectiveJson['onlyCuratedQuality'],
+        );
+      }
+      newChannel = BiliFeedChannel(
+        id: nextChannelId,
+        name: BiliFeedChannel.normalizeName(
+          rawName ?? (isUpSpace ? '导入UP' : '导入选推'),
+        ),
+        enabled: true,
+        order: existingChannels.length,
+        useFilterSyntax: isUpSpace ? null : useFilterSyntax,
+        onlyCuratedQuality: onlyCuratedQuality,
+        channelTypeName: isUpSpace ? BiliFeedChannelType.upSpace.name : null,
+      );
+      if (parsed.filter != null) {
+        newChannel.applySearchFilter(parsed.filter!);
+      }
+      if (!isUpSpace && parsed.sortOrder != null) {
+        newChannel.applySortOrder(parsed.sortOrder!);
+      }
+      parsedRules = [
+        for (final r in parsed.rules)
+          BiliFeedRule(
+            id: r.id,
+            keyword: r.keyword,
+            enabled: r.enabled,
+            order: r.order,
+            currentPage: 1,
+            upMid: r.upMid,
+            upFace: r.upFace,
+          ),
+      ];
+    }
+
+    if (newChannel.isUpSpaceChannel) {
+      final seenMids = <int>{};
+      parsedRules = [
+        for (final r in parsedRules)
+          if (r.isUpRule && seenMids.add(r.upMid!)) r,
+      ];
+      for (int i = 0; i < parsedRules.length; i++) {
+        final rule = parsedRules[i];
+        if (rule.keyword.trim().isEmpty) {
+          rule.keyword = 'UID:${rule.upMid}';
+        }
+        rule
+          ..order = i
+          ..currentPage = 1;
+      }
+    } else {
+      for (int i = 0; i < parsedRules.length; i++) {
+        parsedRules[i]
+          ..order = i
+          ..currentPage = 1;
+      }
+    }
+
+    parsedRules = _ensureUniqueRuleIds(parsedRules);
+    await saveRules(parsedRules, channelId: newChannel.id);
+    final updatedChannels = [...existingChannels, newChannel];
+    await saveChannels(updatedChannels);
+    return newChannel;
   }
 
   /// 读取指定频道的选推规则，默认频道按需执行历史版本词条迁移；无有效数据时生成默认规则
