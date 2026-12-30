@@ -35,11 +35,13 @@ void main() {
 
   group('选推预设频道模板库校验与持久化', () {
     test('全部预设模板 ID 唯一、名称符合 5 字规范且规则均非空', () {
-      expect(biliFeedPresetTemplates.length, 8);
+      expect(biliFeedPresetTemplates.length, 12);
       final ids = <String>{};
       final names = <String>{};
+      final categories = <BiliFeedPresetCategory>{};
 
       for (final tpl in biliFeedPresetTemplates) {
+        categories.add(tpl.category);
         expect(ids.add(tpl.id), isTrue, reason: '重复模板 ID: ${tpl.id}');
         expect(names.add(tpl.name), isTrue, reason: '重复模板名称: ${tpl.name}');
         expect(tpl.name.trim().isNotEmpty, isTrue);
@@ -71,6 +73,7 @@ void main() {
           );
         }
       }
+      expect(categories, containsAll(BiliFeedPresetCategory.values));
     });
 
     test('预设模板生成的频道与规则持久化往返完全一致', () async {
