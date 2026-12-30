@@ -263,5 +263,104 @@ void main() {
       await blocker;
       expect(await fSecond, 'ok');
     });
+
+    test('全局风控熔断立即取消其他排队频道并拦截冷却期内的后续调度', () async {
+      DateTime fakeNow = DateTime(2026, 12, 31, 0, 0, 0);
+      final scheduler = BiliFeedRequestScheduler.forTest(
+        riskControlCooldown: const Duration(seconds: 30),
+        nowProvider: () => fakeNow,
+      );
+      final gate = Completer<void>();
+      bool queuedExecuted = false;
+
+      final fActive = scheduler.schedule<String>(
+        channelId: 'ch_active',
+        channelOrder: 0,
+        type: BiliFeedRequestType.loadMore,
+        task: (_) async {
+          await gate.future;
+          scheduler.tripRiskControlCooldown();
+          return 'tripped';
+        },
+      );
+      final fQueued = scheduler.schedule<String>(
+        channelId: 'ch_queued',
+        channelOrder: 1,
+        type: BiliFeedRequestType.loadMore,
+        task: (_) async {
+          queuedExecuted = true;
+          return 'should_not_run';
+        },
+      );
+
+      gate.complete();
+      expect(await fActive, 'tripped');
+      expect(await fQueued, isNull);
+      expect(queuedExecuted, isFalse);
+      expect(scheduler.isInRiskControlCooldown, isTrue);
+      expect(scheduler.remainingCooldown.inSeconds, 30);
+
+      // 冷却期内新请求直接返回 null，不再入队
+      bool duringCooldownRan = false;
+      final fBlocked = await scheduler.schedule<String>(
+        channelId: 'ch_blocked',
+        channelOrder: 2,
+        type: BiliFeedRequestType.refresh,
+        task: (_) async {
+          duringCooldownRan = true;
+          return 'blocked';
+        },
+      );
+      expect(fBlocked, isNull);
+      expect(duringCooldownRan, isFalse);
+
+      // 30 秒后冷却结束，恢复正常调度
+      fakeNow = fakeNow.add(const Duration(seconds: 31));
+      expect(scheduler.isInRiskControlCooldown, isFalse);
+      final fRecovered = await scheduler.schedule<String>(
+        channelId: 'ch_recovered',
+        channelOrder: 3,
+        type: BiliFeedRequestType.loadMore,
+        task: (_) async => 'recovered',
+      );
+      expect(fRecovered, 'recovered');
+    });
+
+    test('滑动窗口自适应节流按 60 秒内累计请求次数三档降速并在过期后回落', () {
+      DateTime fakeNow = DateTime(2026, 12, 31, 0, 0, 0);
+      final scheduler = BiliFeedRequestScheduler.forTest(
+        enableAdaptiveThrottle: true,
+        nowProvider: () => fakeNow,
+      );
+
+      // 1~8 次：350~500ms
+      for (int i = 0; i < 5; i++) {
+        scheduler.recordNetworkRequest();
+      }
+      final lowDelay = scheduler.nextAdaptiveRequestDelay();
+      expect(lowDelay.inMilliseconds, inInclusiveRange(350, 500));
+
+      // 9~18 次：1000~1600ms
+      for (int i = 0; i < 8; i++) {
+        scheduler.recordNetworkRequest();
+      }
+      expect(scheduler.recentRequestCount, 13);
+      final midDelay = scheduler.nextAdaptiveRequestDelay();
+      expect(midDelay.inMilliseconds, inInclusiveRange(1000, 1600));
+
+      // > 18 次：1800~2800ms
+      for (int i = 0; i < 10; i++) {
+        scheduler.recordNetworkRequest();
+      }
+      expect(scheduler.recentRequestCount, 23);
+      final highDelay = scheduler.nextAdaptiveRequestDelay();
+      expect(highDelay.inMilliseconds, inInclusiveRange(1800, 2800));
+
+      // 超过 60 秒后窗口清空，自动回落至快档
+      fakeNow = fakeNow.add(const Duration(seconds: 61));
+      expect(scheduler.recentRequestCount, 0);
+      final recoveredDelay = scheduler.nextAdaptiveRequestDelay();
+      expect(recoveredDelay.inMilliseconds, inInclusiveRange(350, 500));
+    });
   });
 }

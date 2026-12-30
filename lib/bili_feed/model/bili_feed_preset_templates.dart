@@ -100,6 +100,7 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     name: 'AI前沿',
     description: '大模型、Agent 工作流实测与开源 AI 工具，排除卖课培训',
     category: BiliFeedPresetCategory.knowledgeVision,
+    onlyCuratedQuality: false,
     keywords: [
       'AI | 大模型 实测 -卖课 -培训',
       'Agent | 工作流 实战',
@@ -158,18 +159,18 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
       '美食教程 | #美食制作 -吃播',
       '探店 | #美食探店 -大胃王',
     ],
-    zoneType: VideoZoneType.food,
   ),
   BiliFeedPresetTemplate(
     id: 'health_fitness',
-    name: '健康健身',
-    description: '权威医学健康科普与科学健身减脂教程，排除速成噱头',
+    name: '科学健身',
+    description: '力量训练、动作解析与居家跟练，过滤擦边与速成噱头',
     category: BiliFeedPresetCategory.lifeHealing,
     keywords: [
-      '医学科普 | #健康科普',
-      '健身教程 | #健身 -速成 -七天',
-      '减脂 | #减脂 -速成',
+      '力量训练 | #力量训练 -不良引导 -沉浸式',
+      '健身 动作 | #健身干货 -不良引导 -沉浸式 -速成 -七天',
+      '跟练 | #居家健身 -不良引导 -沉浸式 -速成',
     ],
+    zoneType: VideoZoneType.sports,
   ),
   BiliFeedPresetTemplate(
     id: 'music_playlist',

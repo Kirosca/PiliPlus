@@ -80,7 +80,7 @@ void main() {
       final loadedChannel = BiliFeedStorage.getChannel('ch_ai_test');
       expect(loadedChannel, isNotNull);
       expect(loadedChannel!.name, 'AI前沿');
-      expect(loadedChannel.curatedOnlyEnabled, isTrue);
+      expect(loadedChannel.curatedOnlyEnabled, isFalse);
       expect(loadedChannel.filterSyntaxEnabled, isTrue);
       expect(loadedChannel.resolvedPubTimeType, VideoPubTimeType.halfYear);
       expect(loadedChannel.resolvedZoneType, VideoZoneType.tech);
@@ -116,7 +116,7 @@ void main() {
       await tester.tap(find.text('生活治愈'));
       await tester.pumpAndSettle();
       expect(find.text('地道美食'), findsOneWidget);
-      expect(find.text('健康健身'), findsOneWidget);
+      expect(find.text('科学健身'), findsOneWidget);
       expect(find.text('硬核科普'), findsNothing);
 
       await tester.tap(find.text('知识视野'));

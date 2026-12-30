@@ -150,9 +150,9 @@ class _KeywordWorker {
 
   static final math.Random _throttleRandom = math.Random();
 
-  /// 人类化随机节流间隔（300ms ~ 480ms），降低连续搜索触发 B 站风控的概率
-  static Duration _nextRequestDelay() =>
-      Duration(milliseconds: 300 + _throttleRandom.nextInt(181));
+  /// 滑动窗口自适应节流间隔（委托给全局请求调度器统一降速）
+  static Duration _nextRequestDelay() => BiliFeedRequestScheduler.instance
+      .nextAdaptiveRequestDelay(random: _throttleRandom);
 
   /// 向接口补充拉取视频，直到缓冲区有效数量达到 [targetCount]、达到单次最大翻页次数,
   /// 或该词条真正翻到底（接口返回空列表/报错）为止。
@@ -186,6 +186,7 @@ class _KeywordWorker {
 
       if (isUpSpaceChannel && rule.isUpRule) {
         attempts++;
+        BiliFeedRequestScheduler.instance.recordNetworkRequest();
         final rawPubRange = VideoSearchFilterHelper.computePubTimeRange(
           pubTimeType: searchFilter.normalizedPubTimeType,
           customBegin: searchFilter.isCustomPubTime
@@ -257,7 +258,7 @@ class _KeywordWorker {
             if (buffer.length >= targetCount) {
               break;
             }
-          } else if (!searchController.isEnd) {
+          } else if (!searchController.isEnd && attempts < maxAttempts) {
             await Future.delayed(_nextRequestDelay());
           }
         } else {
@@ -282,6 +283,7 @@ class _KeywordWorker {
 
       // 发起单页搜索请求前实时计算并写入发布时间/时长/分区参数（底层调用 SearchHttp.searchByType）
       final pubRange = _applySearchFilterParams();
+      BiliFeedRequestScheduler.instance.recordNetworkRequest();
       final res = await searchController.customGetData();
       if (isCancelled?.call() == true) break;
       if (res case Success(:final response)) {
@@ -341,11 +343,11 @@ class _KeywordWorker {
             if (buffer.length >= targetCount) {
               break;
             }
-          } else {
+          } else if (attempts < maxAttempts) {
             // 本页全被过滤或已看过，随机节流休眠后继续翻下一页，避免高频连续请求触发风控
             await Future.delayed(_nextRequestDelay());
           }
-        } else {
+        } else if (attempts < maxAttempts) {
           // 本页全被过滤或已全部看过，随机节流休眠防止高频连续请求触发风控
           await Future.delayed(_nextRequestDelay());
         }
@@ -416,7 +418,14 @@ class BiliFeedController extends GetxController
   /// 所属选推频道 ID（默认 `'default'`，用于多频道数据与缓存隔离）
   final String channelId;
 
-  BiliFeedController({this.channelId = BiliFeedStorage.defaultChannelId});
+  /// 是否将空频道的首次网络拉取延迟至页面确认处于当前激活 Tab 后再触发
+  /// （用于快速划过多个新选推 Tab 时防抖，避免后台并发排队触发风控）
+  final bool deferInitialLoadUntilActive;
+
+  BiliFeedController({
+    this.channelId = BiliFeedStorage.defaultChannelId,
+    this.deferInitialLoadUntilActive = false,
+  });
 
   /// 标记规则是否发生变更；当页面重新激活或构建时若为 true，将触发全量重载
   bool needReload = false;
@@ -721,7 +730,7 @@ class BiliFeedController extends GetxController
             w.reset();
           }
           unawaited(BiliFeedStorage.resetRulePages(channelId: channelId));
-          if (!_isLoading) {
+          if (!_isLoading && !deferInitialLoadUntilActive) {
             unawaited(onLoadMore());
           }
         }
@@ -761,8 +770,41 @@ class BiliFeedController extends GetxController
       }
     }
 
-    if (!hadHiveCache && items.isEmpty && !_isLoading) {
+    if (!hadHiveCache &&
+        items.isEmpty &&
+        !_isLoading &&
+        !deferInitialLoadUntilActive) {
       unawaited(onLoadMore());
+    }
+  }
+
+  /// 当前 Tab 确认停留激活后，若仍为空频道且未加载则触发首屏拉取
+  Future<void> triggerInitialLoadIfNeeded() async {
+    final pendingHydration = _diskHydrationFuture;
+    if (pendingHydration != null) {
+      await pendingHydration;
+    }
+    if (isClosed || _isLoading || items.isNotEmpty) return;
+    if (_workers.isEmpty) {
+      _reloadWorkers();
+    }
+    if (_workers.isEmpty) return;
+    await onLoadMore();
+  }
+
+  /// 用户快速切走尚未拉出数据的空频道时，取消其排队任务避免白耗搜索风控配额
+  void cancelPendingIfEmpty() {
+    if (isClosed || items.isNotEmpty || isCapsuleRefreshing.value) return;
+    if (!_isLoading) {
+      BiliFeedRequestScheduler.instance.cancelChannel(channelId);
+      return;
+    }
+    _requestEpoch++;
+    BiliFeedRequestScheduler.instance.cancelChannel(channelId);
+    _isLoading = false;
+    loadingRx.value = false;
+    if (items.isEmpty && loadingState.value is! Error) {
+      loadingState.value = LoadingState.loading();
     }
   }
 
@@ -795,7 +837,9 @@ class BiliFeedController extends GetxController
       }
       unawaited(BiliFeedStorage.clearLastFeedItems(channelId: channelId));
       unawaited(BiliFeedStorage.resetRulePages(channelId: channelId));
-      _diskHydrationFuture = onLoadMore();
+      _diskHydrationFuture = deferInitialLoadUntilActive
+          ? Future<void>.value()
+          : onLoadMore();
       return;
     }
 
@@ -1054,6 +1098,9 @@ class BiliFeedController extends GetxController
     const int maxTotal = 15;
     const int maxActiveRulesPerBatch = 5;
     const int maxNetworkRequestsPerBatch = _maxNetworkRequestsPerBatch;
+    // 关键词频道首屏轻量拉取：每条规则最多请求 1 页，降低连续浏览多个新频道时的风控风险
+    final bool isKeywordInitialLoad = items.isEmpty && !currentIsUpSpace;
+    final int perRuleMaxAttempts = isKeywordInitialLoad ? 1 : 2;
     final workersSnapshot = List<_KeywordWorker>.from(_workers);
     final int n = workersSnapshot.length;
     final quotaPlan = allocateFeedQuotas(
@@ -1093,7 +1140,7 @@ class BiliFeedController extends GetxController
             maxNetworkRequestsPerBatch - networkRequestsUsed;
         final used = await worker.replenish(
           target,
-          maxAttempts: math.min(2, remainingBudget),
+          maxAttempts: math.min(perRuleMaxAttempts, remainingBudget),
           isCancelled: isCancelled,
           isAlreadySeen: isSeenInGlobal,
         );
@@ -1101,6 +1148,7 @@ class BiliFeedController extends GetxController
         if (isCancelled()) return [];
         if (_KeywordWorker.isRiskControlError(worker.lastErrorMsg)) {
           riskControlTripped = true;
+          BiliFeedRequestScheduler.instance.tripRiskControlCooldown();
           break;
         }
         if (used > 0 && networkRequestsUsed < maxNetworkRequestsPerBatch) {
@@ -1167,7 +1215,10 @@ class BiliFeedController extends GetxController
     // 5b. 二次按需补仓：仅在未触发风控且单批网络预算仍有富余时，
     //     从 _remainderOffset 起在未报错且未枯竭的 Worker 间轮转补拉并 Round-Robin 分摊剩余名额，
     //     避免单个 Worker 垄断整批剩余空位，同时使用快照防止跨 await 修改 _workers 触发并发修改异常。
-    if (remainingSlots > 0 &&
+    //     关键词频道首屏若第 1 页已产出视频则直接返回，不再额外翻页补仓以防风控。
+    final bool allowSecondaryRefill = !isKeywordInitialLoad || batch.isEmpty;
+    if (allowSecondaryRefill &&
+        remainingSlots > 0 &&
         !riskControlTripped &&
         networkRequestsUsed < maxNetworkRequestsPerBatch) {
       bool isSeenOrInBatch(BiliFeedVideoItemModel item) {
@@ -1229,6 +1280,7 @@ class BiliFeedController extends GetxController
           if (isCancelled()) return [];
           if (_KeywordWorker.isRiskControlError(worker.lastErrorMsg)) {
             riskControlTripped = true;
+            BiliFeedRequestScheduler.instance.tripRiskControlCooldown();
             break;
           }
           if (worker.buffer.isNotEmpty) {
@@ -1330,6 +1382,15 @@ class BiliFeedController extends GetxController
       _showToast('正在加载中，请稍候');
       return;
     }
+    if (BiliFeedRequestScheduler.instance.isInRiskControlCooldown) {
+      final msg = BiliFeedRequestScheduler.instance.cooldownHintMessage;
+      if (items.isEmpty) {
+        loadingState.value = Error(msg);
+      } else if (BiliFeedRequestScheduler.instance.shouldShowCooldownToast()) {
+        _showToast(msg);
+      }
+      return;
+    }
     _isLoading = true;
     loadingRx.value = true;
     _lastEmptyErrorMsg = null;
@@ -1348,7 +1409,19 @@ class BiliFeedController extends GetxController
         requestType: BiliFeedRequestType.refresh,
         epoch: epoch,
       );
-      if (newBatch == null || epoch != _requestEpoch || isClosed) return;
+      if (epoch != _requestEpoch || isClosed) return;
+      if (newBatch == null) {
+        if (BiliFeedRequestScheduler.instance.isInRiskControlCooldown) {
+          final msg = BiliFeedRequestScheduler.instance.cooldownHintMessage;
+          if (items.isEmpty) {
+            loadingState.value = Error(msg);
+          } else if (BiliFeedRequestScheduler.instance
+              .shouldShowCooldownToast()) {
+            _showToast(msg);
+          }
+        }
+        return;
+      }
       if (newBatch.isNotEmpty) {
         // 先去掉选推页中与新批次重复的旧视频
         _removeDuplicatesFromItems(newBatch);
@@ -1436,6 +1509,15 @@ class BiliFeedController extends GetxController
       hasMore.value = false;
       return;
     }
+    if (BiliFeedRequestScheduler.instance.isInRiskControlCooldown) {
+      final msg = BiliFeedRequestScheduler.instance.cooldownHintMessage;
+      if (items.isEmpty) {
+        loadingState.value = Error(msg);
+      } else if (BiliFeedRequestScheduler.instance.shouldShowCooldownToast()) {
+        _showToast(msg);
+      }
+      return;
+    }
     _isLoading = true;
     loadingRx.value = true;
     _emptyBatchCount = 0;
@@ -1450,7 +1532,19 @@ class BiliFeedController extends GetxController
           requestType: BiliFeedRequestType.loadMore,
           epoch: epoch,
         );
-        if (newBatch == null || epoch != _requestEpoch || isClosed) return;
+        if (epoch != _requestEpoch || isClosed) return;
+        if (newBatch == null) {
+          if (BiliFeedRequestScheduler.instance.isInRiskControlCooldown) {
+            final msg = BiliFeedRequestScheduler.instance.cooldownHintMessage;
+            if (items.isEmpty) {
+              loadingState.value = Error(msg);
+            } else if (BiliFeedRequestScheduler.instance
+                .shouldShowCooldownToast()) {
+              _showToast(msg);
+            }
+          }
+          return;
+        }
         if (newBatch.isNotEmpty) {
           _lastEmptyErrorMsg = null;
           _emptyBatchCount = 0;

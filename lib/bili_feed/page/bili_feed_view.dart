@@ -53,10 +53,16 @@ class _BiliFeedPageState extends State<BiliFeedPage>
     milliseconds: 150,
   );
 
+  /// 切入空选推 Tab 时的首屏请求防抖时长（快速划过多个 Tab 时不触发无效排队）
+  static const Duration _kActiveTabLoadDebounce = Duration(milliseconds: 300);
+
   String get _controllerTag => 'curated_${widget.channelId}';
 
   late final BiliFeedController controller = Get.putOrFind(
-    () => BiliFeedController(channelId: widget.channelId),
+    () => BiliFeedController(
+      channelId: widget.channelId,
+      deferInitialLoadUntilActive: Get.isRegistered<HomeController>(),
+    ),
     tag: _controllerTag,
   );
 
@@ -64,6 +70,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
   Worker? _tabIndexWorker;
   Worker? _tabsRevWorker;
   Worker? _capsuleRefreshingWorker;
+  Timer? _activeLoadDebounceTimer;
   final ValueNotifier<bool> _showFloatingBar = ValueNotifier<bool>(true);
 
   final GlobalKey _refreshBtnKey = GlobalKey();
@@ -93,6 +100,35 @@ class _BiliFeedPageState extends State<BiliFeedPage>
         if (refreshing) _cancelReloadHold();
       },
     );
+    _syncActiveTabLoadState();
+  }
+
+  bool _isCurrentActiveTab() {
+    if (!Get.isRegistered<HomeController>()) return true;
+    final homeCtr = Get.find<HomeController>();
+    final myIdx = homeCtr.tabEntries.indexWhere(
+      (e) => e.channelId == widget.channelId,
+    );
+    if (myIdx < 0) return false;
+    return myIdx == homeCtr.activeTabIndex.value;
+  }
+
+  void _syncActiveTabLoadState() {
+    if (!controller.deferInitialLoadUntilActive) return;
+    if (_isCurrentActiveTab()) {
+      if (controller.items.isEmpty && controller.hasEnabledRules.value) {
+        _activeLoadDebounceTimer?.cancel();
+        _activeLoadDebounceTimer = Timer(_kActiveTabLoadDebounce, () {
+          _activeLoadDebounceTimer = null;
+          if (!mounted || controller.isClosed || !_isCurrentActiveTab()) return;
+          controller.triggerInitialLoadIfNeeded();
+        });
+      }
+    } else {
+      _activeLoadDebounceTimer?.cancel();
+      _activeLoadDebounceTimer = null;
+      controller.cancelPendingIfEmpty();
+    }
   }
 
   bool _computeShouldKeepAlive() {
@@ -111,10 +147,12 @@ class _BiliFeedPageState extends State<BiliFeedPage>
       _shouldKeepAlive = next;
       updateKeepAlive();
     }
+    _syncActiveTabLoadState();
   }
 
   @override
   void dispose() {
+    _activeLoadDebounceTimer?.cancel();
     _longPressDelayTimer?.cancel();
     _reloadHoldController.removeStatusListener(_onReloadHoldStatusChanged);
     _reloadHoldController.dispose();
