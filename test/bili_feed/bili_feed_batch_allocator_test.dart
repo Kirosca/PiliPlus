@@ -126,5 +126,74 @@ void main() {
       expect(plan.quotas, [4, 4, 4, 3]);
       expect(plan.nextOffset, 3);
     });
+
+    test('重启后游标归零时，按 rulePages 最浅优先激活后 5 条，保持 10 条规则页码差 <= 1', () {
+      final pages = List<int>.filled(10, 1);
+
+      // 模拟连续 20 次“重启后游标归零再只刷 1 批”的场景
+      for (int restart = 0; restart < 20; restart++) {
+        final plan = allocateFeedQuotas(
+          n: 10,
+          maxTotal: 15,
+          remainderOffset: 0,
+          maxActiveRules: 5,
+          rulePages: pages,
+        );
+        expect(plan.quotas.where((q) => q > 0), hasLength(5));
+        expect(plan.quotas.reduce((a, b) => a + b), 15);
+        for (int i = 0; i < 10; i++) {
+          if (plan.quotas[i] > 0) {
+            pages[i]++;
+          }
+        }
+        final minPage = pages.reduce((a, b) => a < b ? a : b);
+        final maxPage = pages.reduce((a, b) => a > b ? a : b);
+        expect(maxPage - minPage, lessThanOrEqualTo(1));
+      }
+
+      // 20 批后所有 10 条规则全部齐平在 11 页，绝不出现前 5 条 21 页、后 5 条 1 页
+      expect(pages, List<int>.filled(10, 11));
+    });
+
+    test('已到底的浅页规则让位给未到底规则，避免浪费活跃名额', () {
+      final plan = allocateFeedQuotas(
+        n: 8,
+        maxTotal: 15,
+        remainderOffset: 0,
+        maxActiveRules: 5,
+        rulePages: [2, 2, 5, 5, 5, 5, 5, 3],
+        ruleExhausted: [true, true, false, false, false, false, false, false],
+      );
+      // 索引 0、1 虽是第 2 页但已到底，不应占名额；索引 7（第 3 页）+ 索引 2~5（第 5 页）入选
+      expect(plan.quotas[0], 0);
+      expect(plan.quotas[1], 0);
+      expect(plan.quotas[7], 3);
+      expect(plan.quotas[2], 3);
+      expect(plan.quotas[3], 3);
+      expect(plan.quotas[4], 3);
+      expect(plan.quotas[5], 3);
+      expect(plan.quotas[6], 0);
+    });
+
+    test('同页码下（例如消费本地库存未翻页）仍按游标均匀轮转所有规则', () {
+      final counts = List<int>.filled(10, 0);
+      final samePages = List<int>.filled(10, 2);
+      int offset = 0;
+      for (int batch = 0; batch < 2; batch++) {
+        final plan = allocateFeedQuotas(
+          n: 10,
+          maxTotal: 15,
+          remainderOffset: offset,
+          maxActiveRules: 5,
+          rulePages: samePages,
+        );
+        for (int i = 0; i < 10; i++) {
+          counts[i] += plan.quotas[i];
+        }
+        offset = plan.nextOffset;
+      }
+      expect(counts, List<int>.filled(10, 3));
+      expect(offset, 0);
+    });
   });
 }

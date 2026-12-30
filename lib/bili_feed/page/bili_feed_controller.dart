@@ -1051,6 +1051,21 @@ class BiliFeedController extends GetxController
         ),
       );
     }
+    // 重建后将轮转起点对齐到当前页码最浅的规则，防止重启/回收后前几条规则反复领先导致进度失衡
+    if (_workers.isNotEmpty) {
+      int minIdx = 0;
+      int minPage = _workers.first.rule.currentPage;
+      for (int i = 1; i < _workers.length; i++) {
+        final p = _workers[i].rule.currentPage;
+        if (p < minPage) {
+          minPage = p;
+          minIdx = i;
+        }
+      }
+      _remainderOffset = minIdx;
+    } else {
+      _remainderOffset = 0;
+    }
     hasEnabledRules.value = _workers.isNotEmpty;
     _refreshHasMore();
   }
@@ -1158,6 +1173,11 @@ class BiliFeedController extends GetxController
       maxTotal: maxTotal,
       remainderOffset: _remainderOffset,
       maxActiveRules: effectiveMaxActiveRules,
+      rulePages: [for (final w in workersSnapshot) w.rule.currentPage],
+      ruleExhausted: [
+        for (final w in workersSnapshot)
+          w.buffer.isEmpty && w.searchController.isEnd,
+      ],
     );
     final List<int> quotas = quotaPlan.quotas;
     _remainderOffset = quotaPlan.nextOffset;

@@ -591,7 +591,7 @@
     <header class="hero">
       <div class="hero-meta">
         <span class="pill">选推模块 · 防风控加固 &amp; 切频道提速</span>
-        <span class="pill ok">核心回归 105 项全绿</span>
+        <span class="pill ok">核心回归 117 项全绿</span>
         <span class="pill">2026-12-31 · 修订版</span>
       </div>
       <h1>选推多频道防风控加固与体感耗时说明</h1>
@@ -732,9 +732,14 @@
               <td>窗口 <code>60s</code>；冷却 <code>30s</code>；Toast 节流 <code>4s</code>；<code>setForegroundChannel</code> 前台优先；<code>cancellableDelay</code> + <code>waitBeforeNextRequest</code> 消除跨频道双睡与不可打断等待</td>
             </tr>
             <tr>
+              <th><code>lib/bili_feed/core/bili_feed_batch_allocator.dart</code></th>
+              <td>多规则单批配额分配与页码最浅优先轮转（含已到底让位）</td>
+              <td><code>allocateFeedQuotas</code> 新增 <code>rulePages</code> / <code>ruleExhausted</code>：优先激活未到底且 <code>currentPage</code> 最浅的规则，同页码再按游标均匀轮转，重启/回收后仍保持全规则页码差 <code>≤ 1</code></td>
+            </tr>
+            <tr>
               <th><code>lib/bili_feed/page/bili_feed_controller.dart</code></th>
-              <td>切离 Tab 取消后台触底加载、首屏 1~2 规则自适应快显、请求前统一补差节流、库存零浪费与风控熔断联动</td>
-              <td><code>cancelPendingOnTabInactive()</code> 中止非胶囊 <code>onLoadMore</code>（保留 <code>worker.buffer</code>）；关键词首屏 <code>effectiveMaxActiveRules = recentReqs &gt; 18 ? 1 : 2</code>、<code>perRuleMaxAttempts = 1</code>、<code>batch.length &gt;= 6</code> 跳过 Step 5b；彻底移除末规则尾休眠</td>
+              <td>切离 Tab 取消后台触底加载、首屏 1~2 规则自适应快显、请求前统一补差节流、多规则最浅页对齐与风控熔断联动</td>
+              <td><code>cancelPendingOnTabInactive()</code> 中止非胶囊 <code>onLoadMore</code>（保留 <code>worker.buffer</code>）；<code>_reloadWorkers()</code> 将轮转起点对齐至页码最浅规则；关键词首屏 <code>effectiveMaxActiveRules = recentReqs &gt; 18 ? 1 : 2</code>、<code>perRuleMaxAttempts = 1</code>、<code>batch.length &gt;= 6</code> 跳过 Step 5b；彻底移除末规则尾休眠</td>
             </tr>
             <tr>
               <th><code>lib/bili_feed/page/bili_feed_view.dart</code></th>
@@ -793,6 +798,11 @@
               <th>⑤ 离屏保活页重建抢槽 &amp; 防抖偏长</th>
               <td><code>SliverGrid</code> 触底预加载未校验 <code>_isCurrentActiveTab()</code>；切 Tab 防抖 <code>300ms</code></td>
               <td>触底自动预加载严格限定当前激活 Tab；防抖收紧至 <code>180ms</code>（仍能 100% 拦截快划过境 Tab）</td>
+            </tr>
+            <tr>
+              <th>⑥ 多规则重启后进度失衡（前 5 条翻到 20~30 页、后 5 条停在第 1 页）</th>
+              <td>规则页码落盘而轮转游标 <code>_remainderOffset</code> 仅存内存、每次重启归 <code>0</code>；若单频道规则 &gt; 5 条且每次只刷 1 批，前 5 条反复领先导致先出低质尾页</td>
+              <td><code>allocateFeedQuotas()</code> 改为<strong>未到底 + <code>currentPage</code> 最浅优先</strong>，同页码再按游标轮转，并在 <code>_reloadWorkers()</code> 对齐最浅起点；哪怕反复重启 20+ 次，所有规则页码差始终 <strong>≤ 1 页</strong>，新加规则自动追平</td>
             </tr>
           </tbody>
         </table>
@@ -944,7 +954,10 @@
         <li>在 <code>test/bili_feed/bili_feed_empty_rules_test.dart</code> 新增回归测试：
           <strong>滚动 A 频道触底加载时切到 B 频道，立即取消 A 后台加载并保留 A 已有列表，让 B 立刻执行</strong>。
         </li>
-        <li>验证通过：选推核心 7 个测试文件共 <strong>105 项测试全部通过</strong>（兼容全部 UP 主精选、缓存水合、胶囊刷新、内容筛选、排序与频道跳转测试）。</li>
+        <li>在 <code>test/bili_feed/bili_feed_batch_allocator_test.dart</code> 新增 3 项配额公平性测试：
+          <strong>连续 20 次重启游标归零仍保持 10 条规则页码差 ≤ 1</strong>、<strong>已到底浅页规则让位给未到底规则</strong>、<strong>同页码（消费本地库存）仍按游标均匀轮转</strong>。
+        </li>
+        <li>验证通过：选推核心测试集（调度、空态、配额轮转、UP 主精选、缓存水合、胶囊刷新、内容筛选、排序与频道跳转）共 <strong>117 项测试全部通过</strong>。</li>
       </ul>
       <div class="callout ok">
         <strong>结论：</strong>
