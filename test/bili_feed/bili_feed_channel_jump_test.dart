@@ -39,9 +39,9 @@ void main() {
     BiliFeedRequestScheduler.instance.cancelAll();
     BiliRouteHistoryObserver.instance.clearForTest();
     Get.reset();
-    await GStorage.setting.clear();
-    await GStorage.localCache.clear();
-    await GStorage.userInfo.clear();
+    await GStorage.setting.clear().timeout(const Duration(seconds: 2));
+    await GStorage.localCache.clear().timeout(const Duration(seconds: 2));
+    await GStorage.userInfo.clear().timeout(const Duration(seconds: 2));
     await GStorage.setting.put(SettingBoxKey.enableSearchWord, false);
     await GStorage.setting.put(SettingBoxKey.hideTopBar, false);
   });
@@ -594,14 +594,166 @@ void main() {
       expect(expectedIdx, greaterThanOrEqualTo(0));
       expect(homeCtr.tabController.index, expectedIdx);
 
-      await tester.pumpWidget(const SizedBox.shrink());
+      // 等待 SmartDialog Toast 计时器在挂载态正常结束，并在当前 testWidgets 区域内冲刷 Hive 写锁
       await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
       for (int i = 0; i < 4; i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 20)),
         );
-        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
       }
+      await tester.runAsync(() async {
+        await GStorage.setting.flush();
+        await GStorage.localCache.flush();
+      });
     });
+
+    testWidgets(
+      '复现回归：从旧「美食」规则页进频道管理 -> 删除旧「美食」 -> 模板重加「美食」 -> 进新规则页点回首页不得误弹根路由导致黑屏',
+      (tester) async {
+        await tester.runAsync(() async {
+          await BiliFeedStorage.saveChannels([
+            BiliFeedChannel(id: 'default', name: '选推', enabled: true, order: 0),
+            BiliFeedChannel(
+              id: 'old_food_id',
+              name: '美食',
+              enabled: true,
+              order: 1,
+            ),
+          ]);
+        });
+
+        final observer = BiliRouteHistoryObserver.instance;
+        Get.put(AccountService());
+        final homeCtr = Get.put(HomeController());
+
+        await tester.pumpWidget(
+          GetMaterialApp(
+            initialRoute: '/',
+            defaultTransition: Transition.native,
+            builder: FlutterSmartDialog.init(),
+            navigatorObservers: [observer, FlutterSmartDialog.observer],
+            getPages: [
+              GetPage(
+                name: '/',
+                page: () => Builder(
+                  builder: (ctx) => Scaffold(
+                    body: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text('首页根节点'),
+                          ElevatedButton(
+                            onPressed: () {
+                              Navigator.of(ctx).push(
+                                MaterialPageRoute(
+                                  builder: (_) => const BiliFeedSettingPage(
+                                    channelId: 'old_food_id',
+                                    channelName: '美食',
+                                    entrySource:
+                                        BiliFeedSettingEntrySource.curatedTab,
+                                  ),
+                                ),
+                              );
+                            },
+                            child: const Text('进旧美食规则页'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // 1. 首页 -> 旧「美食」规则页 -> 选推频道管理页
+        await tester.tap(find.text('进旧美食规则页'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('选推频道管理'));
+        await tester.pumpAndSettle();
+        expect(find.byType(BiliFeedChannelsPage), findsOneWidget);
+
+        // 2. 在频道管理页删除旧「美食」（old_food_id）
+        await tester.tap(find.byTooltip('更多操作').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('删除频道'));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.text('删除'),
+          ),
+        );
+        for (int i = 0; i < 6; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump();
+        }
+        await tester.pumpAndSettle();
+        expect(BiliFeedStorage.getChannel('old_food_id'), isNull);
+
+        // 3. 从预设模板库重新添加「美食」
+        await tester.tap(find.byTooltip('预设频道模板库'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('生活治愈'));
+        await tester.pumpAndSettle();
+        final addFoodBtn = find.descendant(
+          of: find.ancestor(
+            of: find.text('美食'),
+            matching: find.byType(Row),
+          ),
+          matching: find.text('添加'),
+        );
+        await tester.tap(addFoodBtn.first);
+        for (int i = 0; i < 6; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump();
+        }
+        await tester.pumpAndSettle();
+
+        // 关闭模板库并进入新「美食」规则页
+        await tester.tapAt(const Offset(10, 10));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('美食'));
+        await tester.pumpAndSettle();
+
+        // 4. 点右上角「回首页 Tab」：旧规则页 .then 回调不得误弹首页根路由
+        await tester.tap(find.byIcon(Icons.home_outlined));
+        await tester.pumpAndSettle();
+
+        expect(find.text('首页根节点'), findsOneWidget);
+        expect(find.byType(BiliFeedSettingPage), findsNothing);
+        expect(find.byType(BiliFeedChannelsPage), findsNothing);
+        expect(observer.isCoveredByPageRoute, isFalse);
+
+        final newFood = BiliFeedStorage.getChannels().firstWhere(
+          (c) => c.name == '美食',
+        );
+        expect(newFood.id, isNot('old_food_id'));
+        final expectedIdx = homeCtr.tabEntries.indexWhere(
+          (e) => e.channelId == newFood.id,
+        );
+        expect(expectedIdx, greaterThanOrEqualTo(0));
+        expect(homeCtr.tabController.index, expectedIdx);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 3));
+        for (int i = 0; i < 4; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump();
+        }
+      },
+    );
   });
 }

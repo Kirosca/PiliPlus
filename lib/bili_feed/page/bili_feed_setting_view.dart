@@ -493,9 +493,15 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
         )
         .then((_) {
           if (!mounted) return;
+          // 若当前规则页自身已被 popDirectlyToFirst 等静默移除（isActive == false），
+          // 严禁继续执行 Navigator.pop()，否则会在下一帧前误把首页根路由弹出导致纯黑屏。
+          final myRoute = ModalRoute.of(context);
+          if (myRoute == null || !myRoute.isActive) return;
           final channel = BiliFeedStorage.getChannel(widget.channelId);
           if (channel == null) {
-            Navigator.of(context).pop();
+            if (myRoute.isCurrent && Navigator.of(context).canPop()) {
+              Navigator.of(context).pop();
+            }
             return;
           }
           setState(() {

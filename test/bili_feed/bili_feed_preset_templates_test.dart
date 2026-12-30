@@ -94,6 +94,7 @@ void main() {
       );
       expect(docTpl.minDurationMinutes, 20);
       expect(docTpl.filterBadges, contains('≥20分钟'));
+      expect(docTpl.keywords.first, '纪录片 -大型');
 
       final foodTpl = biliFeedPresetTemplates.firstWhere(
         (t) => t.id == 'authentic_food',

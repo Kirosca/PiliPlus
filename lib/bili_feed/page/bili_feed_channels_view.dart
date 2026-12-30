@@ -111,12 +111,13 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
           ),
         )
         .then((_) {
-          if (mounted) {
-            // 同步可能被规则页修改的频道属性（如筛选语法开关）与规则列表
-            channels = BiliFeedStorage.getChannels();
-            _refreshChannelRules();
-            setState(() {});
-          }
+          if (!mounted) return;
+          final myRoute = ModalRoute.of(context);
+          if (myRoute == null || !myRoute.isActive) return;
+          // 同步可能被规则页修改的频道属性（如筛选语法开关）与规则列表
+          channels = BiliFeedStorage.getChannels();
+          _refreshChannelRules();
+          setState(() {});
         });
   }
 

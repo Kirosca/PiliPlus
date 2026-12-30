@@ -139,6 +139,7 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     description: '高分自然地理与人文社会纪录片精选',
     category: BiliFeedPresetCategory.knowledgeVision,
     keywords: [
+      '纪录片 -大型',
       'BBC | NHK 纪录片',
       '自然 | 地理 纪录片',
       '人文 | 社会 纪录片',
