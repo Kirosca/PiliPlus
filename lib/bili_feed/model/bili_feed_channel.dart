@@ -254,15 +254,14 @@ class BiliFeedChannel {
         zoneType: resolvedZoneType,
       );
 
-  /// 稳定的筛选配置指纹，供控制器检测频道筛选变更
+  /// 稳定的请求级筛选配置指纹，仅包含真正影响接口请求参数的维度（发布时间 / 接口等效时长 / 分区）；
+  /// 选推本地最低时长（3~55 分钟）属于存量展示层的即时隐藏/显示，不触发缓存失效与重新请求。
   String get searchFilterFingerprint {
     final pubKey = resolvedPubTimeType?.name ?? 'custom';
     final beginKey = hasCustomPubTime ? (customPubBeginMs ?? '') : '';
     final endKey = hasCustomPubTime ? (customPubEndMs ?? '') : '';
-    final durKey = resolvedMinDurationMinutes != null
-        ? 'min_${resolvedMinDurationMinutes}m'
-        : resolvedDurationType.name;
-    return '$pubKey|$beginKey|$endKey|$durKey|${resolvedZoneType.name}';
+    final apiDurKey = searchFilterSelection.effectiveApiDurationType.name;
+    return '$pubKey|$beginKey|$endKey|$apiDurKey|${resolvedZoneType.name}';
   }
 
   /// 稳定的频道级配置指纹（频道类型 + 筛选语法开关 + 内容筛选 + 排序方式），

@@ -42,7 +42,10 @@ abstract final class BiliCustomSync {
         }
         final tag = 'curated_${ch.id}';
         if (Get.isRegistered<BiliFeedController>(tag: tag)) {
-          Get.find<BiliFeedController>(tag: tag).markNeedReload();
+          final ctr = Get.find<BiliFeedController>(tag: tag);
+          ctr.onlyCuratedQuality.value = ch.curatedOnlyEnabled;
+          ctr.minDurationMinutes.value = ch.resolvedMinDurationMinutes;
+          ctr.markNeedReload();
         }
       }
     } catch (_) {}

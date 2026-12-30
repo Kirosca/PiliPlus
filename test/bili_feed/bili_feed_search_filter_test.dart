@@ -2,6 +2,10 @@ import 'dart:io';
 
 import 'package:PiliPlus/bili_feed/model/bili_feed_channel.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
+import 'package:PiliPlus/bili_feed/model/bili_feed_video_item.dart';
+import 'package:PiliPlus/bili_feed/page/bili_feed_controller.dart';
+import 'package:PiliPlus/bili_feed/page/bili_feed_view.dart';
+import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/search/search_type.dart';
 import 'package:PiliPlus/models/common/search/video_search_type.dart';
 import 'package:PiliPlus/models/search/result.dart';
@@ -10,6 +14,7 @@ import 'package:PiliPlus/pages/search_panel/video/widgets/video_search_filter_sh
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -983,17 +988,31 @@ void main() {
       expect(sel60.effectiveApiDurationType, VideoDurationType.hourPlus);
       expect(sel60.summary, '≥60分钟');
 
-      // 4. BiliFeedChannel 持久化、指纹变更与导出/导入往返
+      // 4. BiliFeedChannel 持久化、请求级指纹（仅接口时长变化才变）与导出/导入往返
       const chId = 'ch_min_dur_test';
       final ch = BiliFeedChannel(id: chId, name: '健身');
       final fpDefault = ch.searchFilterFingerprint;
       expect(fpDefault, 'all|||all|all');
 
+      // 仅调整本地最低时长（3~55 分钟）：接口参数仍为 duration=0，请求级指纹不变（不触发重新请求）
+      ch.applySearchFilter(const VideoSearchFilterSelection(minDurationMinutes: 3));
+      expect(ch.resolvedMinDurationMinutes, 3);
+      expect(ch.resolvedDurationType, VideoDurationType.all);
+      expect(ch.searchFilterFingerprint, fpDefault);
+
+      ch.applySearchFilter(const VideoSearchFilterSelection(minDurationMinutes: 35));
+      expect(ch.resolvedMinDurationMinutes, 35);
+      expect(ch.searchFilterFingerprint, fpDefault);
+
+      // 拖到 60 分钟或切到原生 10-30分钟：接口时长参数变化，请求级指纹变化（触发重载）
+      ch.applySearchFilter(sel60);
+      expect(ch.searchFilterFingerprint, 'all|||hourPlus|all');
+      expect(ch.searchFilterFingerprint, isNot(fpDefault));
+
       ch.applySearchFilter(sel3);
       expect(ch.resolvedMinDurationMinutes, 3);
       expect(ch.resolvedDurationType, VideoDurationType.all);
-      expect(ch.searchFilterFingerprint, 'all|||min_3m|sports');
-      expect(ch.searchFilterFingerprint, isNot(fpDefault));
+      expect(ch.searchFilterFingerprint, 'all|||all|sports');
 
       await BiliFeedStorage.saveChannels([ch]);
       await BiliFeedStorage.saveRules([
@@ -1101,6 +1120,93 @@ void main() {
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
+    });
+
+    testWidgets('调整选推本地最低时长仅对存量列表即时显示/隐藏，0 网络请求且支持一键取消', (
+      tester,
+    ) async {
+      const chId = 'ch_local_min_dur_ui';
+      Get.reset();
+      await tester.runAsync(() async {
+        await BiliFeedStorage.saveChannels([
+          BiliFeedChannel(id: chId, name: '测试', enabled: true, order: 0),
+        ]);
+        await BiliFeedStorage.saveRules([
+          BiliFeedRule(id: 'r1', keyword: '科普', enabled: true, order: 0),
+        ], channelId: chId);
+      });
+
+      var fetchCount = 0;
+      final ctr =
+          BiliFeedController(
+              channelId: chId,
+              deferInitialLoadUntilActive: true,
+            )
+            ..debugFetchBatch =
+                ({
+                  required requestType,
+                  required epoch,
+                  required isCancelled,
+                }) async {
+                  fetchCount++;
+                  return const [];
+                };
+      Get.put<BiliFeedController>(ctr, tag: 'curated_$chId');
+
+      final shortVideo = BiliFeedVideoItemModel(
+        title: '两分钟短片',
+        bvid: 'BV1SHORT001',
+        duration: 120,
+      );
+      final midVideo = BiliFeedVideoItemModel(
+        title: '八分钟中片',
+        bvid: 'BV1MID00002',
+        duration: 480,
+      );
+      ctr.items.assignAll([shortVideo, midVideo]);
+      ctr.loadingState.value = Success([shortVideo, midVideo]);
+      ctr.hasEnabledRules.value = true;
+      ctr.hasMore.value = false;
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: BiliFeedPage(channelId: chId),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+
+      // 不限时两条都在
+      expect(find.text('两分钟短片'), findsOneWidget);
+      expect(find.text('八分钟中片'), findsOneWidget);
+
+      // 调至 ≥5分钟：仅隐藏 2 分钟短片，0 网络请求
+      ctr.minDurationMinutes.value = 5;
+      await tester.pump();
+      expect(find.text('两分钟短片'), findsNothing);
+      expect(find.text('八分钟中片'), findsOneWidget);
+      expect(fetchCount, 0);
+
+      // 调至 ≥15分钟：两条全被隐藏，展示提示与「取消最低时长」按钮，仍为 0 网络请求
+      ctr.minDurationMinutes.value = 15;
+      await tester.pump();
+      expect(find.text('两分钟短片'), findsNothing);
+      expect(find.text('八分钟中片'), findsNothing);
+      expect(find.text('当前已加载内容中暂无 ≥15分钟的视频'), findsOneWidget);
+      expect(find.text('取消最低时长'), findsOneWidget);
+      expect(fetchCount, 0);
+
+      // 点「取消最低时长」：存量两条视频立刻恢复，0 网络请求
+      await tester.tap(find.text('取消最低时长'));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('两分钟短片'), findsOneWidget);
+      expect(find.text('八分钟中片'), findsOneWidget);
+      expect(fetchCount, 0);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 2));
+      Get.reset();
     });
   });
 }

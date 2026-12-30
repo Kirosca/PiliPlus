@@ -703,44 +703,53 @@ class VideoSearchFilterSections extends StatelessWidget {
                       ),
                     ],
                   ),
-                  Slider(
-                    min: 0,
-                    max: (stops.length - 1).toDouble(),
-                    divisions: stops.length - 1,
-                    value: stopIndex.toDouble(),
-                    label: stopIndex == 0 ? '不限' : '≥ ${stops[stopIndex]}分钟',
-                    onChanged: (raw) {
-                      final mins = stops[raw.round()];
-                      onMinDurationChanged?.call(mins == 0 ? null : mins);
-                    },
+                  SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      trackHeight: 4,
+                      thumbShape: const RoundSliderThumbShape(
+                        enabledThumbRadius: 8,
+                      ),
+                      overlayShape: const RoundSliderOverlayShape(
+                        overlayRadius: 14,
+                      ),
+                      tickMarkShape: SliderTickMarkShape.noTickMark,
+                    ),
+                    child: Slider(
+                      min: 0,
+                      max: (stops.length - 1).toDouble(),
+                      divisions: stops.length - 1,
+                      value: stopIndex.toDouble(),
+                      label: stopIndex == 0 ? '不限' : '≥ ${stops[stopIndex]}分钟',
+                      onChanged: (raw) {
+                        final mins = stops[raw.round()];
+                        onMinDurationChanged?.call(mins == 0 ? null : mins);
+                      },
+                    ),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          '不限',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: theme.colorScheme.outline,
-                          ),
+                  SizedBox(
+                    height: 24,
+                    width: double.infinity,
+                    child: CustomPaint(
+                      painter: _MinDurationRulerPainter(
+                        stops: stops,
+                        selectedIndex: stopIndex,
+                        isActive: isActive,
+                        horizontalInset: 16,
+                        majorTickColor: theme.colorScheme.outline,
+                        minorTickColor: theme.colorScheme.outline.withValues(
+                          alpha: 0.45,
                         ),
-                        Text(
-                          '30分钟',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: theme.colorScheme.outline,
-                          ),
+                        activeColor: theme.colorScheme.primary,
+                        labelStyle: TextStyle(
+                          fontSize: 10.5,
+                          color: theme.colorScheme.outline,
                         ),
-                        Text(
-                          '60分钟',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: theme.colorScheme.outline,
-                          ),
+                        activeLabelStyle: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: theme.colorScheme.primary,
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ],
@@ -985,4 +994,83 @@ Future<VideoSearchFilterSelection?> showBiliFeedSearchFilterSheet(
       },
     ),
   );
+}
+
+/// 选推最低时长滑块底部的细竖线刻度尺（主/次刻线分层，精准对齐 14 个吸附档位）
+class _MinDurationRulerPainter extends CustomPainter {
+  static const Set<int> _majorMinutes = {0, 15, 30, 45, 60};
+
+  final List<int> stops;
+  final int selectedIndex;
+  final bool isActive;
+  final double horizontalInset;
+  final Color majorTickColor;
+  final Color minorTickColor;
+  final Color activeColor;
+  final TextStyle labelStyle;
+  final TextStyle activeLabelStyle;
+
+  const _MinDurationRulerPainter({
+    required this.stops,
+    required this.selectedIndex,
+    required this.isActive,
+    required this.horizontalInset,
+    required this.majorTickColor,
+    required this.minorTickColor,
+    required this.activeColor,
+    required this.labelStyle,
+    required this.activeLabelStyle,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (stops.length < 2) return;
+    final usableWidth = size.width - horizontalInset * 2;
+    if (usableWidth <= 0) return;
+
+    final maxIdx = stops.length - 1;
+    final tickPaint = Paint()..strokeCap = StrokeCap.round;
+
+    for (int i = 0; i <= maxIdx; i++) {
+      final mins = stops[i];
+      final isMajor = _majorMinutes.contains(mins);
+      final isSelected = isActive && i == selectedIndex;
+      final isPassed = isActive && i <= selectedIndex;
+      final x = horizontalInset + usableWidth * (i / maxIdx);
+
+      final double tickHeight = isSelected
+          ? 9.0
+          : (isMajor ? 7.5 : 4.0);
+      tickPaint
+        ..strokeWidth = isSelected ? 1.6 : (isMajor ? 1.2 : 1.0)
+        ..color = isSelected
+            ? activeColor
+            : isPassed
+            ? activeColor.withValues(alpha: isMajor ? 0.75 : 0.45)
+            : (isMajor ? majorTickColor : minorTickColor);
+
+      canvas.drawLine(Offset(x, 0), Offset(x, tickHeight), tickPaint);
+
+      if (isMajor) {
+        final text = mins == 0 ? '不限' : '$mins分';
+        final tp = TextPainter(
+          text: TextSpan(
+            text: text,
+            style: isSelected ? activeLabelStyle : labelStyle,
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        final dx = (x - tp.width / 2).clamp(0.0, size.width - tp.width);
+        tp.paint(canvas, Offset(dx, 10.5));
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _MinDurationRulerPainter oldDelegate) {
+    return oldDelegate.selectedIndex != selectedIndex ||
+        oldDelegate.isActive != isActive ||
+        oldDelegate.majorTickColor != majorTickColor ||
+        oldDelegate.activeColor != activeColor;
+  }
 }

@@ -16,6 +16,7 @@ import 'package:PiliPlus/common/widgets/video_card/video_card_v.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/pages/home/controller.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
+import 'package:PiliPlus/pages/search_panel/video/widgets/video_search_filter_sheet.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:PiliPlus/utils/storage.dart';
@@ -212,6 +213,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
                         colorScheme,
                         controller.loadingState.value,
                         onlyCurated: controller.onlyCuratedQuality.value,
+                        minDurationMinutes: controller.minDurationMinutes.value,
                         hasEnabledRules: controller.hasEnabledRules.value,
                       );
                     }),
@@ -597,6 +599,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
     ColorScheme colorScheme,
     LoadingState<List<BiliFeedVideoItemModel>?> loadingState, {
     required bool onlyCurated,
+    required int? minDurationMinutes,
     required bool hasEnabledRules,
   }) {
     final showQualityBadge = Pref.qualityBadgeEnabled;
@@ -663,10 +666,38 @@ class _BiliFeedPageState extends State<BiliFeedPage>
         Widget buildCalmPlaceholder() => ColoredBox(
           color: colorScheme.onInverseSurface.withValues(alpha: 0.35),
         );
-        final List<BiliFeedVideoItemModel> displayList = effectiveOnlyCurated
-            ? response.where(BiliFeedController.isCuratedItem).toList()
+        final int? activeMinDuration =
+            VideoSearchFilterHelper.normalizeMinDurationMinutes(
+              minDurationMinutes,
+            );
+        final bool hasLocalDisplayFilter =
+            effectiveOnlyCurated || activeMinDuration != null;
+        final List<BiliFeedVideoItemModel> displayList = hasLocalDisplayFilter
+            ? response.where((item) {
+                if (effectiveOnlyCurated &&
+                    !BiliFeedController.isCuratedItem(item)) {
+                  return false;
+                }
+                if (activeMinDuration != null &&
+                    !VideoSearchFilterHelper.matchesDurationFilter(
+                      durationSeconds: item.duration,
+                      isLive: false,
+                      minDurationMinutes: activeMinDuration,
+                    )) {
+                  return false;
+                }
+                return true;
+              }).toList()
             : response;
         if (displayList.isEmpty) {
+          final String emptyHint;
+          if (effectiveOnlyCurated && activeMinDuration != null) {
+            emptyHint = '当前已加载内容中暂无符合「仅精选」且 ≥$activeMinDuration分钟的视频';
+          } else if (activeMinDuration != null) {
+            emptyHint = '当前已加载内容中暂无 ≥$activeMinDuration分钟的视频';
+          } else {
+            emptyHint = '当前已加载内容中暂无精选视频';
+          }
           return SliverToBoxAdapter(
             key: const ValueKey('feed_empty_curated'),
             child: Padding(
@@ -676,21 +707,30 @@ class _BiliFeedPageState extends State<BiliFeedPage>
                 spacing: 12,
                 children: [
                   Text(
-                    '当前已加载内容中暂无精选视频',
+                    emptyHint,
+                    textAlign: TextAlign.center,
                     style: TextStyle(color: colorScheme.onSurfaceVariant),
                   ),
                   Wrap(
+                    alignment: WrapAlignment.center,
                     spacing: 12,
+                    runSpacing: 8,
                     children: [
                       if (controller.hasMore.value)
                         FilledButton.tonal(
                           onPressed: controller.onLoadMore,
                           child: const Text('继续加载更多'),
                         ),
-                      OutlinedButton(
-                        onPressed: controller.toggleOnlyCuratedQuality,
-                        child: const Text('关闭「仅精选」'),
-                      ),
+                      if (effectiveOnlyCurated)
+                        OutlinedButton(
+                          onPressed: controller.toggleOnlyCuratedQuality,
+                          child: const Text('关闭「仅精选」'),
+                        ),
+                      if (activeMinDuration != null)
+                        OutlinedButton(
+                          onPressed: controller.clearMinDurationFilter,
+                          child: const Text('取消最低时长'),
+                        ),
                     ],
                   ),
                 ],
@@ -698,7 +738,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
             ),
           );
         }
-        final int? dividerIndex = (!effectiveOnlyCurated &&
+        final int? dividerIndex = (!hasLocalDisplayFilter &&
                 controller.lastRefreshAt != null &&
                 controller.lastRefreshAt! > 0 &&
                 controller.lastRefreshAt! <= displayList.length)

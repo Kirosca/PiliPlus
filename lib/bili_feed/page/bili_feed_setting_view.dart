@@ -629,12 +629,25 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
               )
               ..applySearchFilter(result))
             .searchFilterFingerprint;
-    if (prevFingerprint == nextFingerprint) return;
+    final bool requestFilterChanged = prevFingerprint != nextFingerprint;
+    final bool localMinDurChanged =
+        _searchFilter.normalizedMinDurationMinutes !=
+        result.normalizedMinDurationMinutes;
+    if (!requestFilterChanged && !localMinDurChanged) return;
 
-    BiliFeedRequestScheduler.instance.cancelChannel(widget.channelId);
     await BiliFeedStorage.updateChannelSearchFilter(widget.channelId, result);
-    _hasChanged = true;
-    _needFullReload = true;
+    if (Get.isRegistered<BiliFeedController>(tag: _controllerTag)) {
+      Get.find<BiliFeedController>(tag: _controllerTag)
+          .minDurationMinutes
+          .value = result.normalizedMinDurationMinutes;
+    }
+    // 仅当真正影响接口请求参数的维度（发布时间 / 接口时长档位 / 分区）变化时才重载；
+    // 单纯调整本地最低时长（如 不限 <-> 3~55分钟）直接作用于存量列表显示隐藏，0 网络请求。
+    if (requestFilterChanged) {
+      BiliFeedRequestScheduler.instance.cancelChannel(widget.channelId);
+      _hasChanged = true;
+      _needFullReload = true;
+    }
     if (mounted) {
       setState(() => _searchFilter = result);
     }

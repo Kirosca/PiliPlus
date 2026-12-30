@@ -232,8 +232,7 @@ class _KeywordWorker {
             if (!VideoSearchFilterHelper.matchesDurationFilter(
               durationSeconds: item.duration,
               isLive: item.isLive == true,
-              durationType: searchFilter.durationType,
-              minDurationMinutes: searchFilter.normalizedMinDurationMinutes,
+              durationType: searchFilter.effectiveApiDurationType,
             )) {
               continue;
             }
@@ -317,8 +316,7 @@ class _KeywordWorker {
             if (!VideoSearchFilterHelper.matchesDurationFilter(
               durationSeconds: item.duration,
               isLive: item.isLive == true,
-              durationType: searchFilter.durationType,
-              minDurationMinutes: searchFilter.normalizedMinDurationMinutes,
+              durationType: searchFilter.effectiveApiDurationType,
             )) {
               continue;
             }
@@ -558,6 +556,9 @@ class BiliFeedController extends GetxController
 
   /// 是否仅展示精选品级视频（持久化至当前频道配置，切换即时生效）
   final RxBool onlyCuratedQuality = false.obs;
+
+  /// 本地最低时长筛选（单位：分钟，`null` 表示不限；存量列表即时显示/隐藏，不触发重新请求）
+  final RxnInt minDurationMinutes = RxnInt();
 
   /// 连续空批次数（仅作诊断用；达到深扫上限后会将 [hasMore] 置 false）
   int _emptyBatchCount = 0;
@@ -815,6 +816,7 @@ class BiliFeedController extends GetxController
     super.onInit();
     final ch = BiliFeedStorage.getChannel(channelId);
     onlyCuratedQuality.value = ch?.curatedOnlyEnabled ?? false;
+    minDurationMinutes.value = ch?.resolvedMinDurationMinutes;
     _reloadWorkers();
 
     // 校验 Hive 首屏缓存与当前频道配置指纹是否一致：
@@ -975,6 +977,7 @@ class BiliFeedController extends GetxController
   /// 根据本地最新启用的规则列表与频道筛选/排序配置重建所有 Worker
   void _reloadWorkers() {
     final channel = BiliFeedStorage.getChannel(channelId);
+    minDurationMinutes.value = channel?.resolvedMinDurationMinutes;
     final isUpSpaceChannel = channel?.isUpSpaceChannel ?? false;
     final rules = BiliFeedStorage.getRules(channelId: channelId)
         .where((r) => r.enabled && (!isUpSpaceChannel || r.isUpRule))
@@ -1336,6 +1339,32 @@ class BiliFeedController extends GetxController
     if (idx >= 0) {
       channels[idx].onlyCuratedQuality = next;
       await BiliFeedStorage.saveChannels(channels);
+    }
+  }
+
+  /// 取消当前频道的本地最低时长筛选并持久化；
+  /// 仅当接口等效时长参数发生变化（例如 ≥60分钟 切回 不限）时才清缓存重载，否则 0 网络请求即时生效。
+  Future<void> clearMinDurationFilter() async {
+    if (minDurationMinutes.value == null) return;
+    minDurationMinutes.value = null;
+    final ch = BiliFeedStorage.getChannel(channelId);
+    if (ch == null) return;
+    final prevFp = ch.searchFilterFingerprint;
+    final nextSelection = VideoSearchFilterSelection(
+      pubTimeType: ch.resolvedPubTimeType,
+      customBegin: ch.customPubBeginDate,
+      customEnd: ch.customPubEndDate,
+      durationType: VideoDurationType.all,
+      minDurationMinutes: null,
+      zoneType: ch.resolvedZoneType,
+    );
+    final updated = await BiliFeedStorage.updateChannelSearchFilter(
+      channelId,
+      nextSelection,
+    );
+    if (updated != null && updated.searchFilterFingerprint != prevFp) {
+      await BiliFeedStorage.clearLastFeedItems(channelId: channelId);
+      await onReload();
     }
   }
 
@@ -1754,6 +1783,7 @@ class BiliFeedController extends GetxController
   /// 若频道级语法开关、三项内容筛选或排序方式发生变化，则清理旧缓存并自动切换为全量重载。
   Future<void> _syncRulesIncrementally() async {
     final channel = BiliFeedStorage.getChannel(channelId);
+    minDurationMinutes.value = channel?.resolvedMinDurationMinutes;
     final isUpSpaceChannel = channel?.isUpSpaceChannel ?? false;
     final newRules = BiliFeedStorage.getRules(channelId: channelId)
         .where((r) => r.enabled && (!isUpSpaceChannel || r.isUpRule))
