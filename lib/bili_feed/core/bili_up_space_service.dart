@@ -160,7 +160,7 @@ abstract final class BiliUpSpaceService {
       return Success(candidates);
     }
 
-    return _normalizeError(res, '搜索 UP 主失败');
+    return _normalizeError(res, '搜索UP主失败');
   }
 
   /// 将空间 gRPC 返回的 [Arc] 转换为通用 [SearchVideoItemModel]（保留完整 stat 以支持品质评分）

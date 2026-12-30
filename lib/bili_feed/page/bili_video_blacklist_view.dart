@@ -33,7 +33,7 @@ class _BiliVideoBlacklistPageState extends State<BiliVideoBlacklistPage> {
       context: context,
       builder: (dialogCtx) => AlertDialog(
         title: const Text('清空单视频黑名单'),
-        content: Text('确定要解除全部 $total 个已拉黑视频吗？清空后它们可重新在搜索与选推中出现。'),
+        content: Text('确定解除全部 $total 个已拉黑视频吗？清空后这些视频将恢复显示。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogCtx).pop(false),

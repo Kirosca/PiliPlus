@@ -516,7 +516,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
                         widget.channelId,
                       )?.isUpSpaceChannel ??
                       false)
-                  ? '频道 UP 主设置'
+                  ? '频道UP主设置'
                   : '频道规则设置',
               visualDensity: VisualDensity.compact,
               iconSize: 18,
@@ -590,7 +590,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      isUpSpace ? '当前频道尚未添加启用的 UP 主' : '当前频道尚未配置启用规则',
+                      isUpSpace ? '当前频道尚未添加启用的UP主' : '当前频道尚未配置启用规则',
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w500,
@@ -600,7 +600,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
                     const SizedBox(height: 6),
                     Text(
                       isUpSpace
-                          ? '搜索并添加喜欢的 UP 主后，即可直连拉取其全量投稿'
+                          ? '搜索并添加喜欢的UP主后，即可直连拉取其全量投稿'
                           : '添加标题、#标签或@UP主规则后即可生成专属选推流',
                       textAlign: TextAlign.center,
                       style: TextStyle(
@@ -613,7 +613,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
                       key: const ValueKey('feed_empty_open_settings'),
                       onPressed: _openChannelSettings,
                       icon: const Icon(Icons.add_rounded, size: 18),
-                      label: Text(isUpSpace ? '去添加 UP 主' : '去配置规则'),
+                      label: Text(isUpSpace ? '去添加UP主' : '去配置规则'),
                     ),
                   ],
                 ),

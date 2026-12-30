@@ -229,7 +229,7 @@ String _networkCdnCacheSubtitle() {
   final status = !Pref.autoSwitchCdn
       ? '已关闭自动切换'
       : (hit != null ? hit.desc : '暂未记忆，跟随默认');
-  return '当前 $label：$status · 共记忆 $count 个网络（仅本地存储）';
+  return '当前 $label：$status（已记录 $count 个网络）';
 }
 
 Future<void> _showNetworkCdnCacheDialog(
@@ -252,39 +252,59 @@ Future<void> _showNetworkCdnCacheDialog(
               width: double.maxFinite,
               child: entries.isEmpty
                   ? const Text(
-                      '暂无已记忆的网络环境。开启「异常自动切换 CDN」后，视频成功起播或自动换线时会自动记录。',
+                      '暂无已记忆的网络环境。开启「异常自动切换 CDN」后，视频成功起播或自动换线时会自动记录（仅保存在本地）。',
                     )
-                  : ConstrainedBox(
-                      constraints: const BoxConstraints(maxHeight: 360),
-                      child: ListView.separated(
-                        shrinkWrap: true,
-                        itemCount: entries.length,
-                        separatorBuilder: (_, _) => const Divider(height: 1),
-                        itemBuilder: (context, index) {
-                          final entry = entries[index];
-                          final isCurrent = entry.fingerprint == currentFp;
-                          final netLabel =
-                              CdnFallbackService.formatFingerprintLabel(
-                                entry.fingerprint,
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxHeight: 360),
+                          child: ListView.separated(
+                            shrinkWrap: true,
+                            itemCount: entries.length,
+                            separatorBuilder: (_, _) =>
+                                const Divider(height: 1),
+                            itemBuilder: (context, index) {
+                              final entry = entries[index];
+                              final isCurrent = entry.fingerprint == currentFp;
+                              final netLabel =
+                                  CdnFallbackService.formatFingerprintLabel(
+                                    entry.fingerprint,
+                                  );
+                              return ListTile(
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(
+                                  isCurrent ? '$netLabel（当前）' : netLabel,
+                                ),
+                                subtitle: Text(entry.cdn.desc),
+                                trailing: IconButton(
+                                  tooltip: '删除此条记忆',
+                                  icon: const Icon(
+                                    Icons.delete_outline,
+                                    size: 20,
+                                  ),
+                                  onPressed: () async {
+                                    await svc.removeCacheEntry(entry.fingerprint);
+                                    setDialogState(() {});
+                                  },
+                                ),
                               );
-                          return ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(
-                              isCurrent ? '$netLabel（当前）' : netLabel,
-                            ),
-                            subtitle: Text(entry.cdn.desc),
-                            trailing: IconButton(
-                              tooltip: '删除此条记忆',
-                              icon: const Icon(Icons.delete_outline, size: 20),
-                              onPressed: () async {
-                                await svc.removeCacheEntry(entry.fingerprint);
-                                setDialogState(() {});
-                              },
-                            ),
-                          );
-                        },
-                      ),
+                            },
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          '以上记录仅保存在本地设备。',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ),
             ),
             actions: [

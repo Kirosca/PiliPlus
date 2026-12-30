@@ -1370,7 +1370,7 @@ class BiliFeedController extends GetxController
           }
           final isUpSpace =
               BiliFeedStorage.getChannel(channelId)?.isUpSpaceChannel ?? false;
-          _showToast(isUpSpace ? '当前未启用任何 UP 主' : '当前未启用任何选推规则');
+          _showToast(isUpSpace ? '当前未启用任何UP主' : '当前未启用任何选推规则');
         } else {
           final errMsg = _workers
               .map((w) => w.lastErrorMsg?.trim())

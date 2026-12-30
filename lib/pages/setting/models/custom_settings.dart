@@ -19,7 +19,7 @@ List<SettingsModel> get customSettings => [
   NormalModel(
     onTap: (context, setState) => Get.toNamed('/curatedFeedSetting'),
     title: '选推频道与规则管理',
-    subtitle: '新建/改名多个首页选推 Tab，独立配置词条与筛选语法',
+    subtitle: '管理多个首页选推标签页，独立配置规则与筛选',
     leading: const Icon(Icons.auto_awesome_motion_outlined),
   ),
   NormalModel(

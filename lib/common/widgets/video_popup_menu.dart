@@ -273,7 +273,7 @@ class VideoPopupMenu extends StatelessWidget {
                           author: videoItem.owner.name,
                         );
                         SmartDialog.showToast(
-                          '已拉黑此视频（可在隐私设置-单视频黑名单解除）',
+                          '已拉黑该视频，可在「隐私设置 - 单视频黑名单」中解除',
                         );
                         onRemove?.call();
                       },

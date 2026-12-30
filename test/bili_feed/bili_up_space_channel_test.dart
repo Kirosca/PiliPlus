@@ -944,12 +944,12 @@ void main() {
       await tester.tap(find.text('创建'));
       await flushHiveAndPump(tester);
 
-      // 2. 自动进入「追更 - UP 主管理」，确认隐藏筛选语法与排序方式
-      expect(find.text('追更 - UP 主管理'), findsOneWidget);
+      // 2. 自动进入「追更 - UP主管理」，确认隐藏筛选语法与排序方式
+      expect(find.text('追更 - UP主管理'), findsOneWidget);
       expect(find.text('🗝️ 筛选语法过滤'), findsNothing);
       expect(find.text('排序方式'), findsNothing);
       expect(find.text('内容筛选'), findsOneWidget);
-      expect(find.text('添加 UP 主'), findsOneWidget);
+      expect(find.text('添加UP主'), findsOneWidget);
 
       // 3. 打开内容筛选弹窗，确认无「内容分区」
       await tester.tap(find.text('内容筛选'));
@@ -960,8 +960,8 @@ void main() {
       await tester.tap(find.text('完成'));
       await tester.pumpAndSettle();
 
-      // 4. 点击「添加 UP 主」，搜索并点选添加「影视飓风」
-      await tester.tap(find.text('添加 UP 主'));
+      // 4. 点击「添加UP主」，搜索并点选添加「影视飓风」
+      await tester.tap(find.text('添加UP主'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), '影视飓风');
       await tester.tap(find.text('搜索'));
@@ -1090,10 +1090,10 @@ void main() {
       await flushHiveAndPump(tester);
       expect(ctr.needReload, isFalse);
 
-      // 3. 360x600 + 320dp 键盘下打开「添加 UP 主」弹窗不发生 RenderFlex overflow
-      await tester.tap(find.text('添加 UP 主'));
+      // 3. 360x600 + 320dp 键盘下打开「添加UP主」弹窗不发生 RenderFlex overflow
+      await tester.tap(find.text('添加UP主'));
       await tester.pumpAndSettle();
-      expect(find.text('添加 UP 主'), findsWidgets);
+      expect(find.text('添加UP主'), findsWidgets);
 
       // 4. 发起在途搜索后，空提交（TextInputAction.search）应递增 seq 取消在途响应
       await tester.enterText(find.byType(TextField), '影视飓风');

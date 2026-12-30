@@ -26,7 +26,9 @@ List<SettingsModel> get privacySettings => [
     title: '单视频黑名单',
     getSubtitle: () {
       final count = BiliVideoBlacklistService.count;
-      return count > 0 ? '已拉黑 $count 个视频（在选推与搜索中隐藏）' : '在选推与搜索中隐藏单个视频';
+      return count > 0
+          ? '已拉黑 $count 个视频（在推荐、搜索与选推等列表中隐藏）'
+          : '在推荐、搜索与选推等列表中隐藏单个视频';
     },
     leading: const Icon(Icons.visibility_off_outlined),
   ),

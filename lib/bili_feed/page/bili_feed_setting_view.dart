@@ -960,7 +960,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
   void _showImportExport() {
     showImportExportDialog<dynamic>(
       context,
-      title: _isUpSpaceChannel ? 'UP 主列表' : '选推规则',
+      title: _isUpSpaceChannel ? 'UP主列表' : '选推规则',
       enableInput: false,
       localFileName: () =>
           _isUpSpaceChannel ? 'curated_feed_ups' : 'curated_feed_rules',
@@ -1001,7 +1001,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
     return SimpleScaffold(
       appBar: AppBar(
         title: Text(
-          _isUpSpaceChannel ? '$_channelName - UP 主管理' : '$_channelName - 规则管理',
+          _isUpSpaceChannel ? '$_channelName - UP主管理' : '$_channelName - 规则管理',
         ),
         actions: [
           IconButton(
@@ -1009,7 +1009,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
               Icons.home_outlined,
               color: _channelEnabled ? null : colorScheme.outline,
             ),
-            tooltip: _channelEnabled ? '前往选推 Tab' : '前往选推 Tab（该频道未启用）',
+            tooltip: _channelEnabled ? '前往该频道' : '前往该频道（当前未启用）',
             onPressed: _jumpToCuratedTab,
           ),
           IconButton(
@@ -1035,7 +1035,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
                   spacing: 8,
                   children: [
                     const Icon(Icons.import_export_outlined, size: 18),
-                    Text(_isUpSpaceChannel ? '导入/导出 UP 主' : '导入/导出规则'),
+                    Text(_isUpSpaceChannel ? '导入/导出UP主' : '导入/导出规则'),
                   ],
                 ),
               ),
@@ -1065,7 +1065,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
           icon: Icon(
             _isUpSpaceChannel ? Icons.person_add_alt_1_outlined : Icons.add,
           ),
-          label: Text(_isUpSpaceChannel ? '添加 UP 主' : '添加规则'),
+          label: Text(_isUpSpaceChannel ? '添加UP主' : '添加规则'),
         ),
       ),
       body: CustomScrollView(
@@ -1236,7 +1236,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      _isUpSpaceChannel ? '尚未添加 UP 主' : '尚未添加规则',
+                      _isUpSpaceChannel ? '尚未添加UP主' : '尚未添加规则',
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w500,
@@ -1246,7 +1246,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
                     const SizedBox(height: 6),
                     Text(
                       _isUpSpaceChannel
-                          ? '点击右下角「添加 UP 主」搜索并点选头像，直连拉取其全量投稿'
+                          ? '点击右下角「添加UP主」搜索并点选头像，直连拉取其全量投稿'
                           : '点击右下角「添加规则」配置关键词、#标签或 @UP主 筛选',
                       textAlign: TextAlign.center,
                       style: TextStyle(
@@ -1498,7 +1498,7 @@ class _AddUpSearchSheetState extends State<_AddUpSearchSheet> {
       if (_isSearching) {
         setState(() => _isSearching = false);
       }
-      SmartDialog.showToast('请输入 UP 主名称');
+      SmartDialog.showToast('请输入UP主名称');
       return;
     }
     FocusManager.instance.primaryFocus?.unfocus();
@@ -1578,7 +1578,7 @@ class _AddUpSearchSheetState extends State<_AddUpSearchSheet> {
     if (!_hasSearched) {
       return _wrapStateBody(
         Text(
-          '输入 UP 主名称并点击搜索，点「添加」加入频道，点列表项可查看投稿',
+          '输入UP主名称并点击搜索，点「添加」加入频道，点列表项可查看投稿',
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 13,
@@ -1591,7 +1591,7 @@ class _AddUpSearchSheetState extends State<_AddUpSearchSheet> {
     if (_results.isEmpty) {
       return _wrapStateBody(
         Text(
-          '未找到相关 UP 主，换个关键词试试',
+          '未找到相关UP主，换个关键词试试',
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 13,
@@ -1680,7 +1680,7 @@ class _AddUpSearchSheetState extends State<_AddUpSearchSheet> {
             children: [
               const Expanded(
                 child: Text(
-                  '添加 UP 主',
+                  '添加UP主',
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w600,
@@ -1704,7 +1704,7 @@ class _AddUpSearchSheetState extends State<_AddUpSearchSheet> {
                   textInputAction: TextInputAction.search,
                   onSubmitted: (_) => _runSearch(),
                   decoration: InputDecoration(
-                    hintText: '输入 UP 主名称搜索…',
+                    hintText: '输入UP主名称搜索…',
                     prefixIcon: const Icon(Icons.search_rounded),
                     suffixIcon: _hasSearchText
                         ? IconButton(

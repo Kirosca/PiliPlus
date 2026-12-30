@@ -447,7 +447,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                   const SizedBox(height: 8),
                   Text(
                     selectedType == BiliFeedChannelType.upSpace
-                        ? '搜索点选喜欢的 UP 主，直连拉取其全量投稿'
+                        ? '搜索点选喜欢的UP主，直连拉取其全量投稿'
                         : '通过标题、#标签、@UP主等规则筛选全站视频',
                     style: TextStyle(
                       fontSize: 12,
@@ -462,7 +462,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                     textInputAction: TextInputAction.done,
                     onSubmitted: (_) => submit(),
                     decoration: const InputDecoration(
-                      labelText: '频道名称（显示在首页顶部 Tab）',
+                      labelText: '频道名称（显示在首页顶部）',
                       border: OutlineInputBorder(),
                     ),
                   ),
@@ -837,8 +837,8 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
               child: Text(
-                '启用的频道将按顺序显示在首页顶部 Tab 栏，点击频道可独立配置筛选规则。'
-                '名称最多 ${BiliFeedChannel.maxNameLength} 个字。',
+                '开启的频道会按顺序显示在首页顶部，点击即可单独配置规则'
+                '（名称最多 ${BiliFeedChannel.maxNameLength} 字）。',
                 style: TextStyle(
                   fontSize: 12.5,
                   color: colorScheme.onSurfaceVariant,
@@ -987,10 +987,10 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                         Text(
                           channel.isUpSpaceChannel
                               ? rules.isEmpty
-                                    ? '暂无 UP 主 · 点击添加'
+                                    ? '暂无UP主 · 点击添加'
                                     : enabledRules.length == rules.length
-                                    ? '${rules.length} 位 UP 主'
-                                    : '${enabledRules.length}/${rules.length} 位 UP 主启用'
+                                    ? '${rules.length} 位UP主'
+                                    : '${enabledRules.length}/${rules.length} 位UP主启用'
                               : rules.isEmpty
                               ? '暂无规则 · 点击配置'
                               : enabledRules.length == rules.length
@@ -1048,7 +1048,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                                   : Icons.tune_rounded,
                               size: 18,
                             ),
-                            Text(channel.isUpSpaceChannel ? '管理 UP 主' : '配置规则'),
+                            Text(channel.isUpSpaceChannel ? '管理UP主' : '配置规则'),
                           ],
                         ),
                       ),

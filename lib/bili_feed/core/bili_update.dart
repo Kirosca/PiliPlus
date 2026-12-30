@@ -62,56 +62,21 @@ abstract final class BiliUpdate {
     }
   }
 
-  // 模拟新版本弹窗（功能测试，长按版本号触发）
+  // 模拟新版本弹窗（功能预览，长按版本号触发）
   static void showTestUpdateDialog() {
     final Map<String, dynamic> testData = {
-      'tag_name': 'v2.1.2-v4',
-      'name': 'PiliPlus v2.1.2-v4 标题筛选定制版',
-      'created_at': '2026-08-29T13:18:09Z',
-      'body': r'''### 🌟 核心更新
-
-#### 1. 四维精准搜索去噪体系
-* **语法格式**：`关键词 -排除词 #分类标签 @指定UP主`
-* **真实示例**：`摄影 -入门 #调色 @影视飓风`
-* **规则说明**：
-  * 标题必须含有 **【摄影】**；
-  * 标题严禁出现 **【入门】**；
-  * 视频标签必须包含 **【调色】**；
-  * 作者名包含 **【`@影视飓风`】**（支持多个 `@UP主`，如【`@A` `@B`】是出现包含`@A`或`@B`的视频）；
-  * 所有符号均可多个自由叠加组合。
-
-#### 2. 修复与体验优化
-* **更新渠道修复**：修复更新检测重定向，应用内更新新增 `Gitee` 国内下载通道。
-
-#### 3. 同步官方上游最新特性 (70+ Commits)
-* **音频与后台播放**：优化后台仅听音频模式、支持自定义音轨加载优先级、修复后台音频服务控制与休眠定时中断问题；
-* **网络与编码**：支持为 Wi-Fi 与移动网络**独立设置默认视频编码**（HEVC / AVC / AV1）；
-* **字体管理**：新增**自定义字体管理面板**，支持导入本地字体与智能回退系统默认；
-* **内容过滤**：新增**过滤充电专属视频**推荐；
-* **播放与交互**：分P选集列表新增序号索引、细化弹幕不透明度/字号调节档位、重构睡眠定时关闭面板；
-* **数据与同步**：修复 WebDAV 多账号同步绑定、支持复制视频缓存 URI 链接；
-* **底层适配**：全线升级至 Flutter 3.47.2 引擎，加固 iOS/Android 双端编译构建。
-
----
-
-### ❤️ 投喂与支持
-如果觉得好用，欢迎前往 [爱发电 (Afdian)](https://afdian.com/a/Kirosca) 投喂作者～''',
-      'assets': [
-        {
-          'name': 'app-release.apk',
-          'browser_download_url': 'https://github.com/Kirosca/PiliPlus/releases/download/v2.1.2-v4/app-release.apk',
-        },
-        {
-          'name': 'PiliPlus_ios.ipa',
-          'browser_download_url': 'https://github.com/Kirosca/PiliPlus/releases/download/v2.1.2-v4/PiliPlus_ios.ipa',
-        },
-      ],
+      'tag_name': 'v0.0.0-preview',
+      'name': '更新弹窗预览',
+      'created_at': '2026-12-30T00:00:00Z',
+      'body': '这是一段更新弹窗样式预览，用于查看标题、更新说明与按钮排版效果。',
+      'assets': const <Map<String, dynamic>>[],
     };
 
     _showDialog(
       testData,
       isAuto: true,
-      title: '🎉 发现新版本 (功能测试)',
+      isPreview: true,
+      title: '🎉 发现新版本（预览）',
     );
   }
 
@@ -119,6 +84,7 @@ abstract final class BiliUpdate {
   static void _showDialog(
     Map data, {
     bool isAuto = false,
+    bool isPreview = false,
     String? title,
   }) {
     SmartDialog.show(
@@ -248,8 +214,8 @@ abstract final class BiliUpdate {
                       TextButton(
                         onPressed: () {
                           SmartDialog.dismiss();
-                          if (title?.contains('测试') == true) {
-                            SmartDialog.showToast('测试提示：已模拟点击【不再提醒】');
+                          if (isPreview) {
+                            SmartDialog.showToast('预览提示：已模拟点击「不再提醒」');
                           } else {
                             GStorage.setting.put(
                               SettingBoxKey.autoUpdate,

@@ -450,7 +450,7 @@ class BiliFeedStorage {
 
     if (isUpSpaceTarget) {
       if (parsed.channelType == BiliFeedChannelType.keyword) {
-        throw '该配置属于「关键词选推」频道，无法导入到「UP 主精选」频道';
+        throw '该配置属于「关键词选推」频道，无法导入到「UP主精选」频道';
       }
       final seenMids = <int>{};
       effectiveRules = [
@@ -458,7 +458,7 @@ class BiliFeedStorage {
           if (r.isUpRule && seenMids.add(r.upMid!)) r,
       ];
       if (effectiveRules.isEmpty) {
-        throw '未找到有效的 UP 主配置（需包含 UP 主 UID）';
+        throw '未找到有效的UP主信息，请检查配置是否完整';
       }
       for (int i = 0; i < effectiveRules.length; i++) {
         final rule = effectiveRules[i];
@@ -478,7 +478,7 @@ class BiliFeedStorage {
       }
       effectiveSortOrder = null;
     } else if (parsed.channelType == BiliFeedChannelType.upSpace) {
-      throw '该配置属于「UP 主精选」频道，请导入到 UP 主频道';
+      throw '该配置属于「UP主精选」频道，请导入到UP主频道';
     }
 
     effectiveRules = _ensureUniqueRuleIds(effectiveRules);
