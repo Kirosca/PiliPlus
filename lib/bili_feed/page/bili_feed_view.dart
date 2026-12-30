@@ -600,8 +600,8 @@ class _BiliFeedPageState extends State<BiliFeedPage>
                     const SizedBox(height: 6),
                     Text(
                       isUpSpace
-                          ? '搜索并添加喜欢的UP主后，即可直连拉取其全量投稿'
-                          : '添加标题、#标签或@UP主规则后即可生成专属选推流',
+                          ? '添加UP主后即可查看投稿'
+                          : '配置规则后即可生成专属选推流',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 13,

@@ -447,7 +447,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                   const SizedBox(height: 8),
                   Text(
                     selectedType == BiliFeedChannelType.upSpace
-                        ? '搜索点选喜欢的UP主，直连拉取其全量投稿'
+                        ? '搜索添加指定UP主，获取全部投稿'
                         : '通过标题、#标签、@UP主等规则筛选全站视频',
                     style: TextStyle(
                       fontSize: 12,

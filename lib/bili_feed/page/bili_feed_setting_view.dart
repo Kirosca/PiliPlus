@@ -1246,8 +1246,8 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
                     const SizedBox(height: 6),
                     Text(
                       _isUpSpaceChannel
-                          ? '点击右下角「添加UP主」搜索并点选头像，直连拉取其全量投稿'
-                          : '点击右下角「添加规则」配置关键词、#标签或 @UP主 筛选',
+                          ? '点右下角按钮搜索并添加UP主'
+                          : '点右下角按钮添加筛选规则',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 13,
@@ -1578,7 +1578,7 @@ class _AddUpSearchSheetState extends State<_AddUpSearchSheet> {
     if (!_hasSearched) {
       return _wrapStateBody(
         Text(
-          '输入UP主名称并点击搜索，点「添加」加入频道，点列表项可查看投稿',
+          '搜索UP主名称，点「添加」即可加入',
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 13,
