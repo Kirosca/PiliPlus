@@ -1326,15 +1326,33 @@ void main() {
       await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
 
-      // 3. 打开预设频道模板库，校验状态徽章「已添加」与动词按钮「再添加」及二次确认
+      // 3. 打开预设频道模板库，校验分类筛选、状态徽章「已添加」、直达「去编辑」与「再添加」二次确认
       await tester.tap(find.byTooltip('预设频道模板库'));
       await tester.pumpAndSettle();
       expect(find.text('预设频道模板库'), findsOneWidget);
+      expect(find.text('全部'), findsOneWidget);
+      expect(find.text('科技开发'), findsOneWidget);
+      expect(find.text('知识人文'), findsOneWidget);
+      expect(find.text('影音生活'), findsOneWidget);
+      expect(find.text('硬核科普'), findsOneWidget);
+
+      // 切换分类到「科技开发」应仅显示科技开发类模板
+      await tester.tap(find.text('科技开发'));
+      await tester.pumpAndSettle();
+      expect(find.text('AI前沿'), findsOneWidget);
+      expect(find.text('硬核科普'), findsNothing);
+
+      // 切回「全部」
+      await tester.tap(find.text('全部'));
+      await tester.pumpAndSettle();
+      expect(find.text('硬核科普'), findsOneWidget);
+
       expect(find.text('已添加'), findsNothing);
       await tester.tap(find.text('添加').first);
       await flushHiveAndPump(tester);
 
       expect(find.text('已添加'), findsOneWidget);
+      expect(find.text('去编辑'), findsOneWidget);
       expect(find.text('再添加'), findsOneWidget);
       expect(BiliFeedStorage.getChannels().length, 2);
 
@@ -1356,6 +1374,12 @@ void main() {
       );
       await flushHiveAndPump(tester);
       expect(BiliFeedStorage.getChannels().length, 3);
+
+      // 点「去编辑」应关闭模板弹窗并直达对应频道规则设置页
+      await tester.tap(find.text('去编辑'));
+      await tester.pumpAndSettle();
+      expect(find.text('预设频道模板库'), findsNothing);
+      expect(find.byType(BiliFeedSettingPage), findsOneWidget);
 
       // 清理 toast 计时器与页面
       await tester.pumpWidget(const SizedBox.shrink());
