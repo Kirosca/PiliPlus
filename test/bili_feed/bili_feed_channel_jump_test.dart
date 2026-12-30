@@ -544,10 +544,10 @@ void main() {
       await tester.tap(find.text('去频道管理'));
       await tester.pumpAndSettle();
 
-      // 打开预设模板库，切到生活消费并添加「地道美食」
+      // 打开预设模板库，切到生活治愈并添加「地道美食」
       await tester.tap(find.byTooltip('预设频道模板库'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('生活消费'));
+      await tester.tap(find.text('生活治愈'));
       await tester.pumpAndSettle();
 
       final addFoodBtn = find.descendant(

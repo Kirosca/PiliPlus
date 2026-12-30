@@ -41,7 +41,7 @@ void main() {
 
   group('选推预设频道模板库校验与持久化', () {
     test('全部预设模板 ID 唯一、分类完整、名称符合 5 字规范且规则均非空', () {
-      expect(biliFeedPresetTemplates.length, 20);
+      expect(biliFeedPresetTemplates.length, 9);
       final ids = <String>{};
       final names = <String>{};
       final categoryCounts = <BiliFeedPresetCategory, int>{};
@@ -63,10 +63,8 @@ void main() {
         categoryCounts[tpl.category] = (categoryCounts[tpl.category] ?? 0) + 1;
       }
 
-      expect(categoryCounts[BiliFeedPresetCategory.techHumanities], 8);
-      expect(categoryCounts[BiliFeedPresetCategory.gamingEnt], 4);
-      expect(categoryCounts[BiliFeedPresetCategory.lifeConsume], 4);
-      expect(categoryCounts[BiliFeedPresetCategory.learnGrow], 4);
+      expect(categoryCounts[BiliFeedPresetCategory.knowledgeVision], 5);
+      expect(categoryCounts[BiliFeedPresetCategory.lifeHealing], 4);
     });
 
     test('预设模板生成的频道与规则持久化往返完全一致', () async {
@@ -111,26 +109,20 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('全部'), findsOneWidget);
-      expect(find.text('科技人文'), findsOneWidget);
-      expect(find.text('游戏娱乐'), findsOneWidget);
-      expect(find.text('生活消费'), findsOneWidget);
-      expect(find.text('学习成长'), findsOneWidget);
+      expect(find.text('知识视野'), findsOneWidget);
+      expect(find.text('生活治愈'), findsOneWidget);
       expect(find.text('硬核科普'), findsOneWidget);
 
-      await tester.tap(find.text('游戏娱乐'));
-      await tester.pumpAndSettle();
-      expect(find.text('游戏精选'), findsOneWidget);
-      expect(find.text('番剧漫评'), findsOneWidget);
-      expect(find.text('硬核科普'), findsNothing);
-
-      await tester.tap(find.text('生活消费'));
+      await tester.tap(find.text('生活治愈'));
       await tester.pumpAndSettle();
       expect(find.text('地道美食'), findsOneWidget);
-      expect(find.text('游戏精选'), findsNothing);
+      expect(find.text('健康健身'), findsOneWidget);
+      expect(find.text('硬核科普'), findsNothing);
 
-      await tester.tap(find.text('学习成长'));
+      await tester.tap(find.text('知识视野'));
       await tester.pumpAndSettle();
-      expect(find.text('视频播客'), findsOneWidget);
+      expect(find.text('硬核科普'), findsOneWidget);
+      expect(find.text('大师课'), findsOneWidget);
       expect(find.text('地道美食'), findsNothing);
 
       await tester.tap(find.text('全部'));
