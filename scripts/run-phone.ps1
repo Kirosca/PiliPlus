@@ -166,12 +166,12 @@ if ($devices.Count -eq 0) {
     exit 1
 }
 
-# Prefer wireless device (ip:port) if -TcpIp was used so unplugging USB won't drop flutter run
-if ($TcpIp -and $Connect -ne '') {
+# Prefer explicit -TcpIp/-Connect wireless target; otherwise prefer USB when plugged in (faster & more stable than Wi-Fi ADB)
+if ($Connect -ne '') {
     $target = $Connect
 } else {
-    $wifiDev = @($devices | Where-Object { $_ -match ':\d+$' })
-    $target = if ($wifiDev.Count -gt 0) { $wifiDev[0] } else { $devices[0] }
+    $usbDev = @($devices | Where-Object { $_ -notmatch ':\d+$' })
+    $target = if ($usbDev.Count -gt 0) { $usbDev[0] } else { $devices[0] }
 }
 
 Write-Host "Target phone: $target" -ForegroundColor Green
