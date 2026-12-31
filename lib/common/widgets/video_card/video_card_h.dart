@@ -144,7 +144,7 @@ class VideoCardH extends StatelessWidget {
   }
 
   Widget content(ThemeData theme) {
-    String pubdate = DateFormatUtils.dateFormat(videoItem.pubdate!);
+    String pubdate = DateFormatUtils.dateFormat(videoItem.pubdate);
     if (pubdate != '') pubdate += '  ';
     return Expanded(
       child: Column(

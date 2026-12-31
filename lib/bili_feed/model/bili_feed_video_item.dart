@@ -1,6 +1,8 @@
+import 'package:PiliPlus/models/horizontal_video_model.dart';
 import 'package:PiliPlus/models/model_rec_video_item.dart';
 import 'package:PiliPlus/models/model_video.dart';
 import 'package:PiliPlus/models/search/result.dart';
+import 'package:PiliPlus/models_new/video/video_detail/dimension.dart';
 
 int? _parseInt(dynamic value) {
   if (value == null) return null;
@@ -72,8 +74,29 @@ class BiliFeedStat extends BaseStat {
   );
 }
 
-/// 选推信息流视频卡片模型（继承 BaseRcmdVideoItemModel，直接兼容通用 VideoCardV 渲染）
-class BiliFeedVideoItemModel extends BaseRcmdVideoItemModel {
+/// 选推信息流视频卡片模型（继承 BaseRcmdVideoItemModel 并实现 HorizontalVideoModel，
+/// 同时兼容通用 VideoCardV 竖卡与 VideoCardH 横卡渲染）
+class BiliFeedVideoItemModel extends BaseRcmdVideoItemModel
+    implements HorizontalVideoModel {
+  @override
+  bool? isPugv;
+  @override
+  int? seasonId;
+  @override
+  int? roomId;
+  @override
+  bool? isLive;
+  @override
+  Dimension? dimension;
+  @override
+  String? badge;
+  @override
+  num? progress;
+  @override
+  String? redirectUrl;
+  @override
+  List<({bool isEm, String text})>? titleList;
+
   /// 命中该视频的选推规则关键词（用于溯源）
   String? fromKeyword;
 

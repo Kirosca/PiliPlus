@@ -275,35 +275,48 @@ class VideoCardV extends StatelessWidget {
     ];
     if (videoItem is RcmdVideoItemModel ||
         (videoItem.pubdate != null && videoItem.pubdate != 0)) {
-      return Row(
-        children: [
-          Expanded(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Row(
+      final dateText = OpticallyCenteredText(
+        DateFormatUtils.dateFormat(
+          videoItem.pubdate,
+          short: shortFormat,
+          long: longFormat,
+        ),
+        maxLines: 1,
+        offset: _pubdateOffset,
+        alignBaselineToIconSize: StatWidget.defaultIconSize,
+        style: TextStyle(
+          fontSize: theme.textTheme.labelSmall!.fontSize,
+          color: theme.colorScheme.outline.withValues(alpha: 0.8),
+        ),
+      );
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final row = Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
                 mainAxisSize: MainAxisSize.min,
                 children: statWidgets,
               ),
+              Padding(
+                padding: const EdgeInsets.only(left: 4, right: 2),
+                child: dateText,
+              ),
+            ],
+          );
+          if (!constraints.maxWidth.isFinite || constraints.maxWidth <= 0) {
+            return row;
+          }
+          return FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: constraints.maxWidth),
+              child: row,
             ),
-          ),
-          const SizedBox(width: 4),
-          OpticallyCenteredText(
-            DateFormatUtils.dateFormat(
-              videoItem.pubdate,
-              short: shortFormat,
-              long: longFormat,
-            ),
-            maxLines: 1,
-            offset: _pubdateOffset,
-            alignBaselineToIconSize: StatWidget.defaultIconSize,
-            style: TextStyle(
-              fontSize: theme.textTheme.labelSmall!.fontSize,
-              color: theme.colorScheme.outline.withValues(alpha: 0.8),
-            ),
-          ),
-          const SizedBox(width: 2),
-        ],
+          );
+        },
       );
     }
     return Row(children: statWidgets);

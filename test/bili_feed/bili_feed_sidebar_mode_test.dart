@@ -224,6 +224,7 @@ void main() {
       await tester.tap(find.byTooltip('更多'));
       await tester.pumpAndSettle();
       expect(find.text('切换为侧栏展示'), findsOneWidget);
+      expect(find.text('切换为横卡样式'), findsNothing);
       expect(find.text('导入/导出频道文件'), findsOneWidget);
 
       await tester.tap(find.text('切换为侧栏展示'));
@@ -236,7 +237,32 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(Pref.curatedFeedSidebarMode, isTrue);
+      expect(Pref.curatedFeedSidebarHorizontalCard, isFalse);
       expect(find.textContaining('聚合在首页「选推」左侧分栏'), findsOneWidget);
+
+      // 切到侧栏模式后，更多菜单应展示「切换为横卡样式」并同步 BiliFeedHubController
+      final hubCtr = Get.put(BiliFeedHubController());
+      expect(hubCtr.horizontalCard.value, isFalse);
+
+      await tester.tap(find.byTooltip('更多'));
+      await tester.pumpAndSettle();
+      expect(find.text('切换为顶部展示'), findsOneWidget);
+      expect(find.text('切换为横卡样式'), findsOneWidget);
+
+      await tester.tap(find.text('切换为横卡样式'));
+      for (int i = 0; i < 4; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pumpAndSettle();
+
+      expect(Pref.curatedFeedSidebarHorizontalCard, isTrue);
+      expect(hubCtr.horizontalCard.value, isTrue);
+
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
     });

@@ -4,6 +4,7 @@ import 'package:PiliPlus/bili_feed/model/bili_feed_channel.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_preset_templates.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
 import 'package:PiliPlus/bili_feed/page/bili_feed_controller.dart';
+import 'package:PiliPlus/bili_feed/page/bili_feed_hub_view.dart';
 import 'package:PiliPlus/bili_feed/page/bili_feed_setting_view.dart';
 import 'package:PiliPlus/common/widgets/dialog/export_import.dart';
 import 'package:PiliPlus/common/widgets/dialog/simple_dialog_option.dart';
@@ -34,6 +35,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
   final Set<String> _deletedChannelIds = {};
   bool _hasChanged = false;
   late bool _sidebarMode = Pref.curatedFeedSidebarMode;
+  late bool _sidebarHorizontalCard = Pref.curatedFeedSidebarHorizontalCard;
 
   void _setSidebarMode(bool value) {
     if (_sidebarMode == value) return;
@@ -44,6 +46,18 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     });
     _syncHomeTabs();
     SmartDialog.showToast(value ? '已切换为侧栏展示' : '已切换为顶部展示');
+  }
+
+  void _setSidebarHorizontalCard(bool value) {
+    if (_sidebarHorizontalCard == value) return;
+    GStorage.setting.put(SettingBoxKey.curatedFeedSidebarHorizontalCard, value);
+    setState(() {
+      _sidebarHorizontalCard = value;
+    });
+    if (Get.isRegistered<BiliFeedHubController>()) {
+      Get.find<BiliFeedHubController>().setHorizontalCard(value);
+    }
+    SmartDialog.showToast(value ? '侧栏已切换为横卡样式' : '侧栏已切换为双列样式');
   }
 
   /// 一键返回首页（不切具体选推 Tab，仅切回首页底部导航并弹出中间页）
@@ -978,6 +992,8 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
               switch (value) {
                 case 'toggle_layout':
                   _setSidebarMode(!_sidebarMode);
+                case 'toggle_sidebar_card':
+                  _setSidebarHorizontalCard(!_sidebarHorizontalCard);
                 case 'import_export':
                   _showImportExport();
               }
@@ -1001,6 +1017,24 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                   ],
                 ),
               ),
+              if (_sidebarMode)
+                PopupMenuItem<String>(
+                  value: 'toggle_sidebar_card',
+                  child: Row(
+                    children: [
+                      Icon(
+                        _sidebarHorizontalCard
+                            ? Icons.grid_view_outlined
+                            : Icons.view_list_outlined,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        _sidebarHorizontalCard ? '切换为双列样式' : '切换为横卡样式',
+                      ),
+                    ],
+                  ),
+                ),
               const PopupMenuItem<String>(
                 value: 'import_export',
                 child: Row(

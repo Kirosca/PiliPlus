@@ -1195,6 +1195,12 @@ abstract final class Pref {
     defaultValue: false,
   );
 
+  /// 选推侧栏聚合模式下是否使用横向单列卡片（同分区页样式；默认 false 为双列竖卡）
+  static bool get curatedFeedSidebarHorizontalCard => _setting.get(
+    SettingBoxKey.curatedFeedSidebarHorizontalCard,
+    defaultValue: false,
+  );
+
   /// 全站通用视频卡片是否展示封面底部观看历史进度条（已登录默认开启）
   static bool get showHistoryProgress =>
       _setting.get(SettingBoxKey.showHistoryProgress, defaultValue: true);

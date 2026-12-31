@@ -11,6 +11,7 @@ import 'package:PiliPlus/pages/common/common_controller.dart';
 import 'package:PiliPlus/pages/home/controller.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -38,6 +39,13 @@ class BiliFeedHubController extends GetxController
   late TabController tabController;
   final RxInt activeTabIndex = 0.obs;
   final RxInt channelsRevision = 0.obs;
+  final RxBool horizontalCard = Pref.curatedFeedSidebarHorizontalCard.obs;
+
+  void setHorizontalCard(bool value) {
+    if (horizontalCard.value != value) {
+      horizontalCard.value = value;
+    }
+  }
 
   final List<TabController> _staleTabControllers = <TabController>[];
   late final ScrollController _emptyScrollController = ScrollController();
@@ -211,6 +219,7 @@ class _BiliFeedHubPageState extends State<BiliFeedHubPage>
     super.build(context);
     return Obx(() {
       _hubController.channelsRevision.value;
+      final useHorizontalCard = _hubController.horizontalCard.value;
       _hubController.scheduleDisposeStaleTabControllers();
       final channels = _hubController.channels;
       if (channels.isEmpty) {
@@ -231,6 +240,7 @@ class _BiliFeedHubPageState extends State<BiliFeedHubPage>
                         key: ValueKey('curated_${ch.id}'),
                         channelId: ch.id,
                         isSidebarMode: true,
+                        useHorizontalCard: useHorizontalCard,
                       ),
                     ),
                   )

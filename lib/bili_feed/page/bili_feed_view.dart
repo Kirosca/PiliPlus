@@ -8,12 +8,14 @@ import 'package:PiliPlus/bili_feed/page/bili_feed_hub_view.dart';
 import 'package:PiliPlus/bili_feed/page/bili_feed_setting_view.dart';
 import 'package:PiliPlus/bili_feed/page/bili_quality_setting_view.dart';
 import 'package:PiliPlus/models/common/home_tab_type.dart';
+import 'package:PiliPlus/common/skeleton/video_card_h.dart';
 import 'package:PiliPlus/common/skeleton/video_card_v.dart';
 import 'package:PiliPlus/common/sliver_single_child_delegate.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/common/widgets/video_card/quality_badge.dart';
+import 'package:PiliPlus/common/widgets/video_card/video_card_h.dart';
 import 'package:PiliPlus/common/widgets/video_card/video_card_v.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/pages/home/controller.dart';
@@ -31,11 +33,13 @@ import 'package:material_ui/material_ui.dart';
 class BiliFeedPage extends StatefulWidget {
   final String channelId;
   final bool isSidebarMode;
+  final bool useHorizontalCard;
 
   const BiliFeedPage({
     super.key,
     this.channelId = BiliFeedStorage.defaultChannelId,
     this.isSidebarMode = false,
+    this.useHorizontalCard = false,
   });
 
   @override
@@ -293,7 +297,9 @@ class _BiliFeedPageState extends State<BiliFeedPage>
       children: [
         Container(
           clipBehavior: .hardEdge,
-          margin: widget.isSidebarMode
+          margin: widget.useHorizontalCard
+              ? EdgeInsets.zero
+              : widget.isSidebarMode
               ? const EdgeInsets.only(left: 4, right: Style.safeSpace)
               : const EdgeInsets.symmetric(horizontal: Style.safeSpace),
           decoration: const BoxDecoration(
@@ -421,6 +427,9 @@ class _BiliFeedPageState extends State<BiliFeedPage>
     childAspectRatio: Style.aspectRatio,
     mainAxisExtent: MediaQuery.textScalerOf(context).scale(90),
   );
+
+  /// 侧栏横卡模式网格配置（与分区页 GridMixin.gridDelegate 完全一致）
+  late final _horizontalGridDelegate = Grid.videoCardHDelegate();
 
   void _openChannelSettings() {
     final channelName =
@@ -898,8 +907,12 @@ class _BiliFeedPageState extends State<BiliFeedPage>
           }
         }
         return SliverGrid(
-          key: const ValueKey('feed_grid'),
-          gridDelegate: gridDelegate,
+          key: ValueKey(
+            widget.useHorizontalCard ? 'feed_grid_horizontal' : 'feed_grid',
+          ),
+          gridDelegate: widget.useHorizontalCard
+              ? _horizontalGridDelegate
+              : gridDelegate,
           delegate: SliverChildBuilderDelegate(
             (context, index) {
               // 滑动至最后一项时自动预加载下一批（仅限当前激活 Tab，避免离屏保活页重建时抢占全局调度槽）
@@ -912,9 +925,15 @@ class _BiliFeedPageState extends State<BiliFeedPage>
                 });
               }
               // 在上次刷新的分界位置插入「上次看到这里 / 点击刷新」卡片
-              if (dividerIndex != null) {
-                if (dividerIndex == index) {
-                  return GestureDetector(
+              if (dividerIndex != null && dividerIndex == index) {
+                return Padding(
+                  padding: widget.useHorizontalCard
+                      ? const EdgeInsets.symmetric(
+                          horizontal: Style.safeSpace,
+                          vertical: 5,
+                        )
+                      : EdgeInsets.zero,
+                  child: GestureDetector(
                     key: const ValueKey('feed_refresh_divider'),
                     onTap: () => controller
                       ..animateToTop()
@@ -932,44 +951,44 @@ class _BiliFeedPageState extends State<BiliFeedPage>
                         ),
                       ),
                     ),
-                  );
-                }
-                // 分界卡片之后的元素索引需减 1 才能对应 displayList 中的真实下标
-                final actualIndex = index > dividerIndex ? index - 1 : index;
-                final item = displayList[actualIndex];
-                final compactBadge =
-                    widget.isSidebarMode &&
-                    MediaQuery.sizeOf(context).width < 480;
-                return VideoCardV(
+                  ),
+                );
+              }
+              // 分界卡片之后的元素索引需减 1 才能对应 displayList 中的真实下标
+              final actualIndex =
+                  (dividerIndex != null && index > dividerIndex)
+                  ? index - 1
+                  : index;
+              final item = displayList[actualIndex];
+              if (widget.useHorizontalCard) {
+                return VideoCardH(
                   key: ValueKey(_itemWidgetKey(item, actualIndex)),
                   videoItem: item,
                   imagePlaceholder: buildCalmPlaceholder,
                   qualityBadge: showQualityBadge
                       ? QualityBadge.fromData(
                           QualityVideoData.fromFeedItem(item),
-                          compact: compactBadge,
-                        )
-                      : null,
-                  onRemove: () => controller.removeVideoItem(item),
-                );
-              } else {
-                final item = displayList[index];
-                final compactBadge =
-                    widget.isSidebarMode &&
-                    MediaQuery.sizeOf(context).width < 480;
-                return VideoCardV(
-                  key: ValueKey(_itemWidgetKey(item, index)),
-                  videoItem: item,
-                  imagePlaceholder: buildCalmPlaceholder,
-                  qualityBadge: showQualityBadge
-                      ? QualityBadge.fromData(
-                          QualityVideoData.fromFeedItem(item),
-                          compact: compactBadge,
+                          compact: true,
                         )
                       : null,
                   onRemove: () => controller.removeVideoItem(item),
                 );
               }
+              final compactBadge =
+                  widget.isSidebarMode &&
+                  MediaQuery.sizeOf(context).width < 480;
+              return VideoCardV(
+                key: ValueKey(_itemWidgetKey(item, actualIndex)),
+                videoItem: item,
+                imagePlaceholder: buildCalmPlaceholder,
+                qualityBadge: showQualityBadge
+                    ? QualityBadge.fromData(
+                        QualityVideoData.fromFeedItem(item),
+                        compact: compactBadge,
+                      )
+                    : null,
+                onRemove: () => controller.removeVideoItem(item),
+              );
             },
             // 若存在「上次看到这里」分隔卡片，总网格项数需 +1
             childCount: totalCount,
@@ -1066,13 +1085,21 @@ class _BiliFeedPageState extends State<BiliFeedPage>
   }
 
   /// 首屏加载中的占位骨架屏（默认渲染 10 张视频卡片骨架）
-  Widget get _buildSkeleton => SliverGrid(
-    gridDelegate: gridDelegate,
-    delegate: const SliverSingleChildDelegate(
-      count: 10,
-      child: VideoCardVSkeleton(),
-    ),
-  );
+  Widget get _buildSkeleton => widget.useHorizontalCard
+      ? SliverGrid(
+          gridDelegate: _horizontalGridDelegate,
+          delegate: const SliverSingleChildDelegate(
+            count: 10,
+            child: VideoCardHSkeleton(),
+          ),
+        )
+      : SliverGrid(
+          gridDelegate: gridDelegate,
+          delegate: const SliverSingleChildDelegate(
+            count: 10,
+            child: VideoCardVSkeleton(),
+          ),
+        );
 }
 
 // 别名保证向后兼容
