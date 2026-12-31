@@ -54,7 +54,7 @@ class HomeController extends GetxController
   bool _hasPendingReload = false;
   String? _pendingTargetEntryKey;
   final List<TabController> _staleTabControllers = <TabController>[];
-  bool _disposeStaleScheduled = false;
+  final Set<String> _pendingRemovedChannelIds = <String>{};
 
   bool get isEmptyTabs => tabEntries.isEmpty;
 
@@ -237,6 +237,29 @@ class HomeController extends GetxController
       newIndex = max(0, newEntries.indexWhere((e) => e.type == HomeTabType.rcmd));
     }
 
+    final oldCuratedIds = <String>{
+      for (final e in tabEntries)
+        if (e.type == HomeTabType.curated && e.channelId != null) e.channelId!,
+    };
+    final newCuratedIds = <String>{
+      for (final e in newEntries)
+        if (e.type == HomeTabType.curated && e.channelId != null) e.channelId!,
+    };
+    for (final id in oldCuratedIds) {
+      if (!newCuratedIds.contains(id)) {
+        BiliFeedRequestScheduler.instance.cancelChannel(id);
+        _pendingRemovedChannelIds.add(id);
+      }
+    }
+    // 兼顾此前在设置/频道管理页中被关闭或删除但尚未在 tabEntries 卸载前清理的频道
+    for (final ch in BiliFeedStorage.getChannels()) {
+      if (!ch.enabled && !newCuratedIds.contains(ch.id)) {
+        BiliFeedRequestScheduler.instance.cancelChannel(ch.id);
+        _pendingRemovedChannelIds.add(ch.id);
+      }
+    }
+    _pendingRemovedChannelIds.removeAll(newCuratedIds);
+
     final oldController = tabController
       ..removeListener(_onTabChanged);
     _staleTabControllers.add(oldController);
@@ -249,17 +272,41 @@ class HomeController extends GetxController
     activeTabIndex.value = newIndex;
     _syncForegroundCuratedChannel(newIndex);
     tabsRevision.value++;
+    _scheduleCleanupRemovedCuratedControllers();
+  }
+
+  /// 帧末清理已从首页 Tab 栏移除的选推频道控制器（等待 HomePage 卸载旧 Tab 后再删除，
+  /// 避免在子页面覆盖期间提前 Get.delete 导致复启同一频道时复用已 dispose 的 ScrollController）。
+  void _scheduleCleanupRemovedCuratedControllers() {
+    if (_pendingRemovedChannelIds.isEmpty) return;
+    final candidateIds = Set<String>.from(_pendingRemovedChannelIds);
+    _pendingRemovedChannelIds.clear();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (isClosed) return;
+      final activeCuratedIds = <String>{
+        for (final e in tabEntries)
+          if (e.type == HomeTabType.curated && e.channelId != null)
+            e.channelId!,
+      };
+      for (final id in candidateIds) {
+        if (activeCuratedIds.contains(id)) continue;
+        BiliFeedRequestScheduler.instance.cancelChannel(id);
+        final tag = 'curated_$id';
+        if (Get.isRegistered<BiliFeedController>(tag: tag)) {
+          Get.delete<BiliFeedController>(tag: tag, force: true);
+        }
+      }
+    });
   }
 
   /// 仅在 `HomePage.build()` 已将新 `tabController` 交给 `TabBar`/`TabBarView` 后，
-  /// 于帧末安全释放旧的 `TabController`，杜绝离屏未重建时提前 dispose 引发空指针崩溃。
+  /// 同步拍下已脱离树节点的旧 `TabController` 快照并于帧末安全释放，
+  /// 杜绝同帧二次 reloadTabs 时误把尚未从 Widget 树摘除的中间 TabController 提前 dispose。
   void scheduleDisposeStaleTabControllers() {
-    if (_staleTabControllers.isEmpty || _disposeStaleScheduled) return;
-    _disposeStaleScheduled = true;
+    if (_staleTabControllers.isEmpty) return;
+    final toDispose = List<TabController>.from(_staleTabControllers);
+    _staleTabControllers.clear();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _disposeStaleScheduled = false;
-      final toDispose = List<TabController>.from(_staleTabControllers);
-      _staleTabControllers.clear();
       for (final ctr in toDispose) {
         if (!identical(ctr, tabController)) {
           ctr.dispose();
@@ -352,7 +399,7 @@ class HomeController extends GetxController
   }
 
   @override
-  void dispose() {
+  void onClose() {
     BiliFeedRequestScheduler.instance.setForegroundChannel(null);
     BiliRouteHistoryObserver.instance.removeRootReturnListener(
       flushPendingReloadTabs,
@@ -363,10 +410,11 @@ class HomeController extends GetxController
       }
     }
     _staleTabControllers.clear();
+    _pendingRemovedChannelIds.clear();
     tabController.removeListener(_onTabChanged);
     tabController.dispose();
     _emptyScrollController.dispose();
-    super.dispose();
+    super.onClose();
   }
 
   Future<void> querySearchDefault() async {

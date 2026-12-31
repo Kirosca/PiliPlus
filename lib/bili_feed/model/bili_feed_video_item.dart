@@ -2,6 +2,24 @@ import 'package:PiliPlus/models/model_rec_video_item.dart';
 import 'package:PiliPlus/models/model_video.dart';
 import 'package:PiliPlus/models/search/result.dart';
 
+int? _parseInt(dynamic value) {
+  if (value == null) return null;
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  if (value is String) {
+    final trimmed = value.trim();
+    return int.tryParse(trimmed) ?? double.tryParse(trimmed)?.toInt();
+  }
+  return null;
+}
+
+String? _parseString(dynamic value) {
+  if (value == null) return null;
+  if (value is String) return value;
+  if (value is num || value is bool) return value.toString();
+  return null;
+}
+
 /// 选推视频作者信息模型（继承通用 BaseOwner 以复用视频卡片组件）
 class BiliFeedOwner extends BaseOwner {
   BiliFeedOwner({int? mid, String? name}) {
@@ -15,8 +33,8 @@ class BiliFeedOwner extends BaseOwner {
   };
 
   factory BiliFeedOwner.fromJson(Map<String, dynamic> json) => BiliFeedOwner(
-    mid: json['mid'] as int?,
-    name: json['name'] as String?,
+    mid: _parseInt(json['mid']),
+    name: _parseString(json['name']),
   );
 }
 
@@ -46,11 +64,11 @@ class BiliFeedStat extends BaseStat {
   };
 
   factory BiliFeedStat.fromJson(Map<String, dynamic> json) => BiliFeedStat(
-    view: json['view'] as int?,
-    danmu: json['danmu'] as int?,
-    like: json['like'] as int?,
-    favorite: json['favorite'] as int?,
-    reply: json['reply'] as int?,
+    view: _parseInt(json['view']),
+    danmu: _parseInt(json['danmu']),
+    like: _parseInt(json['like']),
+    favorite: _parseInt(json['favorite']),
+    reply: _parseInt(json['reply']),
   );
 }
 
@@ -150,25 +168,29 @@ class BiliFeedVideoItemModel extends BaseRcmdVideoItemModel {
 
   factory BiliFeedVideoItemModel.fromJson(Map<String, dynamic> json) =>
       BiliFeedVideoItemModel(
-        title: json['title'] as String? ?? '',
-        bvid: json['bvid'] as String?,
-        aid: json['aid'] as int?,
-        cid: json['cid'] as int?,
-        cover: json['cover'] as String?,
-        duration: json['duration'] as int? ?? -1,
-        pubdate: json['pubdate'] as int?,
-        owner: json['owner'] != null
-            ? BiliFeedOwner.fromJson(Map<String, dynamic>.from(json['owner']))
+        title: _parseString(json['title']) ?? '',
+        bvid: _parseString(json['bvid']),
+        aid: _parseInt(json['aid']),
+        cid: _parseInt(json['cid']),
+        cover: _parseString(json['cover']),
+        duration: _parseInt(json['duration']) ?? -1,
+        pubdate: _parseInt(json['pubdate']),
+        owner: json['owner'] is Map
+            ? BiliFeedOwner.fromJson(
+                Map<String, dynamic>.from(json['owner'] as Map),
+              )
             : null,
-        stat: json['stat'] != null
-            ? BiliFeedStat.fromJson(Map<String, dynamic>.from(json['stat']))
+        stat: json['stat'] is Map
+            ? BiliFeedStat.fromJson(
+                Map<String, dynamic>.from(json['stat'] as Map),
+              )
             : null,
-        goto: json['goto'] as String? ?? 'av',
-        uri: json['uri'] as String?,
-        rcmdReason: json['rcmdReason'] as String?,
-        fromKeyword: json['fromKeyword'] as String?,
-        typename: json['typename'] as String?,
-        tag: json['tag'] as String?,
+        goto: _parseString(json['goto']) ?? 'av',
+        uri: _parseString(json['uri']),
+        rcmdReason: _parseString(json['rcmdReason']),
+        fromKeyword: _parseString(json['fromKeyword']),
+        typename: _parseString(json['typename']),
+        tag: _parseString(json['tag']),
       );
 }
 

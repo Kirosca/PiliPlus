@@ -1382,6 +1382,12 @@ void main() {
 
       // 点「取消最低时长」：仅退回本档全量 10-30分钟，存量两条立即恢复且 0 网络请求
       await tester.tap(find.text('取消最低时长'));
+      for (int i = 0; i < 4; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('十二分钟视频'), findsOneWidget);
       expect(find.text('二十二分钟视频'), findsOneWidget);
@@ -1394,7 +1400,39 @@ void main() {
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 2));
+      for (int i = 0; i < 4; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.runAsync(() async {
+        await GStorage.setting.flush();
+        await GStorage.localCache.flush();
+      });
       Get.reset();
+    });
+
+    test('VideoSearchFilterSelection.fromJson 兼容字符串数字与异常类型，activeTagsFor 支持 UP 主自由区间', () {
+      final parsed = VideoSearchFilterSelection.fromJson({
+        'pubTimeTypeName': 123,
+        'customPubBeginMs': '1704067200000',
+        'customPubEndMs': '1706745600000',
+        'durationTypeName': ['bad'],
+        'minDurationMinutes': '45',
+        'zoneTypeName': 'tech',
+      });
+      expect(parsed.isCustomPubTime, isTrue);
+      expect(parsed.durationType, VideoDurationType.all);
+      expect(parsed.normalizedMinDurationMinutes, 45);
+      expect(parsed.zoneType, VideoZoneType.tech);
+
+      // 关键词默认模式将全部时长下 45 分钟钳位至 20；UP 主自由区间保留 ≥45分钟
+      expect(parsed.activeTags, contains('≥20分钟'));
+      expect(
+        parsed.activeTagsFor(upSpaceFreeRange: true),
+        contains('≥45分钟'),
+      );
     });
   });
 }

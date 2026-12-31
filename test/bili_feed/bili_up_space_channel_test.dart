@@ -437,6 +437,22 @@ void main() {
       );
       expect(withEnd.filtered.map((e) => e.aid), [3, 4]);
       expect(withEnd.reachedPubBeginBoundary, isFalse);
+
+      // 末条 pubdate == 0 但前一条非置顶视频已早于 pubBegin：应正确识别越界
+      final trailingZeroBeyond = BiliUpSpaceService.filterByPubTime(
+        [newer, old, zeroDate],
+        pubBegin: 1700000000,
+      );
+      expect(trailingZeroBeyond.reachedPubBeginBoundary, isTrue);
+
+      // 第 2 页起不存在置顶视频，即使本页仅 1 条旧视频也应正确识别越界
+      final singleOldPage2 = BiliUpSpaceService.filterByPubTime(
+        [old],
+        pubBegin: 1700000000,
+        isFirstPage: false,
+      );
+      expect(singleOldPage2.reachedPubBeginBoundary, isTrue);
+
       expect(
         BiliUpSpaceService.filterByPubTime(
           const [],
@@ -566,6 +582,22 @@ void main() {
       );
       expect(badgeCharging.isCharging, isTrue);
       expect(BiliFilterEngine.isChargingVideo(badgeCharging), isTrue);
+
+      // gRPC 纯文本标题包含尖括号或 HTML 实体字符串时应原样保留，不被 Em.regTitle 误改
+      final plainTitleItem = BiliUpSpaceService.arcToSearchVideoItem(
+        _makeArc(
+          aid: 123458,
+          title: 'C++ <vector>A &amp; B</vector> 教程',
+          pubdate: 1750000000,
+          mid: 100,
+          authorName: 'UP甲',
+        ),
+      );
+      expect(plainTitleItem.title, 'C++ <vector>A &amp; B</vector> 教程');
+      expect(
+        plainTitleItem.titleList?.map((e) => e.text).join(),
+        'C++ <vector>A &amp; B</vector> 教程',
+      );
     });
   });
 

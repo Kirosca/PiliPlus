@@ -57,6 +57,9 @@ class _BiliFeedPageState extends State<BiliFeedPage>
   /// 切入空选推 Tab 时的首屏请求防抖时长（快速划过多个 Tab 时不触发无效排队）
   static const Duration _kActiveTabLoadDebounce = Duration(milliseconds: 180);
 
+  /// 本地过滤后若连续多批自动加载均未产生新的可见卡片，上限后停止自动循环改由底部手动按钮触发
+  static const int _maxConsecutiveZeroGrowthAutoLoads = 2;
+
   String get _controllerTag => 'curated_${widget.channelId}';
 
   late final BiliFeedController controller = Get.putOrFind(
@@ -68,6 +71,9 @@ class _BiliFeedPageState extends State<BiliFeedPage>
   );
 
   bool _shouldKeepAlive = true;
+  int _latestDisplayCount = 0;
+  int _lastAutoLoadDisplayCount = -1;
+  int _consecutiveZeroGrowthAutoLoads = 0;
   Worker? _tabIndexWorker;
   Worker? _tabsRevWorker;
   Worker? _capsuleRefreshingWorker;
@@ -114,9 +120,46 @@ class _BiliFeedPageState extends State<BiliFeedPage>
     return myIdx == homeCtr.activeTabIndex.value;
   }
 
+  void _resetAutoLoadGuard() {
+    _lastAutoLoadDisplayCount = -1;
+    _consecutiveZeroGrowthAutoLoads = 0;
+  }
+
+  void _triggerAutoLoadMore() {
+    if (!mounted ||
+        controller.isClosed ||
+        !_isCurrentActiveTab() ||
+        !controller.hasMore.value ||
+        controller.isLoading) {
+      return;
+    }
+    if (_lastAutoLoadDisplayCount == _latestDisplayCount) {
+      if (_consecutiveZeroGrowthAutoLoads >=
+          _maxConsecutiveZeroGrowthAutoLoads) {
+        return;
+      }
+      _consecutiveZeroGrowthAutoLoads++;
+    } else {
+      _lastAutoLoadDisplayCount = _latestDisplayCount;
+      _consecutiveZeroGrowthAutoLoads = 1;
+    }
+    controller.onLoadMore();
+  }
+
   void _syncActiveTabLoadState() {
     if (!Get.isRegistered<HomeController>()) return;
     if (_isCurrentActiveTab()) {
+      if (controller.needReload) {
+        _activeLoadDebounceTimer?.cancel();
+        _activeLoadDebounceTimer = null;
+        controller.needReload = false;
+        _resetAutoLoadGuard();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || controller.isClosed || !_isCurrentActiveTab()) return;
+          controller.onReload();
+        });
+        return;
+      }
       if (controller.deferInitialLoadUntilActive &&
           controller.items.isEmpty &&
           controller.hasEnabledRules.value) {
@@ -125,6 +168,27 @@ class _BiliFeedPageState extends State<BiliFeedPage>
           _activeLoadDebounceTimer = null;
           if (!mounted || controller.isClosed || !_isCurrentActiveTab()) return;
           controller.triggerInitialLoadIfNeeded();
+        });
+      } else if (controller.items.isNotEmpty &&
+          controller.hasMore.value &&
+          !controller.isLoading &&
+          controller.scrollController.hasClients &&
+          controller.scrollController.position.extentAfter <= 300) {
+        _resetAutoLoadGuard();
+        _activeLoadDebounceTimer?.cancel();
+        _activeLoadDebounceTimer = Timer(_kActiveTabLoadDebounce, () {
+          _activeLoadDebounceTimer = null;
+          if (!mounted ||
+              controller.isClosed ||
+              !_isCurrentActiveTab() ||
+              !controller.hasMore.value ||
+              controller.isLoading) {
+            return;
+          }
+          if (controller.scrollController.hasClients &&
+              controller.scrollController.position.extentAfter <= 300) {
+            controller.onLoadMore();
+          }
         });
       }
     } else {
@@ -178,11 +242,13 @@ class _BiliFeedPageState extends State<BiliFeedPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    // 若规则在后台/设置页发生过修改，则在帧绘制后触发重载
-    if (controller.needReload) {
+    // 若规则在后台/设置页发生过修改且当前为激活 Tab，则在帧绘制后触发重载；
+    // 离屏保活 Tab 保留 needReload 标记，待切入激活时在 _syncActiveTabLoadState 中再触发。
+    if (controller.needReload && _isCurrentActiveTab()) {
       controller.needReload = false;
+      _resetAutoLoadGuard();
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || controller.isClosed) return;
+        if (!mounted || controller.isClosed || !_isCurrentActiveTab()) return;
         controller.onReload();
       });
     }
@@ -198,7 +264,10 @@ class _BiliFeedPageState extends State<BiliFeedPage>
           // 下拉刷新容器，绑定 refreshKey 以支持 showRefresh() 顶部转圈动画
           child: refreshIndicator(
             key: controller.refreshKey,
-            onRefresh: controller.onRefresh,
+            onRefresh: () {
+              _resetAutoLoadGuard();
+              return controller.onRefresh();
+            },
             child: NotificationListener<ScrollUpdateNotification>(
               onNotification: _onScrollUpdate,
               child: CustomScrollView(
@@ -276,6 +345,13 @@ class _BiliFeedPageState extends State<BiliFeedPage>
     } else if (delta < -6) {
       if (!_showFloatingBar.value) _showFloatingBar.value = true;
     }
+    if (delta > 0 &&
+        notification.metrics.extentAfter <= 240 &&
+        controller.hasMore.value &&
+        !controller.isLoading &&
+        _isCurrentActiveTab()) {
+      _triggerAutoLoadMore();
+    }
     return false;
   }
 
@@ -326,6 +402,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
   Future<void> _confirmAndReload() async {
     if (controller.isCapsuleRefreshing.value) return;
     if (Pref.curatedFeedSkipReloadConfirm) {
+      _resetAutoLoadGuard();
       controller.onCapsuleReload();
       return;
     }
@@ -395,7 +472,10 @@ class _BiliFeedPageState extends State<BiliFeedPage>
         true,
       );
     }
-    if (!mounted || controller.isCapsuleRefreshing.value) return;
+    if (!mounted || controller.isClosed || controller.isCapsuleRefreshing.value) {
+      return;
+    }
+    _resetAutoLoadGuard();
     controller.onCapsuleReload();
   }
 
@@ -450,6 +530,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
       _suppressNextTap = false;
       return;
     }
+    _resetAutoLoadGuard();
     controller.onCapsuleRefreshTap();
   }
 
@@ -691,6 +772,11 @@ class _BiliFeedPageState extends State<BiliFeedPage>
                 return true;
               }).toList()
             : response;
+        if (_lastAutoLoadDisplayCount >= 0 &&
+            displayList.length != _lastAutoLoadDisplayCount) {
+          _resetAutoLoadGuard();
+        }
+        _latestDisplayCount = displayList.length;
         if (displayList.isEmpty) {
           final currentCh = BiliFeedStorage.getChannel(widget.channelId);
           final String? durLabel = activeMinDuration != null
@@ -729,7 +815,10 @@ class _BiliFeedPageState extends State<BiliFeedPage>
                     children: [
                       if (controller.hasMore.value)
                         FilledButton.tonal(
-                          onPressed: controller.onLoadMore,
+                          onPressed: () {
+                            _resetAutoLoadGuard();
+                            controller.onLoadMore();
+                          },
                           child: const Text('继续加载更多'),
                         ),
                       if (effectiveOnlyCurated)
@@ -781,12 +870,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
                   !controller.isLoading &&
                   _isCurrentActiveTab()) {
                 WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (mounted &&
-                      _isCurrentActiveTab() &&
-                      controller.hasMore.value &&
-                      !controller.isLoading) {
-                    controller.onLoadMore();
-                  }
+                  _triggerAutoLoadMore();
                 });
               }
               // 在上次刷新的分界位置插入「上次看到这里 / 点击刷新」卡片
@@ -824,13 +908,10 @@ class _BiliFeedPageState extends State<BiliFeedPage>
                           QualityVideoData.fromFeedItem(item),
                         )
                       : null,
-                  onRemove: () => controller.removeItem(actualIndex),
+                  onRemove: () => controller.removeVideoItem(item),
                 );
               } else {
                 final item = displayList[index];
-                final rawIndex = effectiveOnlyCurated
-                    ? response.indexOf(item)
-                    : index;
                 return VideoCardV(
                   key: ValueKey(_itemWidgetKey(item, index)),
                   videoItem: item,
@@ -840,11 +921,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
                           QualityVideoData.fromFeedItem(item),
                         )
                       : null,
-                  onRemove: () {
-                    if (rawIndex >= 0) {
-                      controller.removeItem(rawIndex);
-                    }
-                  },
+                  onRemove: () => controller.removeVideoItem(item),
                 );
               }
             },
@@ -920,7 +997,26 @@ class _BiliFeedPageState extends State<BiliFeedPage>
         ),
       );
     }
-    return const SizedBox(height: 100);
+    return Padding(
+      padding: const .only(top: 4, bottom: 90),
+      child: Center(
+        child: TextButton(
+          key: const ValueKey('feed_footer_load_more'),
+          onPressed: () {
+            _resetAutoLoadGuard();
+            controller.onLoadMore();
+          },
+          style: TextButton.styleFrom(
+            foregroundColor: colorScheme.outline,
+            visualDensity: VisualDensity.compact,
+          ),
+          child: const Text(
+            '点击加载更多',
+            style: TextStyle(fontSize: 13),
+          ),
+        ),
+      ),
+    );
   }
 
   /// 首屏加载中的占位骨架屏（默认渲染 10 张视频卡片骨架）

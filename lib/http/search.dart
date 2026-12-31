@@ -114,7 +114,11 @@ abstract final class SearchHttp {
           return Error('$e\n\n$s');
         }
       } else {
-        return Error(resData['message'], code: resData['code']);
+        final dynamic rawCode = resData['code'] ?? res.statusCode;
+        return Error(
+          resData['message'],
+          code: rawCode is int ? rawCode : null,
+        );
       }
     } else {
       return const Error('服务器错误');

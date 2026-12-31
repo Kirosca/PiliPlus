@@ -1,4 +1,5 @@
 import 'package:PiliPlus/bili_feed/core/bili_feed_request_scheduler.dart';
+import 'package:PiliPlus/bili_feed/core/bili_route_history_observer.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_channel.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_preset_templates.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
@@ -47,21 +48,30 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
   }
 
   /// 立即清理已删除/关闭频道的控制器并热更新首页 TabBar
+  ///
+  /// 若当前首页被子页面（如频道管理页）覆盖，`HomeController.reloadTabs()` 会挂起至退回根路由时再卸载对应 Tab，
+  /// 因此此时仅取消调度器队列，禁止同步 `Get.delete` 正在被离屏 `BiliFeedPage` 持有的控制器（避免 `ScrollController` 提前 dispose 及开关切换后死锁），
+  /// 交由退回首页后 `HomeController._applyReloadTabs()` 在帧末统一回收。
   void _syncHomeTabs() {
+    final bool isCovered = BiliRouteHistoryObserver.instance.isCoveredByPageRoute;
     for (final id in _deletedChannelIds) {
       BiliFeedRequestScheduler.instance.cancelChannel(id);
-      final tag = 'curated_$id';
-      if (Get.isRegistered<BiliFeedController>(tag: tag)) {
-        Get.delete<BiliFeedController>(tag: tag, force: true);
+      if (!isCovered) {
+        final tag = 'curated_$id';
+        if (Get.isRegistered<BiliFeedController>(tag: tag)) {
+          Get.delete<BiliFeedController>(tag: tag, force: true);
+        }
       }
     }
     _deletedChannelIds.clear();
     for (final ch in channels) {
       if (!ch.enabled) {
         BiliFeedRequestScheduler.instance.cancelChannel(ch.id);
-        final tag = 'curated_${ch.id}';
-        if (Get.isRegistered<BiliFeedController>(tag: tag)) {
-          Get.delete<BiliFeedController>(tag: tag, force: true);
+        if (!isCovered) {
+          final tag = 'curated_${ch.id}';
+          if (Get.isRegistered<BiliFeedController>(tag: tag)) {
+            Get.delete<BiliFeedController>(tag: tag, force: true);
+          }
         }
       }
     }
@@ -394,7 +404,12 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
           },
         );
       },
-    ).whenComplete(listController.dispose);
+    ).whenComplete(
+      () => Future<void>.delayed(
+        const Duration(milliseconds: 300),
+        listController.dispose,
+      ),
+    );
   }
 
   void _addChannel() {
@@ -669,6 +684,9 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                           channels.removeAt(removeIdx);
                           _channelRules.remove(target.id);
                           _deletedChannelIds.add(target.id);
+                          BiliFeedRequestScheduler.instance.cancelChannel(
+                            target.id,
+                          );
                           await BiliFeedStorage.deleteChannelData(target.id);
                           await _saveChannels();
                           if (mounted) {
@@ -693,11 +711,14 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
       for (final ch in channels)
         if (!importedIds.contains(ch.id)) ch.id,
     ];
+    final bool isCovered = BiliRouteHistoryObserver.instance.isCoveredByPageRoute;
     for (final id in removedIds) {
       BiliFeedRequestScheduler.instance.cancelChannel(id);
-      final tag = 'curated_$id';
-      if (Get.isRegistered<BiliFeedController>(tag: tag)) {
-        Get.delete<BiliFeedController>(tag: tag, force: true);
+      if (!isCovered) {
+        final tag = 'curated_$id';
+        if (Get.isRegistered<BiliFeedController>(tag: tag)) {
+          Get.delete<BiliFeedController>(tag: tag, force: true);
+        }
       }
       _deletedChannelIds.add(id);
       await BiliFeedStorage.deleteChannelData(id);

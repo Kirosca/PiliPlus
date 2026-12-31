@@ -1,0 +1,1792 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>选推架构深度巡检与健壮性加固说明（2026-12-31）</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+
+      /* Raw color tokens for fallback & light-dark() */
+      --bg-light: #f4f7fb;
+      --bg-dark: #0b1120;
+      --surface-light: #ffffff;
+      --surface-dark: #111827;
+      --surface-alt-light: #f1f5f9;
+      --surface-alt-dark: #1e293b;
+      --border-light: #e2e8f0;
+      --border-dark: #293548;
+      --text-light: #0f172a;
+      --text-dark: #f1f5f9;
+      --text-sub-light: #475569;
+      --text-sub-dark: #cbd5e1;
+      --text-muted-light: #64748b;
+      --text-muted-dark: #94a3b8;
+
+      --accent-light: #0284c7;
+      --accent-dark: #38bdf8;
+      --accent-bg-light: #e0f2fe;
+      --accent-bg-dark: rgba(56, 189, 248, 0.14);
+      --accent-border-light: #bae6fd;
+      --accent-border-dark: rgba(56, 189, 248, 0.36);
+
+      --ok-light: #15803d;
+      --ok-dark: #4ade80;
+      --ok-bg-light: #dcfce7;
+      --ok-bg-dark: rgba(74, 222, 128, 0.14);
+      --ok-border-light: #bbf7d0;
+      --ok-border-dark: rgba(74, 222, 128, 0.36);
+
+      --warn-light: #b45309;
+      --warn-dark: #fbbf24;
+      --warn-bg-light: #fef3c7;
+      --warn-bg-dark: rgba(251, 191, 36, 0.14);
+      --warn-border-light: #fde68a;
+      --warn-border-dark: rgba(251, 191, 36, 0.36);
+
+      --err-light: #b91c1c;
+      --err-dark: #f87171;
+      --err-bg-light: #fee2e2;
+      --err-bg-dark: rgba(248, 113, 113, 0.14);
+      --err-border-light: #fecaca;
+      --err-border-dark: rgba(248, 113, 113, 0.36);
+
+      --purple-light: #6d28d9;
+      --purple-dark: #c084fc;
+      --purple-bg-light: #f3e8ff;
+      --purple-bg-dark: rgba(192, 132, 252, 0.15);
+      --purple-border-light: #ddd6fe;
+      --purple-border-dark: rgba(192, 132, 252, 0.38);
+
+      --scroll-track-light: #e2e8f0;
+      --scroll-track-dark: #1e293b;
+      --scroll-thumb-light: #94a3b8;
+      --scroll-thumb-dark: #475569;
+
+      --shadow-light: 0 6px 24px rgba(15, 23, 42, 0.06);
+      --shadow-dark: 0 10px 28px rgba(0, 0, 0, 0.42);
+
+      /* Light defaults (fallback for browsers without light-dark()) */
+      --bg: var(--bg-light);
+      --surface: var(--surface-light);
+      --surface-alt: var(--surface-alt-light);
+      --border: var(--border-light);
+      --text: var(--text-light);
+      --text-sub: var(--text-sub-light);
+      --text-muted: var(--text-muted-light);
+      --accent: var(--accent-light);
+      --accent-bg: var(--accent-bg-light);
+      --accent-border: var(--accent-border-light);
+      --ok: var(--ok-light);
+      --ok-bg: var(--ok-bg-light);
+      --ok-border: var(--ok-border-light);
+      --warn: var(--warn-light);
+      --warn-bg: var(--warn-bg-light);
+      --warn-border: var(--warn-border-light);
+      --err: var(--err-light);
+      --err-bg: var(--err-bg-light);
+      --err-border: var(--err-border-light);
+      --purple: var(--purple-light);
+      --purple-bg: var(--purple-bg-light);
+      --purple-border: var(--purple-border-light);
+      --scroll-track: var(--scroll-track-light);
+      --scroll-thumb: var(--scroll-thumb-light);
+      --shadow: var(--shadow-light);
+
+      accent-color: var(--accent);
+      scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: var(--bg-dark);
+        --surface: var(--surface-dark);
+        --surface-alt: var(--surface-alt-dark);
+        --border: var(--border-dark);
+        --text: var(--text-dark);
+        --text-sub: var(--text-sub-dark);
+        --text-muted: var(--text-muted-dark);
+        --accent: var(--accent-dark);
+        --accent-bg: var(--accent-bg-dark);
+        --accent-border: var(--accent-border-dark);
+        --ok: var(--ok-dark);
+        --ok-bg: var(--ok-bg-dark);
+        --ok-border: var(--ok-border-dark);
+        --warn: var(--warn-dark);
+        --warn-bg: var(--warn-bg-dark);
+        --warn-border: var(--warn-border-dark);
+        --err: var(--err-dark);
+        --err-bg: var(--err-bg-dark);
+        --err-border: var(--err-border-dark);
+        --purple: var(--purple-dark);
+        --purple-bg: var(--purple-bg-dark);
+        --purple-border: var(--purple-border-dark);
+        --scroll-track: var(--scroll-track-dark);
+        --scroll-thumb: var(--scroll-thumb-dark);
+        --shadow: var(--shadow-dark);
+      }
+    }
+
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --bg: light-dark(var(--bg-light), var(--bg-dark));
+        --surface: light-dark(var(--surface-light), var(--surface-dark));
+        --surface-alt: light-dark(var(--surface-alt-light), var(--surface-alt-dark));
+        --border: light-dark(var(--border-light), var(--border-dark));
+        --text: light-dark(var(--text-light), var(--text-dark));
+        --text-sub: light-dark(var(--text-sub-light), var(--text-sub-dark));
+        --text-muted: light-dark(var(--text-muted-light), var(--text-muted-dark));
+        --accent: light-dark(var(--accent-light), var(--accent-dark));
+        --accent-bg: light-dark(var(--accent-bg-light), var(--accent-bg-dark));
+        --accent-border: light-dark(var(--accent-border-light), var(--accent-border-dark));
+        --ok: light-dark(var(--ok-light), var(--ok-dark));
+        --ok-bg: light-dark(var(--ok-bg-light), var(--ok-bg-dark));
+        --ok-border: light-dark(var(--ok-border-light), var(--ok-border-dark));
+        --warn: light-dark(var(--warn-light), var(--warn-dark));
+        --warn-bg: light-dark(var(--warn-bg-light), var(--warn-bg-dark));
+        --warn-border: light-dark(var(--warn-border-light), var(--warn-border-dark));
+        --err: light-dark(var(--err-light), var(--err-dark));
+        --err-bg: light-dark(var(--err-bg-light), var(--err-bg-dark));
+        --err-border: light-dark(var(--err-border-light), var(--err-border-dark));
+        --purple: light-dark(var(--purple-light), var(--purple-dark));
+        --purple-bg: light-dark(var(--purple-bg-light), var(--purple-bg-dark));
+        --purple-border: light-dark(var(--purple-border-light), var(--purple-border-dark));
+        --scroll-track: light-dark(var(--scroll-track-light), var(--scroll-track-dark));
+        --scroll-thumb: light-dark(var(--scroll-thumb-light), var(--scroll-thumb-dark));
+      }
+    }
+
+    @supports not (scrollbar-color: auto) {
+      .table-wrapper::-webkit-scrollbar,
+      .flow-wrap::-webkit-scrollbar {
+        width: 10px;
+        height: 10px;
+      }
+
+      .table-wrapper::-webkit-scrollbar-thumb,
+      .flow-wrap::-webkit-scrollbar-thumb {
+        background: var(--scroll-thumb);
+        border-radius: 999px;
+      }
+
+      .table-wrapper::-webkit-scrollbar-track,
+      .flow-wrap::-webkit-scrollbar-track {
+        background: var(--scroll-track);
+      }
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-inline-size: 1120px;
+      margin-inline: auto;
+      padding: 28px 20px 64px;
+    }
+
+    /* Hero */
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 28px 28px 24px;
+      box-shadow: var(--shadow);
+      margin-block-end: 20px;
+    }
+
+    .hero-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-block-end: 12px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--accent-border);
+      background: var(--accent-bg);
+      color: var(--accent);
+      white-space: nowrap;
+    }
+
+    .pill.ok {
+      border-color: var(--ok-border);
+      background: var(--ok-bg);
+      color: var(--ok);
+    }
+
+    .pill.warn {
+      border-color: var(--warn-border);
+      background: var(--warn-bg);
+      color: var(--warn);
+    }
+
+    .pill.err {
+      border-color: var(--err-border);
+      background: var(--err-bg);
+      color: var(--err);
+    }
+
+    .pill.purple {
+      border-color: var(--purple-border);
+      background: var(--purple-bg);
+      color: var(--purple);
+    }
+
+    /* Severity badges */
+    .sev {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      padding: 2px 8px;
+      border-radius: 6px;
+      line-height: 1.4;
+      white-space: nowrap;
+    }
+
+    .sev-p0 {
+      background: var(--err-bg);
+      color: var(--err);
+      border: 1px solid var(--err-border);
+    }
+
+    .sev-p1 {
+      background: var(--warn-bg);
+      color: var(--warn);
+      border: 1px solid var(--warn-border);
+    }
+
+    .sev-p2 {
+      background: var(--accent-bg);
+      color: var(--accent);
+      border: 1px solid var(--accent-border);
+    }
+
+    .sev-r2 {
+      background: var(--purple-bg);
+      color: var(--purple);
+      border: 1px solid var(--purple-border);
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: clamp(1.4rem, 2.5vw, 1.92rem);
+      line-height: 1.3;
+      letter-spacing: -0.01em;
+    }
+
+    .hero-desc {
+      margin: 0;
+      color: var(--text-sub);
+      font-size: 0.95rem;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin-block-start: 20px;
+    }
+
+    .kpi {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+
+    .kpi-label {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-block-end: 4px;
+    }
+
+    .kpi-value {
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .kpi-value.ok {
+      color: var(--ok);
+    }
+
+    .kpi-sub {
+      font-size: 0.78rem;
+      color: var(--text-sub);
+      margin-block-start: 3px;
+    }
+
+    /* Quick TOC */
+    .toc {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-block-end: 20px;
+      padding: 12px 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: var(--shadow);
+    }
+
+    .toc a {
+      text-decoration: none;
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--text-sub);
+      padding: 5px 11px;
+      border-radius: 8px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+    }
+
+    .toc a:hover,
+    .toc a:focus-visible {
+      color: var(--accent);
+      border-color: var(--accent-border);
+      background: var(--accent-bg);
+      outline: none;
+    }
+
+    /* Sections */
+    section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px 26px;
+      box-shadow: var(--shadow);
+      margin-block-end: 20px;
+    }
+
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-block-end: 14px;
+    }
+
+    h2 {
+      margin: 0;
+      font-size: 1.18rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    h2 .num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      inline-size: 26px;
+      block-size: 26px;
+      border-radius: 8px;
+      background: var(--accent-bg);
+      color: var(--accent);
+      font-size: 0.85rem;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .track-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    h3 {
+      margin: 18px 0 8px;
+      font-size: 0.98rem;
+    }
+
+    p {
+      margin: 0 0 12px;
+      color: var(--text-sub);
+      font-size: 0.92rem;
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.84em;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 1px 5px;
+      color: var(--text);
+      word-break: break-word;
+    }
+
+    .file-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    /* Callouts & Cards */
+    .callout {
+      border-radius: 12px;
+      padding: 14px 16px;
+      border: 1px solid var(--warn-border);
+      background: var(--warn-bg);
+      color: var(--text);
+      font-size: 0.89rem;
+      margin-block-start: 14px;
+    }
+
+    .callout.ok {
+      border-color: var(--ok-border);
+      background: var(--ok-bg);
+    }
+
+    .callout.purple {
+      border-color: var(--purple-border);
+      background: var(--purple-bg);
+    }
+
+    .callout strong {
+      color: var(--warn);
+    }
+
+    .callout.ok strong {
+      color: var(--ok);
+    }
+
+    .callout.purple strong {
+      color: var(--purple);
+    }
+
+    .card-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 14px;
+      margin-block-start: 14px;
+    }
+
+    .card {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+
+    .card.highlight {
+      border-color: var(--purple-border);
+      background: var(--purple-bg);
+    }
+
+    .card-title {
+      font-weight: 700;
+      font-size: 0.94rem;
+      margin-block-end: 8px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      color: var(--text);
+    }
+
+    .card p {
+      margin: 0 0 8px;
+      font-size: 0.86rem;
+    }
+
+    .card p:last-child {
+      margin-block-end: 0;
+    }
+
+    .meta-line {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-block-start: 8px;
+      padding-block-start: 8px;
+      border-block-start: 1px dashed var(--border);
+    }
+
+    /* SVG diagram */
+    .flow-wrap {
+      overflow-x: auto;
+      padding: 8px 2px;
+      margin-block: 10px 4px;
+    }
+
+    .flow-svg {
+      display: block;
+      inline-size: 100%;
+      min-inline-size: 760px;
+      block-size: auto;
+    }
+
+    /* Responsive tables (Modern Web Guidance) */
+    .table-wrapper {
+      overflow: auto;
+      max-inline-size: 100%;
+      container-type: inline-size;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      margin-block: 12px;
+    }
+
+    .table-wrapper:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    table {
+      inline-size: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 0.86rem;
+    }
+
+    caption {
+      text-align: start;
+      padding: 10px 14px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: var(--surface-alt);
+      border-block-end: 1px solid var(--border);
+    }
+
+    thead {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 2;
+    }
+
+    thead th {
+      background: var(--surface-alt);
+      color: var(--text);
+      font-weight: 700;
+      text-align: start;
+      padding: 11px 12px;
+      border-block-end: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    tbody th,
+    tbody td {
+      padding: 11px 12px;
+      border-block-end: 1px solid var(--border);
+      vertical-align: top;
+      text-align: start;
+    }
+
+    tbody tr:last-child th,
+    tbody tr:last-child td {
+      border-block-end: none;
+    }
+
+    tbody th {
+      font-weight: 600;
+      color: var(--text);
+      background: var(--surface);
+      position: sticky;
+      inset-inline-start: 0;
+      z-index: 1;
+      min-inline-size: 185px;
+    }
+
+    tbody td {
+      color: var(--text-sub);
+    }
+
+    .issue-title {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .issue-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      align-items: center;
+    }
+
+    /* Column labels for responsive stacked cards */
+    .table-audit {
+      --label-2: "涉及文件";
+      --label-3: "加固前触发场景与风险";
+      --label-4: "加固后修复机制";
+    }
+
+    .table-files {
+      --label-2: "所属轨道";
+      --label-3: "变更类型";
+      --label-4: "核心改动与覆盖点";
+    }
+
+    .table-seams {
+      --label-2: "跨轨道边界";
+      --label-3: "验证结论";
+    }
+
+    @container (width < 680px) {
+      .table-wrapper {
+        border: none;
+        overflow: visible;
+      }
+
+      table, thead, tbody, tr, th, td, caption {
+        display: block;
+      }
+
+      caption {
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        margin-block-end: 10px;
+      }
+
+      thead {
+        display: none;
+      }
+
+      tbody tr {
+        margin-block-end: 12px;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        overflow: hidden;
+        background: var(--surface);
+      }
+
+      tbody th {
+        position: sticky;
+        inset-block-start: 0;
+        z-index: 2;
+        background: var(--surface-alt);
+        border-block-end: 1px solid var(--border);
+        min-inline-size: 0;
+      }
+
+      tbody td {
+        border-block-end: 1px dashed var(--border);
+      }
+
+      tbody td:last-child {
+        border-block-end: none;
+      }
+
+      tbody td:nth-child(2)::before {
+        content: var(--label-2) "：";
+        font-weight: 700;
+        color: var(--text);
+        display: block;
+        margin-block-end: 3px;
+      }
+
+      tbody td:nth-child(3)::before {
+        content: var(--label-3) "：";
+        font-weight: 700;
+        color: var(--text);
+        display: block;
+        margin-block-end: 3px;
+      }
+
+      tbody td:nth-child(4)::before {
+        content: var(--label-4) "：";
+        font-weight: 700;
+        color: var(--text);
+        display: block;
+        margin-block-end: 3px;
+      }
+    }
+
+    ul.clean {
+      margin: 8px 0 0;
+      padding-inline-start: 20px;
+      color: var(--text-sub);
+      font-size: 0.9rem;
+    }
+
+    ul.clean li {
+      margin-block-end: 6px;
+    }
+
+    footer {
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.8rem;
+      margin-block-start: 28px;
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header class="hero">
+      <div class="hero-meta">
+        <span class="pill">选推架构深度巡检 · 全链路健壮性加固</span>
+        <span class="pill purple">3 条并行审计轨道 + 独立 Verifier 双轮闭环</span>
+        <span class="pill ok">dart analyze 0 新增问题 · 228/228 测试全绿</span>
+        <span class="pill">2026-12-31</span>
+      </div>
+      <h1>选推（BiliFeed）架构深度巡检与健壮性加固说明</h1>
+      <p class="hero-desc">
+        本次巡检采用「<strong>3 条并行专职审计轨道（调度防风控 / 持久化与缓存 / UI 生命周期与过滤引擎）+ 独立只读 Verifier 跨轨道接合面复核</strong>」机制，
+        历经两轮修复闭环，系统性消除了选推模块在<strong>WAF 412/429 风控穿透、异步撤单状态污染、磁盘/Hive 并发竞态、WebDAV 备份恢复脏缓存、KeepAlive 控制器提前释放崩溃与布尔语法边界误判</strong>等核心隐患，
+        累计闭环修复 <strong>37 项 P0/P1/P2 架构缺陷</strong>与 <strong>1 项测试隔离隐患</strong>，改动覆盖 <strong>17 个 <code>lib/</code> 源码文件</strong>与 <strong>10 个 <code>test/</code> 测试文件</strong>。
+      </p>
+
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="kpi-label">已闭环修复缺陷（含第 2 轮拦截）</div>
+          <div class="kpi-value">37 项（5 P0 · 20 P1 · 12 P2）</div>
+          <div class="kpi-sub">轨道一 11 项 · 轨道二 13 项 · 轨道三 13 项</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">代码与测试变更覆盖</div>
+          <div class="kpi-value">27 个 Dart 文件</div>
+          <div class="kpi-sub">17 个 lib/ 修改 + 9 个 test/ 修改 + 1 个 test/ 新增</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">静态分析（dart analyze）</div>
+          <div class="kpi-value ok">0 错误 · 0 警告 · 0 新增提示</div>
+          <div class="kpi-sub">全部 27 个修改/新增文件通过零回归检查</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">全量自动化回归测试</div>
+          <div class="kpi-value ok">228 / 228 全绿</div>
+          <div class="kpi-sub">test/bili_feed/ 214 项 + filter_engine_22 14 项</div>
+        </div>
+      </div>
+    </header>
+
+    <nav class="toc" aria-label="章节导航">
+      <a href="#arch-overview">1. 巡检架构与闭环流程</a>
+      <a href="#round2-catches">2. 独立 Verifier 第 2 轮拦截亮点</a>
+      <a href="#track-1">3. 轨道一：调度、并发、防风控与状态机</a>
+      <a href="#track-2">4. 轨道二：缓存、持久化、同步与 UP 主空间</a>
+      <a href="#track-3">5. 轨道三：UI 生命周期、KeepAlive 与过滤引擎</a>
+      <a href="#seams-roadmap">6. 跨轨道接合面审计与后续观察</a>
+      <a href="#file-matrix">7. 文件变更矩阵与验证记录</a>
+    </nav>
+
+    <!-- Section 1: Architecture & Closure Flow -->
+    <section id="arch-overview">
+      <div class="section-head">
+        <h2><span class="num">1</span>巡检架构与双轮验证闭环</h2>
+        <div class="track-badges">
+          <span class="pill">文件独占切分 · 零冲突并行</span>
+          <span class="pill purple">Round-1 修复 → Verifier 复核 → Round-2 精修</span>
+        </div>
+      </div>
+      <p>
+        为避免并发改写同一文件引入隐性冲突，本次深度巡检按架构职责将选推链路切分为 3 条独占文件的加固轨道，
+        每条轨道在完成首轮深度审计与定向修复后，由不参与编码的<strong>独立只读 Verifier</strong>统一审查跨轨道接合面（Seam）并执行全量 <code>dart analyze</code> 与 <code>flutter test</code>，
+        最终捕获并闭环了 3 处隐藏在异步时序与测试隔离层的深水区问题。
+      </p>
+
+      <div class="flow-wrap" tabindex="0" role="region" aria-label="三轨并行巡检与双轮验证闭环架构图">
+        <svg class="flow-svg" viewBox="0 0 980 286" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="展示三条并行审计轨道如何通过跨轨道接合面汇入独立 Verifier，并经由第二轮拦截修复达成 228/228 全绿闭环">
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor" />
+            </marker>
+          </defs>
+
+          <!-- Track 1 -->
+          <rect x="14" y="16" width="276" height="74" rx="12" fill="var(--surface-alt)" stroke="var(--err-border)" stroke-width="1.5" />
+          <text x="28" y="38" font-size="13" font-weight="700" fill="var(--text)">轨道一 · 调度 / 并发 / 防风控 / 状态机</text>
+          <text x="28" y="57" font-size="11.5" fill="var(--text-sub)">Scheduler · Allocator · Controller · Home · SearchHttp</text>
+          <text x="28" y="75" font-size="11" font-weight="600" fill="var(--err)">3 P0 · 7 P1 · 1 P2（含 R2 onReload 屏障）</text>
+
+          <!-- Track 2 -->
+          <rect x="14" y="106" width="276" height="74" rx="12" fill="var(--surface-alt)" stroke="var(--warn-border)" stroke-width="1.5" />
+          <text x="28" y="128" font-size="13" font-weight="700" fill="var(--text)">轨道二 · 缓存 / 持久化 / 同步 / UP 空间</text>
+          <text x="28" y="147" font-size="11.5" fill="var(--text-sub)">CacheStore · Storage · Sync · Export · UpSpace</text>
+          <text x="28" y="165" font-size="11" font-weight="600" fill="var(--warn)">1 P0 · 7 P1 · 5 P2（含 R2 同步删盘屏障）</text>
+
+          <!-- Track 3 -->
+          <rect x="14" y="196" width="276" height="74" rx="12" fill="var(--surface-alt)" stroke="var(--accent-border)" stroke-width="1.5" />
+          <text x="28" y="218" font-size="13" font-weight="700" fill="var(--text)">轨道三 · UI 生命周期 / KeepAlive / 过滤</text>
+          <text x="28" y="237" font-size="11.5" fill="var(--text-sub)">View · Channels · Setting · FilterEngine · Dialog</text>
+          <text x="28" y="255" font-size="11" font-weight="600" fill="var(--accent)">1 P0 · 6 P1 · 6 P2（全量 UI 行为与语义对齐）</text>
+
+          <!-- Arrows to Seam Hub -->
+          <g stroke="var(--text-muted)" stroke-width="1.5" fill="none" style="color: var(--text-muted);">
+            <path d="M 290 53 L 342 126" marker-end="url(#arrow)" />
+            <path d="M 290 143 L 342 143" marker-end="url(#arrow)" />
+            <path d="M 290 233 L 342 160" marker-end="url(#arrow)" />
+          </g>
+
+          <!-- Seam Hub -->
+          <rect x="348" y="54" width="224" height="178" rx="14" fill="var(--surface-alt)" stroke="var(--border)" stroke-width="1.5" />
+          <text x="364" y="79" font-size="13" font-weight="700" fill="var(--text)">5 处跨轨道核心接合面</text>
+          <text x="364" y="102" font-size="11.2" fill="var(--text-sub)">1. HomeController 帧后清理 ↔ 频道开关</text>
+          <text x="364" y="124" font-size="11.2" fill="var(--text-sub)">2. removeVideoItem ↔ 列表移除回调</text>
+          <text x="364" y="146" font-size="11.2" fill="var(--text-sub)">3. 同步删盘屏障 ↔ Sync / onReload</text>
+          <text x="364" y="168" font-size="11.2" fill="var(--text-sub)">4. 单频道导入字段 ↔ 设置页与控制器</text>
+          <text x="364" y="190" font-size="11.2" fill="var(--text-sub)">5. 412/429 透传 ↔ 调度器冷却熔断</text>
+          <text x="364" y="216" font-size="11" font-weight="600" fill="var(--accent)">跨文件契约逐项对齐</text>
+
+          <!-- Arrow to Verifier -->
+          <g stroke="var(--purple)" stroke-width="1.8" fill="none" style="color: var(--purple);">
+            <path d="M 572 143 L 614 143" marker-end="url(#arrow)" />
+          </g>
+
+          <!-- Independent Verifier -->
+          <rect x="620" y="34" width="166" height="218" rx="14" fill="var(--purple-bg)" stroke="var(--purple-border)" stroke-width="1.5" />
+          <text x="634" y="59" font-size="13" font-weight="700" fill="var(--purple)">独立只读 Verifier</text>
+          <text x="634" y="80" font-size="11.2" fill="var(--text)">Round-1 拦截 3 项：</text>
+          <text x="634" y="102" font-size="11" fill="var(--text-sub)">• clearLastFeedItems</text>
+          <text x="634" y="118" font-size="11" fill="var(--text-sub)">  同步删盘屏障竞态</text>
+          <text x="634" y="138" font-size="11" fill="var(--text-sub)">• onReload 未 await</text>
+          <text x="634" y="154" font-size="11" fill="var(--text-sub)">  缺 epoch/closed 守卫</text>
+          <text x="634" y="174" font-size="11" fill="var(--text-sub)">• capsule 测试磁盘隔离</text>
+          <text x="634" y="190" font-size="11" fill="var(--text-sub)">  与 hydration 竞态</text>
+          <text x="634" y="232" font-size="11" font-weight="700" fill="var(--purple)">第 2 轮定向返修 &amp; 复检</text>
+
+          <!-- Arrow to Final Gate -->
+          <g stroke="var(--ok)" stroke-width="1.8" fill="none" style="color: var(--ok);">
+            <path d="M 786 143 L 822 143" marker-end="url(#arrow)" />
+          </g>
+
+          <!-- Final Gate -->
+          <rect x="828" y="64" width="138" height="158" rx="14" fill="var(--ok-bg)" stroke="var(--ok-border)" stroke-width="1.5" />
+          <text x="844" y="92" font-size="13" font-weight="700" fill="var(--ok)">最终签收通过</text>
+          <text x="844" y="118" font-size="11.5" font-weight="600" fill="var(--text)">dart analyze</text>
+          <text x="844" y="136" font-size="11" fill="var(--ok)">0 错误 / 0 新增提示</text>
+          <text x="844" y="164" font-size="11.5" font-weight="600" fill="var(--text)">flutter test</text>
+          <text x="844" y="182" font-size="11" fill="var(--ok)">228 / 228 全绿</text>
+          <text x="844" y="206" font-size="10.5" fill="var(--text-sub)">27 个 Dart 文件闭环</text>
+        </svg>
+      </div>
+    </section>
+
+    <!-- Section 2: Round-2 Verifier Catches -->
+    <section id="round2-catches">
+      <div class="section-head">
+        <h2><span class="num">2</span>独立验证官（Verifier）第二轮拦截亮点</h2>
+        <div class="track-badges">
+          <span class="sev sev-r2">Round-2 关键拦截 · 3 项全闭环</span>
+        </div>
+      </div>
+      <p>
+        首轮三轨修复完成后，独立只读 Verifier 在通读全量 Diff 与执行跨包回归测试时，精准捕获了 2 处容易被单测漏掉的<strong>异步屏障竞态</strong>和 1 处因磁盘水合同步化暴露出来的<strong>测试环境隔离漏洞</strong>，
+        驱动对应轨道完成第 2 轮精修后全部一次性通过验证。
+      </p>
+
+      <div class="card-grid">
+        <article class="card highlight">
+          <div class="card-title">
+            <span>① <code>clearLastFeedItems</code> / <code>deleteChannelData</code> 同步删盘屏障</span>
+            <span class="sev sev-r2">R2 · P1</span>
+          </div>
+          <p>
+            <strong>拦截根因：</strong>此前在 <code>BiliFeedStorage.clearLastFeedItems()</code> 与 <code>deleteChannelData()</code> 中，
+            先连续 <code>await</code> 2~3 次 Hive 键删除，最后才调用 <code>BiliFeedCacheStore.instance.delete(channelId)</code>。
+            当上层（如退出设置页清理被逐出频道缓存）以 <code>unawaited(...)</code> 触发时，并发的 <code>load()</code> 或 <code>scheduleSave()</code> 可在 Hive 异步间隙穿透，读到尚未入队删除的旧磁盘文件。
+          </p>
+          <p>
+            <strong>第 2 轮闭环：</strong>镜像 <code>clearAllLastFeedItems()</code> 策略，在首个 Hive <code>delete()</code> 之前<strong>同步启动</strong>
+            <code>final deleteDiskFuture = BiliFeedCacheStore.instance.delete(channelId);</code>，使磁盘删除屏障立即进入 <code>_writeQueues[key]</code>，并在末尾统一 <code>await deleteDiskFuture</code>；同时补充了并发 <code>clearLastFeedItems</code> vs <code>load</code> 屏障回归测试。
+          </p>
+          <div class="meta-line">
+            涉及：<code>lib/bili_feed/model/bili_feed_rule.dart</code> · <code>test/bili_feed/bili_feed_cache_store_test.dart</code>
+          </div>
+        </article>
+
+        <article class="card highlight">
+          <div class="card-title">
+            <span>② <code>onReload()</code> 异步 <code>await</code> 与 <code>epoch</code> / <code>isClosed</code> 护栏</span>
+            <span class="sev sev-r2">R2 · P1</span>
+          </div>
+          <p>
+            <strong>拦截根因：</strong>轨道一首轮在 <code>onReload()</code> 中使用 <code>unawaited(BiliFeedStorage.clearLastFeedItems(channelId: channelId))</code> 清理旧缓存。
+            若紧随其后的 <code>onLoadMore(force: true)</code> 极快返回并写盘，慢半拍的旧 <code>clearLastFeedItems</code> 可能后发先至，反手将刚刚重载成功的新缓存误清空。
+          </p>
+          <p>
+            <strong>第 2 轮闭环：</strong>在同步状态复位后捕获 <code>final int epoch = _requestEpoch;</code>，严格 <code>await BiliFeedStorage.clearLastFeedItems(channelId: channelId)</code>，
+            并在 <code>clearLastFeedItems</code> 与 <code>updateRulePages</code> 两个异步点之后均增加 <code>if (epoch != _requestEpoch || isClosed) return;</code> 守卫，彻底杜绝乱序回写或已销毁控制器继续拉取。
+          </p>
+          <div class="meta-line">
+            涉及：<code>lib/bili_feed/page/bili_feed_controller.dart</code>
+          </div>
+        </article>
+
+        <article class="card highlight">
+          <div class="card-title">
+            <span>③ <code>bili_feed_capsule_refresh_test.dart</code> 磁盘缓存隔离与水合等待</span>
+            <span class="sev sev-r2">R2 · 测试隔离</span>
+          </div>
+          <p>
+            <strong>拦截根因：</strong>轨道一修复了冷启磁盘水合竞态（<code>onRefresh</code>/<code>onLoadMore</code>/<code>onCapsuleRefreshTap</code> 入口统一 <code>await _awaitPendingDiskHydration()</code>）后，
+            原本未隔离目录的 <code>bili_feed_capsule_refresh_test.dart</code> 在 <code>onInit()</code> 中打到真实 <code>getApplicationSupportDirectory()</code> 且未等待水合完成，导致 3 个用例断言抢跑失败并遗留未完成的调度器任务，进而让第 4 个用例超时 30s（223/227）。
+          </p>
+          <p>
+            <strong>第 2 轮闭环：</strong>在 <code>setUpAll</code> 中将 <code>BiliFeedCacheStore.instance.debugDirectoryProvider</code> 重定向至隔离临时目录（<code>tearDownAll</code> 调用 <code>resetForTest()</code> 复原），
+            并在 <code>createSeededController()</code> 内 <code>await controller.debugDiskHydrationFuture</code>，4 项失败用例立即恢复 <strong>9/9 全绿</strong>。
+          </p>
+          <div class="meta-line">
+            涉及：<code>test/bili_feed/bili_feed_capsule_refresh_test.dart</code>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Section 3: Track 1 -->
+    <section id="track-1">
+      <div class="section-head">
+        <h2><span class="num">3</span>轨道一：调度、并发、防风控与状态机（Track 1）</h2>
+        <div class="track-badges">
+          <span class="sev sev-p0">3 P0</span>
+          <span class="sev sev-p1">7 P1</span>
+          <span class="sev sev-p2">1 P2</span>
+        </div>
+      </div>
+      <p>
+        聚焦请求全局单并发调度器、配额分配器、<code>BiliFeedController</code> 状态机、搜索网络错误码透传以及 <code>HomeController</code> Tab 生命周期，重点消除风控漏熔断、撤单丢数据、时钟回拨死锁与跨帧对象泄漏。
+      </p>
+
+      <div tabindex="0" role="region" aria-labelledby="t1-caption" class="table-wrapper">
+        <table class="table-audit">
+          <caption id="t1-caption">轨道一（sched-auditor）已闭环加固清单（共 11 项，含 Round-2 修复 1 项）</caption>
+          <thead>
+            <tr>
+              <th>缺陷项与级别</th>
+              <th>涉及文件</th>
+              <th>加固前触发场景与风险</th>
+              <th>加固后修复机制</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p0">P0</span></div>
+                  <span>HTTP 412 / 429 WAF 响应未触发风控冷却与批量熔断</span>
+                </div>
+              </th>
+              <td>
+                <div class="file-list">
+                  <code>lib/http/search.dart</code>
+                  <code>lib/bili_feed/page/bili_feed_controller.dart</code>
+                </div>
+              </td>
+              <td>B 站 WAF 返回 HTTP 412/429 时，<code>Request</code> 剥离业务 <code>code</code> 并改写为通用文案，仅将状态码留在 <code>res.statusCode</code>；<code>SearchHttp.searchByType</code> 丢失该状态码，导致 <code>isRiskControlError</code> 恒判 <code>false</code>，单批继续撞墙 8 次且全局不冷却。</td>
+              <td>在 <code>SearchHttp.searchByType</code> 中把 <code>res.statusCode</code> 回退透传至 <code>Error(..., code: ...)</code>；<code>_KeywordWorker.isRiskControlError</code> 显式识别 <code>412</code> / <code>429</code> / <code>-352</code> / <code>-509</code> / <code>-412</code> 错误码及 <code>'429'</code> 文本，即时熔断并触发全局冷却。</td>
+            </tr>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p0">P0</span></div>
+                  <span>Step 5b 中途切离撤单或异常致视频永久丢失并污染去重集</span>
+                </div>
+              </th>
+              <td><code>lib/bili_feed/page/bili_feed_controller.dart</code></td>
+              <td><code>onLoadMore</code> 在 Step 4/5a 提前出队 1~14 条视频并立即写入 <code>worker.deliveredIds</code> 与 <code>_globalSeenIds</code>；进入 Step 5b 补抓时若用户切 Tab 触发 <code>cancelPendingOnTabInactive()</code> 或抛出异常，直接 <code>return []</code> 且无快照回滚，已出队视频永久蒸发且被去重集永久拉黑。</td>
+              <td>将 Step 4/5a/5b 抽取的视频先暂存在本地 staged 列表中，仅在整批成功定稿后才批量提交至 <code>_globalSeenIds</code> 与 <code>worker.deliveredIds</code>；若中途取消或异常，按 FIFO 原序回插到对应 <code>worker.buffer</code> 队头，实现零丢失撤单。</td>
+            </tr>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p0">P0</span></div>
+                  <span><code>HomeController</code> 误覆写 <code>dispose()</code> 致监听与 <code>TabController</code> 永久泄漏</span>
+                </div>
+              </th>
+              <td><code>lib/pages/home/controller.dart</code></td>
+              <td>GetX 控制器销毁仅调用 <code>onClose()</code> 而不触发 <code>dispose()</code>，导致 <code>BiliRouteHistoryObserver</code> 根页返回监听、调度器前台频道标记、<code>tabController</code>、<code>_staleTabControllers</code> 与 <code>_emptyScrollController</code> 永远不释放。</td>
+              <td>将 <code>@override void dispose()</code> 更正为 <code>@override void onClose()</code> 并调用 <code>super.onClose()</code>，确保控制器销毁时全部监听器、控制器与前台通道状态完整回收。</td>
+            </tr>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p1">P1</span></div>
+                  <span>风控冷却期内胶囊刷新/重载卡死旋转态并误清 Worker</span>
+                </div>
+              </th>
+              <td><code>lib/bili_feed/page/bili_feed_controller.dart</code></td>
+              <td>处于风控冷却期时，<code>onCapsuleRefreshTap</code> / <code>onCapsuleReload</code> / <code>onRefreshFromFirstPage</code> 先置位 <code>isCapsuleRefreshing = true</code> 并清空全部 Worker 页码与缓存，随后在 <code>onRefresh</code>/<code>onLoadMore</code> 进入 <code>try/finally</code> 前提前返回，导致顶部转圈永久卡死、快照泄漏且状态已被破坏。</td>
+              <td>在改动任何 Worker 状态或置位 <code>isCapsuleRefreshing = true</code> 前先前置校验 <code>isInRiskControlCooldown</code>；同时在 <code>onRefresh</code> / <code>onLoadMore</code> 的所有早退路径保证执行 <code>fromCapsule</code> 清理收尾。</td>
+            </tr>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p1">P1</span></div>
+                  <span><code>_syncRulesIncrementally()</code> 并发销毁 Worker（UAF）且漏触发冷却</span>
+                </div>
+              </th>
+              <td><code>lib/bili_feed/page/bili_feed_controller.dart</code></td>
+              <td>在途拉取未结束时编辑规则返回，<code>_syncRulesIncrementally()</code> 未递增 <code>_requestEpoch</code> 或撤单就直接 <code>oldW.dispose()</code>，旧请求继续操作已释放 Worker 并把已删规则视频写回列表；且增量同步撞风控时未调用 <code>tripRiskControlCooldown()</code>、冷却中止时未刷新 <code>loadingState</code>。</td>
+              <td>入口先递增 <code>_requestEpoch</code>、调用 <code>cancelChannel(channelId)</code> 并复位 loading/capsule 状态再释放旧 Worker；剔除已删规则后立即发射 <code>loadingState</code> 与落盘；增量同步遇风控错误同步触发全局冷却。</td>
+            </tr>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p1">P1</span></div>
+                  <span><code>_hydrateFromDiskCache()</code> 与早期刷新/加载竞态截断 >100 条缓存</span>
+                </div>
+              </th>
+              <td><code>lib/bili_feed/page/bili_feed_controller.dart</code></td>
+              <td>冷启先展示 Hive 的 100 条缓存并异步水合磁盘完整缓存；若水合完成前用户下拉刷新或触底加载，水合因 <code>_isLoading == true</code> 跳过 101..N 条并仍直接覆写 <code>worker.buffer</code>，随后落盘把磁盘缓存永久截断至 100+15 条；过期重置亦未 <code>await</code>。</td>
+              <td>在 <code>onRefresh</code> / <code>onLoadMore</code> / <code>onCapsuleRefreshTap</code> / <code>onRefreshFromFirstPage</code> 入口统一 <code>await _awaitPendingDiskHydration()</code>（带完成快路径）；<code>_applyDiskBuffers</code> 增加 <code>!_isLoading &amp;&amp; initEpoch == _requestEpoch</code> 门控；过期清理与页码重置均 <code>await</code> 后再触发自动加载。</td>
+            </tr>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p1">P1</span></div>
+                  <span>系统时钟回拨致调度器长期死锁，异常请求绕过节流</span>
+                </div>
+              </th>
+              <td>
+                <div class="file-list">
+                  <code>lib/bili_feed/core/bili_feed_request_scheduler.dart</code>
+                  <code>lib/bili_feed/page/bili_feed_controller.dart</code>
+                </div>
+              </td>
+              <td>NTP 或手动回拨系统时钟会使 <code>elapsed</code> 为负、<code>remaining</code> 放大数分钟甚至数小时，锁死全局单并发队列；此外请求抛异常时跳过 <code>markNetworkRequestCompleted</code>，<code>??</code> 回退到更早的旧完成时间，引发 0ms 无节流突发。</td>
+              <td>将负 <code>elapsed</code> 钳位至 <code>Duration.zero</code>，并对 <code>remainingCooldown</code> 施加最大冷却上限；<code>waitBeforeNextRequest</code> 选取 <code>max(_lastNetworkRequestCompletedAt, _lastNetworkRequestAt)</code>；在调用方将 <code>markNetworkRequestCompleted</code> 纳入 <code>try/finally</code>。</td>
+            </tr>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p1">P1</span></div>
+                  <span>连续重建 Tab 窗口内误释放仍挂在视图上的 <code>TabController</code></span>
+                </div>
+              </th>
+              <td><code>lib/pages/home/controller.dart</code></td>
+              <td>帧 N 的 <code>HomePage.build()</code> 排入帧后销毁 <code>[TC_1]</code>；若帧后回调触发前再次发生 <code>_applyReloadTabs()</code> 将当前挂载中的 <code>TC_2</code> 推入 <code>_staleTabControllers</code>，回调会连同 <code>TC_2</code> 一起释放，抛出 <code>TabController was used after being disposed</code>。</td>
+              <td>在 <code>scheduleDisposeStaleTabControllers()</code> 同步截取快照并立即清空原列表，帧后回调仅销毁本次快照中的已退役实例，杜绝误伤仍在树上的 <code>TC_2</code>。</td>
+            </tr>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p1">P1</span></div>
+                  <span>持续报错规则永久饥饿健康规则，耗尽规则浪费 Step-3 配额</span>
+                </div>
+              </th>
+              <td>
+                <div class="file-list">
+                  <code>lib/bili_feed/core/bili_feed_batch_allocator.dart</code>
+                  <code>lib/bili_feed/page/bili_feed_controller.dart</code>
+                </div>
+              </td>
+              <td>多规则频道中若 ≥5 条规则（如已封禁 UP 主）持续报错停在 <code>page == 1</code>，排序器每轮都优先选中它们，彻底饿死页码更深的健康规则；当剩余未耗尽规则少于 <code>activeCount</code> 时，仍将配额分给已耗尽规则导致首屏欠满。</td>
+              <td>在 <code>allocateFeedQuotas</code> 中按非耗尽规则数动态封顶 <code>activeCount</code>（全部耗尽则返回全 0），并引入可选 <code>ruleErrorStreaks</code> 参数降权连续报错规则；Controller 维护 <code>consecutiveErrors</code>（成功清零、风控错误不计入）透传分配器。</td>
+            </tr>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p1">P1</span><span class="sev sev-r2">R2</span></div>
+                  <span><code>onReload()</code> 未等待旧缓存清理完成且缺 epoch/isClosed 守卫</span>
+                </div>
+              </th>
+              <td><code>lib/bili_feed/page/bili_feed_controller.dart</code></td>
+              <td><code>unawaited(clearLastFeedItems)</code> 与紧随其后的快速 <code>onLoadMore(force: true)</code> 形成写删竞争，旧清理可能反向擦除刚重载成功的新数据；异步等待期间若频道再次被刷新或销毁，缺少代次中断。</td>
+              <td>捕获 <code>final int epoch = _requestEpoch</code>，先 <code>await BiliFeedStorage.clearLastFeedItems(channelId: channelId)</code>，并在 <code>clearLastFeedItems</code> 与 <code>updateRulePages</code> 后均执行 <code>if (epoch != _requestEpoch || isClosed) return;</code> 守卫。</td>
+            </tr>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p2">P2</span></div>
+                  <span><code>cancelPending()</code> 误递增正在执行的活跃频道取消代次</span>
+                </div>
+              </th>
+              <td><code>lib/bili_feed/core/bili_feed_request_scheduler.dart</code></td>
+              <td>活跃频道出队执行期间若同频道又有新任务排队，触发 <code>cancelPending()</code> 会误递增 <code>_cancelGenerations[_activeChannelId]</code> 并唤醒其休眠，违背「仅取消排队任务」的契约并打断活跃频道的局部结果。</td>
+              <td>在 <code>cancelPending()</code> 中显式跳过对 <code>_activeChannelId</code> 的取消代次递增与休眠唤醒，严格保持正在执行中的活跃频道不受排队清理误伤。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Section 4: Track 2 -->
+    <section id="track-2">
+      <div class="section-head">
+        <h2><span class="num">4</span>轨道二：缓存、持久化、同步、导入导出与 UP 主空间（Track 2）</h2>
+        <div class="track-badges">
+          <span class="sev sev-p0">1 P0</span>
+          <span class="sev sev-p1">7 P1</span>
+          <span class="sev sev-p2">5 P2</span>
+        </div>
+      </div>
+      <p>
+        聚焦 <code>BiliFeedCacheStore</code> 原子磁盘读写队列、Hive <code>BiliFeedStorage</code> 迁移与导入导出、WebDAV 全量恢复同步、视频导出文件名安全及 UP 主空间 gRPC 抓取边界，彻底治理脏缓存残留、队列泄漏与数据静默丢失。
+      </p>
+
+      <div tabindex="0" role="region" aria-labelledby="t2-caption" class="table-wrapper">
+        <table class="table-audit">
+          <caption id="t2-caption">轨道二（cache-auditor）已闭环加固清单（共 13 项，含 Round-2 修复 1 项）</caption>
+          <thead>
+            <tr>
+              <th>缺陷项与级别</th>
+              <th>涉及文件</th>
+              <th>加固前触发场景与风险</th>
+              <th>加固后修复机制</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p0">P0</span></div>
+                  <span>WebDAV / 备份恢复时同指纹换规则缓存不失效，异指纹反误清同步页码</span>
+                </div>
+              </th>
+              <td>
+                <div class="file-list">
+                  <code>lib/bili_feed/core/bili_custom_sync.dart</code>
+                  <code>lib/bili_feed/model/bili_feed_rule.dart</code>
+                  <code>lib/bili_feed/page/bili_feed_controller.dart</code>
+                </div>
+              </td>
+              <td><code>configFingerprint</code> 不包含规则词本身：备份恢复若仅变更规则，<code>isLastFeedCacheStale()</code> 误判为新鲜导致旧视频长期残留；反之若指纹不同，<code>unawaited(resetRulePages)</code> 又会因本机旧缓存而把备份里同步过来的 <code>currentPage</code> 强行归零。</td>
+              <td>新增 <code>BiliFeedStorage.clearAllLastFeedItems()</code>（同步启动 <code>BiliFeedCacheStore.clearAll()</code> 屏障再清理全部 <code>curatedFeedLastData*</code> Hive 键）；全量恢复时无条件清理所有频道旧缓存（含已删除频道），同时完整保留备份恢复出的 <code>currentPage</code>；同步更新回归用例。</td>
+            </tr>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p1">P1</span></div>
+                  <span><code>BiliFeedCacheStore._writeQueues</code> 永久内存泄漏（<code>identical</code> 恒假）</span>
+                </div>
+              </th>
+              <td><code>lib/bili_feed/core/bili_feed_cache_store.dart</code></td>
+              <td><code>_writeQueues[id] = next.whenComplete(...)</code> 中 <code>whenComplete</code> 返回新的包装 <code>Future</code>，导致回调内 <code>identical(_writeQueues[id], next)</code> 永远为 <code>false</code>，已完成任务永远无法移出映射表并在每次 <code>flushAll()</code> 被反复遍历。</td>
+              <td>在 <code>_flushByKey()</code> 与 <code>delete()</code> 中使用 <code>late final Future&lt;void&gt; queued;</code> 捕获最终链式 <code>Future</code>，并在 <code>whenComplete</code> 中比对 <code>identical(_writeQueues[key], queued)</code>，确保完成后及时释放条目。</td>
+            </tr>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p1">P1</span></div>
+                  <span><code>BiliFeedCacheStore.load()</code> 与在途写盘 / 删盘 / 全清并发竞态</span>
+                </div>
+              </th>
+              <td><code>lib/bili_feed/core/bili_feed_cache_store.dart</code></td>
+              <td><code>flushChannel()</code> 与 <code>delete()</code> 先同步移出 <code>_pendingSaves</code> 再排队异步磁盘 I/O，而 <code>load()</code> 未等待 <code>_writeQueues</code>，并发读盘会读到未删除的旧文件或撞上 Windows 删旧改名间隙返回 <code>null</code>。</td>
+              <td>在 <code>load()</code> 中引入循环等待屏障，依次 <code>await</code> 在途的 <code>_clearAllFuture</code> 与 <code>_writeQueues[key]</code>，并在每次等待结束后重新检查 <code>_pendingSaves[key]</code> 再读取磁盘。</td>
+            </tr>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p1">P1</span></div>
+                  <span>备份恢复、全量导入与删除频道时孤儿缓存残留及删后回写复活</span>
+                </div>
+              </th>
+              <td>
+                <div class="file-list">
+                  <code>lib/bili_feed/core/bili_feed_cache_store.dart</code>
+                  <code>lib/bili_feed/model/bili_feed_rule.dart</code>
+                  <code>lib/bili_feed/core/bili_custom_sync.dart</code>
+                  <code>lib/bili_feed/page/bili_feed_channels_view.dart</code>
+                </div>
+              </td>
+              <td>备份恢复与 <code>importAllChannelsData()</code> 未清理被移除频道的磁盘缓存和 Hive 键；频道管理页删除频道时在撤单前先删数据，导致在途请求随后又把缓存写回磁盘复活。</td>
+              <td>为 <code>BiliFeedCacheStore</code> 新增 <code>clearAll()</code> 与 <code>pruneExcept(validChannelIds)</code>；将旧频道孤儿 Hive 键与磁盘文件清理内聚进 <code>importAllChannelsData()</code>；频道删除时先执行 <code>cancelChannel(target.id)</code> 再执行数据清理。</td>
+            </tr>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p1">P1</span></div>
+                  <span>单频道导出/导入静默丢弃 <code>useFilterSyntax</code> 与 <code>onlyCuratedQuality</code></span>
+                </div>
+              </th>
+              <td>
+                <div class="file-list">
+                  <code>lib/bili_feed/model/bili_feed_rule.dart</code>
+                  <code>lib/bili_feed/page/bili_feed_setting_view.dart</code>
+                </div>
+              </td>
+              <td>导出 JSON 包含两个频道级开关，但 <code>parseSingleChannelData()</code> 与 <code>importSingleChannelData()</code> 均未读取和持久化，且未重置导入规则页码，导致单频道导出再导入后开关静默重置。</td>
+              <td>在解析与导入逻辑中补齐可选字段 <code>useFilterSyntax</code> 与 <code>onlyCuratedQuality</code> 的读取与落盘，导入规则统一重置 <code>currentPage = 1</code>，并在设置页同步刷新本地状态与在线控制器。</td>
+            </tr>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p1">P1</span></div>
+                  <span>「导入全部频道」误导入旧规则数组或空对象时清空全部现有频道</span>
+                </div>
+              </th>
+              <td><code>lib/bili_feed/model/bili_feed_rule.dart</code></td>
+              <td>当用户误把旧版单频道规则数组（如 <code>[{"id":"1","keyword":"Flutter"}]</code>）或 <code>[{}]</code> 传入全量频道导入时，回退逻辑会伪造出名为「选推」的空频道并覆盖清理所有真实频道。</td>
+              <td>加固 <code>importAllChannelsData()</code> Schema 校验：要求元素具备合法 <code>channel</code> 结构或明确频道字段且不得为纯规则对象（含 <code>keyword</code> 而无 <code>channel</code>/<code>rules</code>），非法输入直接报错拦截、绝不破坏现有数据。</td>
+            </tr>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p1">P1</span></div>
+                  <span><code>default</code> 频道无版本门控迁移每次读取反复改写/复活用户规则</span>
+                </div>
+              </th>
+              <td><code>lib/bili_feed/model/bili_feed_rule.dart</code></td>
+              <td>每次读取 <code>default</code> 规则都无条件执行历史迁移：手动添加「八极拳」会被删除、清空所有规则会立刻复活 3 条默认规则；且先将「TED演讲」改为「TED」导致后续旧预设比对成为不可达死代码。</td>
+              <td>引入持久化迁移版本键 <code>_defaultRulesMigrationVersionKey</code> 门控历史迁移仅执行一次；调整迁移顺序先匹配 <code>oldDefaults</code>/<code>previousDefaults</code>/<code>v4Defaults</code> 再替换；严格区分 Hive 键缺失（<code>null</code>）与用户显式清空（<code>[]</code>），不再复活已清空规则。</td>
+            </tr>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p1">P1</span><span class="sev sev-r2">R2</span></div>
+                  <span><code>clearLastFeedItems</code> / <code>deleteChannelData</code> 存在删盘前并发穿透窗口</span>
+                </div>
+              </th>
+              <td><code>lib/bili_feed/model/bili_feed_rule.dart</code></td>
+              <td>先 <code>await</code> Hive 键删除再调用 <code>BiliFeedCacheStore.instance.delete(channelId)</code>，<code>unawaited</code> 调用场景下并发 <code>load()</code> 或 <code>scheduleSave()</code> 可在异步间隙抢先读写旧文件。</td>
+              <td>在首个 Hive <code>delete()</code> 前同步启动 <code>final deleteDiskFuture = BiliFeedCacheStore.instance.delete(channelId);</code> 使写队列屏障即时生效，末尾再统一 <code>await deleteDiskFuture</code>。</td>
+            </tr>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p2">P2</span></div>
+                  <span>非 ASCII / 特殊字符频道 ID 文件名碰撞与孤儿 <code>.tmp</code> 残留</span>
+                </div>
+              </th>
+              <td><code>lib/bili_feed/core/bili_feed_cache_store.dart</code></td>
+              <td>如 <code>'科技'</code> 与 <code>'音乐'</code>、<code>'ch/1'</code> 与 <code>'ch:1'</code> 会被清洗成相同文件名（<code>__.json</code> / <code>ch_1.json</code>），而内存队列按原始 ID 分桶导致跨频道互覆；原子写异常时未清理临时文件。</td>
+              <td>当清洗改变原始 <code>channelId</code> 时追加确定性 FNV-1a 32-bit 十六进制哈希后缀（纯 ASCII 频道名保持原样兼容），全部内部 Map 统一按安全文件名索引，并使用唯一临时文件名及异常 <code>catch</code> 自动删孤儿 <code>.tmp</code>。</td>
+            </tr>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p2">P2</span></div>
+                  <span>无指纹旧缓存漏判筛选条件与语法开关变更</span>
+                </div>
+              </th>
+              <td><code>lib/bili_feed/model/bili_feed_rule.dart</code></td>
+              <td>当 <code>savedFingerprint == null</code> 时仅检查末尾是否为 <code>|sort:totalrank</code>，即使关闭了 <code>useFilterSyntax</code> 或启用了时间/时长/分区筛选也会误判缓存新鲜。</td>
+              <td>将无指纹旧缓存判定收紧为与精确默认关键词指纹 <code>_defaultKeywordConfigFingerprint</code> 比对，任意筛选或语法开关偏离默认值均可靠触发失效。</td>
+            </tr>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p2">P2</span></div>
+                  <span>严格类型强转致单条脏缓存摧毁冷启列表或导致导入崩溃</span>
+                </div>
+              </th>
+              <td>
+                <div class="file-list">
+                  <code>lib/bili_feed/model/bili_feed_rule.dart</code>
+                  <code>lib/bili_feed/model/bili_feed_video_item.dart</code>
+                  <code>lib/pages/search_panel/video/widgets/video_search_filter_sheet.dart</code>
+                </div>
+              </td>
+              <td><code>getLastFeedItems()</code> 整表 <code>.map().toList()</code> 无单条隔离，1 条畸形缓存即可抛错清零全部 100 条冷启项；视频/筛选模型 <code>fromJson</code> 的严格 <code>as String?</code> / <code>as num?</code> 强转在遇字符串数字等脏字段时崩溃。</td>
+              <td>在 <code>getLastFeedItems()</code> 加入逐条 <code>is Map</code> + <code>try/catch</code> 故障隔离；在 <code>BiliFeedOwner</code> / <code>BiliFeedStat</code> / <code>BiliFeedVideoItemModel</code> 与 <code>VideoSearchFilterSelection.fromJson</code> 引入防御性 <code>_parseInt</code> / <code>_parseString</code> 解析。</td>
+            </tr>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p2">P2</span></div>
+                  <span>视频导出文件名劈裂 Emoji 代理对、遗漏控制字符与 Windows 保留名</span>
+                </div>
+              </th>
+              <td><code>lib/bili_feed/core/bili_export_service.dart</code></td>
+              <td><code>substring(0, 120)</code> 会劈裂 UTF-16 Emoji 代理对，且未过滤 <code>\x00-\x1f</code> 控制字符、尾部点号/空格与 Windows 保留设备名（<code>CON</code>/<code>PRN</code>/<code>AUX</code>/<code>NUL</code>/<code>COM1-9</code>/<code>LPT1-9</code>），在 Windows 下导致写文件失败。</td>
+              <td>加固 <code>sanitizeFileName()</code>：先清除控制字符，使用 <code>characters.take(120)</code> 按字素安全截断，剥离尾部点号与空格，并对 Windows 保留设备名自动添加安全前缀。</td>
+            </tr>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p2">P2</span></div>
+                  <span>UP 主空间时间边界判断被 <code>pubdate == 0</code> 破坏 &amp; 纯文本标题误走 HTML 正则</span>
+                </div>
+              </th>
+              <td><code>lib/bili_feed/core/bili_up_space_service.dart</code></td>
+              <td>仅检查末尾一条的 <code>pubdate</code> 会被 <code>0/null</code> 脏时间戳失效化，且第 2 页起单条页被 <code>length &gt; 1</code> 无故延迟终止；gRPC 返回的纯文本标题误经 <code>Em.regTitle</code> 解析导致含尖括号或 <code>&amp;amp;</code> 的标题受损。</td>
+              <td>为 <code>filterByPubTime()</code> 增加 <code>bool isFirstPage = true</code>（<code>fetchSpacePage</code> 传入 <code>pn == 1</code>），从尾部逆向扫描最后一条有效 <code>pubdate &gt; 0</code>（仅首页跳过置顶 index 0）；在 <code>arcToSearchVideoItem()</code> 直接保留纯文本 <code>arc.title</code> 与 <code>titleList</code>。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Section 5: Track 3 -->
+    <section id="track-3">
+      <div class="section-head">
+        <h2><span class="num">5</span>轨道三：UI 生命周期、KeepAlive、本地筛选与布尔过滤引擎（Track 3）</h2>
+        <div class="track-badges">
+          <span class="sev sev-p0">1 P0</span>
+          <span class="sev sev-p1">6 P1</span>
+          <span class="sev sev-p2">6 P2</span>
+        </div>
+      </div>
+      <p>
+        聚焦 <code>BiliFeedPage</code> / <code>BiliFeedChannelsPage</code> / <code>BiliFeedSettingPage</code> 视图生命周期、KeepAlive 触底恢复与防风暴、本地筛选交互，以及 <code>BiliFilterEngine</code> 词法分词与多词标签匹配精度。
+      </p>
+
+      <div tabindex="0" role="region" aria-labelledby="t3-caption" class="table-wrapper">
+        <table class="table-audit">
+          <caption id="t3-caption">轨道三（ui-auditor）已闭环加固清单（共 13 项）</caption>
+          <thead>
+            <tr>
+              <th>缺陷项与级别</th>
+              <th>涉及文件</th>
+              <th>加固前触发场景与风险</th>
+              <th>加固后修复机制</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p0">P0</span></div>
+                  <span>二级页覆盖期间提前 <code>Get.delete</code> 致已挂载 Tab 崩溃与控制器脑裂</span>
+                </div>
+              </th>
+              <td>
+                <div class="file-list">
+                  <code>lib/bili_feed/page/bili_feed_channels_view.dart</code>
+                  <code>lib/pages/home/controller.dart</code>
+                </div>
+              </td>
+              <td>在频道管理页把已挂载的 Tab 开关先关再开后返回首页：关闭瞬间同步执行 <code>Get.delete&lt;BiliFeedController&gt;</code> 释放了 <code>ScrollController</code>，但首页 Tab 重建被推迟到返回根页；重新开启后 Flutter 复用仍持有已死实例 #1 的 State，滚动即抛出 <code>ScrollController was used after being disposed</code> 并与新实例 #2 脑裂。</td>
+              <td>在 <code>_syncHomeTabs()</code> 与 <code>_handleImportAllChannels()</code> 中以 <code>!BiliRouteHistoryObserver.instance.isCoveredByPageRoute</code> 门控 <code>Get.delete</code>（被覆盖时仅撤单，不强删已挂载控制器）；由 <code>HomeController._applyReloadTabs()</code> 在首页卸载移除 Tab 后的帧后回调中安全释放退役控制器。</td>
+            </tr>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p1">P1</span></div>
+                  <span><code>onRemove</code> 在本地时长筛选或异步弹窗后按静态下标误删无关视频</span>
+                </div>
+              </th>
+              <td>
+                <div class="file-list">
+                  <code>lib/bili_feed/page/bili_feed_view.dart</code>
+                  <code>lib/bili_feed/page/bili_feed_controller.dart</code>
+                </div>
+              </td>
+              <td>开启 <code>minDurationMinutes</code> 且未开精选筛选时直接拿过滤列表下标删原始列表，导致删错隐藏视频；且构建期捕获的静态下标在经过异步确认弹窗/接口回调后已因刷新前插漂移。</td>
+              <td>在 <code>BiliFeedController</code> 新增基于实体/<code>bvid</code>/<code>aid</code> 定位的 <code>removeVideoItem(item)</code>，将 <code>BiliFeedPage</code> 两处 <code>VideoCardV.onRemove</code> 分支全部切换为按实体删除，彻底免疫筛选子集与异步下标漂移。</td>
+            </tr>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p1">P1</span></div>
+                  <span>KeepAlive 切离撤单后触底永久卡死 &amp; 本地筛选短列表无限加载风暴</span>
+                </div>
+              </th>
+              <td><code>lib/bili_feed/page/bili_feed_view.dart</code></td>
+              <td>滚动触底触发 <code>onLoadMore</code> 时切到邻近 KeepAlive Tab 撤单，再切回原 Tab 时末项已构建完毕、尾栏为空白占位且不再触发加载，页面永久卡底；反之短列表下本地筛选连续过滤掉全部新项时会触发无节流自动加载循环。</td>
+              <td>在 <code>_syncActiveTabLoadState()</code> 增加触底恢复（防抖后且 <code>extentAfter &lt;= 300</code>）、在 <code>_onScrollUpdate</code> 增加近底监听（<code>extentAfter &lt;= 240</code>）、引入连续零增长熔断上限（<code>_maxConsecutiveZeroGrowthAutoLoads = 2</code>，列表增长或手动操作清零），并在底部提供可手动点击的「点击加载更多」按钮。</td>
+            </tr>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p1">P1</span></div>
+                  <span>修改被逐出 KeepAlive 频道规则未清旧缓存，且 <code>_reloadWorkers</code> 漏同步精选开关</span>
+                </div>
+              </th>
+              <td>
+                <div class="file-list">
+                  <code>lib/bili_feed/page/bili_feed_setting_view.dart</code>
+                  <code>lib/bili_feed/page/bili_feed_controller.dart</code>
+                </div>
+              </td>
+              <td>频道被逐出内存（<code>controller == null</code>）后，在设置页删改规则退出时 <code>_flushPendingChanges()</code> 未清理 Hive/磁盘缓存，重开该频道时旧规则视频复活并灌入同 <code>rule.id</code> 的改名新规则；另 <code>_reloadWorkers()</code> 漏同步 <code>onlyCuratedQuality.value</code>。</td>
+              <td>在 <code>_flushPendingChanges()</code> 中当 <code>controller == null &amp;&amp; _hasChanged</code> 时清理该频道 <code>BiliFeedStorage.clearLastFeedItems</code>；在 <code>_reloadWorkers()</code> 补齐 <code>onlyCuratedQuality.value</code> 同步。</td>
+            </tr>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p1">P1</span></div>
+                  <span>未闭合引号容错启发式误切断含 <code>-</code> / <code>#</code> / <code>@</code> 的合法闭合引号</span>
+                </div>
+              </th>
+              <td><code>lib/bili_feed/core/bili_filter_engine.dart</code></td>
+              <td>在引号内部遇到空格接 <code>[-#@]</code> 时无条件提前退出引号态，导致 <code>"Minecraft #1"</code> 被误拆成标签 <code>#1</code>，<code>"2025 -2026"</code> / <code>"星穹铁道 -攻略"</code> 把目标词变成全局负向排除，<code>@"UP - 官方"</code> 匹配失效。</td>
+              <td>在 <code>tokenizeBranch()</code> 的容错分支前置守卫 <code>branchStr.indexOf(quoteChar, i + 1) == -1</code>，仅在后文确实不存在闭合引号时才启动容错截断。</td>
+            </tr>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p1">P1</span></div>
+                  <span>英文撇号缩写与引号内撇号解析错乱致 0% 命中</span>
+                </div>
+              </th>
+              <td><code>lib/bili_feed/core/bili_filter_engine.dart</code></td>
+              <td>词中撇号（如 <code>Assassin's Creed | Elden Ring</code>、<code>Let's Play</code>）误触发单引号态吞掉 <code>|</code> 分支；而 <code>"Don't Starve"</code> / <code>@"O'Reilly"</code> 在 <code>parseToken</code> 中被剥离内部撇号，与 <code>cleanText()</code> 保留撇号的标题/作者永远无法匹配。</td>
+              <td>通过 <code>_isQuoteOpener</code> 限制仅在 Token 边界（行首、空白后或 <code>-</code>/<code>#</code>/<code>@</code> 后）才开启引号态；<code>parseToken</code> 改为仅剥离首尾配对的外层引号字符，保留内部合法撇号。</td>
+            </tr>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p1">P1</span></div>
+                  <span>按空白符切分 B 站标签导致所有多词精确 <code>#tag</code> 彻底失效</span>
+                </div>
+              </th>
+              <td><code>lib/bili_feed/core/bili_filter_engine.dart</code></td>
+              <td>B 站返回逗号分隔标签（如 <code>"Stable Diffusion,AI绘画"</code>），旧正则 <code>[,，、\s]+</code> 把多词标签拆碎成单个单词，导致所有带空格的精确标签规则（<code>#"Stable Diffusion"</code> / <code>-#"Stable Diffusion"</code>）正向永远漏匹配、负向永远排不掉。</td>
+              <td>将 <code>rawTags</code> 切分正则调整为 <code>RegExp(r'[,，、]+')</code>，保留单条标签内部空格并仅做首尾 <code>trim()</code>，使多词精确标签正向包含与负向排除均恢复准确。</td>
+            </tr>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p2">P2</span></div>
+                  <span>预设模板弹窗退场动画未结束即释放 <code>ScrollController</code></span>
+                </div>
+              </th>
+              <td><code>lib/bili_feed/page/bili_feed_channels_view.dart</code></td>
+              <td><code>showModalBottomSheet().whenComplete(listController.dispose)</code> 在弹窗刚启动退出动画时立即释放控制器，带惯性滚动关闭时触发使用已释放 <code>ScrollController</code> 异常。</td>
+              <td>对齐同文件其余弹窗实践，在 <code>whenComplete</code> 中延迟 300ms 待退场动画与 <code>ListView</code> 卸载完毕后再执行 <code>listController.dispose()</code>。</td>
+            </tr>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p2">P2</span></div>
+                  <span><code>showImportExportDialog</code> 传递已关闭的遮蔽 <code>dialogContext</code> 致剪贴板导入中止</span>
+                </div>
+              </th>
+              <td><code>lib/common/widgets/dialog/export_import.dart</code></td>
+              <td>弹窗 <code>builder: (context)</code> 遮蔽了外部页面 <code>context</code>，点击后先 <code>Get.back()</code> 关闭弹窗再调用异步 <code>importFromClipBoard(context, ...)</code>；若弹窗先卸载，<code>context.mounted</code> 为 <code>false</code> 导致剪贴板导入静默失败。</td>
+              <td>在调用 <code>showDialog</code> 前显式捕获 <code>final pageContext = context;</code>，并将 <code>pageContext</code> 传入 <code>importFromClipBoard</code> 与 <code>importFromInput</code>。</td>
+            </tr>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p2">P2</span></div>
+                  <span><code>BiliFeedPage.build()</code> 无视激活态对所有非激活 KeepAlive Tab 群发重载</span>
+                </div>
+              </th>
+              <td><code>lib/bili_feed/page/bili_feed_view.dart</code></td>
+              <td>全量导入标记多个存活频道 <code>needReload = true</code> 后返回首页，最多 5 个 KeepAlive Tab 在 <code>build()</code> 时无条件触发 <code>controller.onReload()</code>，绕过防抖并瞬间发起多频道后台并发搜索。</td>
+              <td>在 <code>build()</code> 中以 <code>_isCurrentActiveTab()</code> 门控 <code>needReload</code> 执行，并在 <code>_syncActiveTabLoadState()</code> 切入激活态时按需消费 <code>controller.needReload</code>。</td>
+            </tr>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p2">P2</span></div>
+                  <span>设置页规则自然语言说明与过滤引擎真实语义矛盾</span>
+                </div>
+              </th>
+              <td><code>lib/bili_feed/page/bili_feed_setting_view.dart</code></td>
+              <td>同一分支多个 <code>@UP主</code> 实际按 OR（<code>.any</code>）求值，UI 却误展示为「且」；引号标题实际为短语子串包含，UI 却误标为「精确」。</td>
+              <td>修正 <code>_buildRuleExplanation()</code>：同分支内 <code>FilterTarget.author</code> 条件使用 <code>' 或 '</code> 连接，引号标题清晰展示为 <code>包含短语「...」</code> / <code>排除短语「...」</code>。</td>
+            </tr>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p2">P2</span></div>
+                  <span><code>VideoSearchFilterSelection.activeTags</code> 误钳位 UP 主空间 &gt;20 分钟时长标签</span>
+                </div>
+              </th>
+              <td><code>lib/pages/search_panel/video/widgets/video_search_filter_sheet.dart</code></td>
+              <td><code>activeTags</code> 默认按关键词搜索模式将 <code>minDurationMinutes</code> 钳位到上限 20 分钟，导致 UP 主空间自由区间（如 45 分钟）被错误渲染为 <code>≥20分钟</code>。</td>
+              <td>新增 <code>activeTagsFor({bool upSpaceFreeRange = false})</code>（与 <code>summaryText</code> 参数对称），准确呈现 UP 主空间自由时长阈值。</td>
+            </tr>
+            <tr>
+              <th>
+                <div class="issue-title">
+                  <div class="issue-badges"><span class="sev sev-p2">P2</span></div>
+                  <span><code>BiliFilterEngine</code> 热路径逐字符与逐视频重复编译 <code>RegExp</code></span>
+                </div>
+              </th>
+              <td><code>lib/bili_feed/core/bili_filter_engine.dart</code></td>
+              <td><code>tokenizeBranch</code> 逐字符实例化 <code>RegExp(r'\s')</code>，<code>filterSearchVideos</code> 逐视频实例化标签切分正则，在高频过滤时制造多余对象分配。</td>
+              <td>将过滤引擎热路径正则统一提升为 <code>static final RegExp</code> 静态常量复用。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Section 6: Cross-Track Seams & Deferred Observations -->
+    <section id="seams-roadmap">
+      <div class="section-head">
+        <h2><span class="num">6</span>跨轨道接合面审计结论与后续演进观察</h2>
+        <div class="track-badges">
+          <span class="pill ok">5 处跨轨道接合面全部验证无冲突</span>
+        </div>
+      </div>
+
+      <div tabindex="0" role="region" aria-labelledby="seams-caption" class="table-wrapper">
+        <table class="table-seams">
+          <caption id="seams-caption">独立 Verifier 跨轨道接合面（Seam）逐项签收记录</caption>
+          <thead>
+            <tr>
+              <th>跨轨道接合面</th>
+              <th>参与模块与文件边界</th>
+              <th>验证结论</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th>Tab 卸载与控制器延迟回收</th>
+              <td><code>HomeController._applyReloadTabs</code> ↔ <code>BiliFeedChannelsPage._syncHomeTabs</code> / <code>_handleImportAllChannels</code> / <code>_deleteChannel</code></td>
+              <td>二级路由覆盖期间保留已挂载 Offscreen 控制器，待返回首页且旧 Tab 卸载后的帧后回调统一释放；删除频道先撤单再清存储，无 UAF 与回写复活。</td>
+            </tr>
+            <tr>
+              <th>实体级视频移除契约</th>
+              <td><code>BiliFeedController.removeVideoItem</code> ↔ <code>BiliFeedPage</code> 双分支 <code>VideoCardV.onRemove</code></td>
+              <td>统一按实体/<code>bvid</code>/<code>aid</code> 移除，免疫本地筛选子集映射错位与异步弹窗后的列表下标漂移。</td>
+            </tr>
+            <tr>
+              <th>同步删盘屏障与重载代次守卫</th>
+              <td><code>BiliFeedStorage.clearAllLastFeedItems</code> / <code>clearLastFeedItems</code> / <code>deleteChannelData</code> / <code>BiliFeedCacheStore.clearAll</code> ↔ <code>BiliCustomSync.reloadRuntimeState</code> / <code>BiliFeedController.onReload</code></td>
+              <td>全清与单删均在 Hive 删除前同步挂入 <code>BiliFeedCacheStore</code> 队列屏障；<code>onReload()</code> 严格 <code>await</code> 并带 <code>epoch</code> / <code>isClosed</code> 守卫，无后发擦除新缓存风险。</td>
+            </tr>
+            <tr>
+              <th>单频道配置导入回环</th>
+              <td><code>BiliFeedStorage.importSingleChannelData</code> ↔ <code>BiliFeedSettingPage</code> 状态与在线控制器同步</td>
+              <td><code>useFilterSyntax</code> 与 <code>onlyCuratedQuality</code> 完整导出/导入、规则页码归 1、设置页 UI 与在线控制器实时对齐。</td>
+            </tr>
+            <tr>
+              <th>WAF 错误码透传与调度熔断</th>
+              <td><code>SearchHttp.searchByType</code> ↔ <code>BiliFeedController</code> ↔ <code>BiliFeedRequestScheduler</code> ↔ <code>allocateFeedQuotas</code></td>
+              <td>HTTP 412/429 状态码贯通至风控判定与全局冷却；异常请求 <code>try/finally</code> 保底节流；持续报错规则降权不饥饿健康规则。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout">
+        <strong>留档观察项（本次巡检已识别、按最小侵入原则留待后续专项迭代）：</strong>
+        本轮聚焦高确定性、无破坏性副作用的架构加固，以下 5 项低频或需跨端/原生层联动优化的审计发现保留作为后续演进备忘，未在本次提交中强行改动：
+        <ul class="clean">
+          <li><strong>视频导出原生/桌面层增强：</strong>桌面端缺少 <code>ffmpeg</code> 时的明确报错提示（替代仅复制视频流静默丢音频），以及 Android <code>AndroidHelper.java</code> 的动态 <code>ByteBuffer</code> 扩容、<code>SAMPLE_FLAG_SYNC</code> 映射与 API 29+ <code>MediaStore.Downloads</code> 适配。</li>
+          <li><strong>超多规则（30+ 规则）极端体量性能优化：</strong><code>maxInMemoryItems</code> 上限封顶、大体积 <code>jsonEncode</code> 卸载至 <code>compute</code> Isolate，以及 UP 主空间规则轻量化 Worker（免建完整 <code>SearchVideoController</code>）。</li>
+          <li><strong>胶囊刷新深分页无损探新：</strong>在多规则已翻至深页时，以临时第 1 页探针替代重置全部规则 <code>currentPage</code>，进一步减少重复翻页与去重扫描开销。</li>
+          <li><strong>底部主导航切离首页监听：</strong>联动 <code>MainController.selectedIndex</code> 在切到动态/我的页时同步释放 <code>_foregroundChannelId</code> 并撤单后台 <code>loadMore</code>。</li>
+          <li><strong>规则页码与 450ms 防抖磁盘缓冲原子检查点：</strong>针对极端进程强杀窗口内 <code>currentPage</code> 超前于 <code>worker.buffer</code> 落盘的精细化对齐，以及无结果取消时的空态退出兜底。</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Section 7: File Matrix & Verification Record -->
+    <section id="file-matrix">
+      <div class="section-head">
+        <h2><span class="num">7</span>文件变更矩阵与验证记录</h2>
+        <div class="track-badges">
+          <span class="pill">17 个 lib/ 文件</span>
+          <span class="pill">10 个 test/ 文件（含 1 个新增）</span>
+          <span class="pill ok">228 / 228 通过</span>
+        </div>
+      </div>
+
+      <div class="callout ok">
+        <strong>最终验收结论（独立 Verifier 实测签收）：</strong>
+        <ul class="clean">
+          <li><strong>静态分析：</strong>对全部 27 个修改/新增 Dart 文件执行 <code>dart analyze</code>，退出码 <code>0</code> —— <strong>0 errors、0 warnings、0 new infos</strong>（仅保留 5 条未改动历史代码行的既有提示）。</li>
+          <li><strong>自动化测试：</strong>执行 <code>flutter test test/bili_feed/ test/utils/filter_engine_22_test.dart</code>，总计 <strong>228 / 228 全部通过</strong>（覆盖 <code>test/bili_feed/</code> 全部 18 个测试文件共 214 项 + <code>test/utils/filter_engine_22_test.dart</code> 14 项；已核实仓内无其他测试引用被改动文件）。</li>
+          <li><strong>工作区洁净度：</strong>本次加固均保持在本地工作区待审阅，未执行 <code>git commit</code> / <code>git push</code>；<code>docs/2026-12-28_2237_B站搜索接口命中字段与去算法推荐实测报告.html</code> 为巡检前既有改动，与本轮无关。</li>
+        </ul>
+      </div>
+
+      <h3>7.1 源码变更矩阵（17 个 <code>lib/</code> 文件）</h3>
+      <div tabindex="0" role="region" aria-labelledby="lib-matrix-caption" class="table-wrapper">
+        <table class="table-files">
+          <caption id="lib-matrix-caption">lib/ 目录全部 17 个修改文件清单</caption>
+          <thead>
+            <tr>
+              <th>文件路径</th>
+              <th>所属轨道</th>
+              <th>变更类型</th>
+              <th>核心改动与加固点</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th><code>lib/http/search.dart</code></th>
+              <td>轨道一</td>
+              <td>修改</td>
+              <td><code>SearchHttp.searchByType</code> 回退透传 <code>res.statusCode</code> 至 <code>Error.code</code>，打通 HTTP 412/429 风控识别。</td>
+            </tr>
+            <tr>
+              <th><code>lib/bili_feed/core/bili_feed_request_scheduler.dart</code></th>
+              <td>轨道一</td>
+              <td>修改</td>
+              <td>抗时钟回拨钳位与冷却封顶；节流基线取请求开始/完成较大值；<code>cancelPending()</code> 跳过 <code>_activeChannelId</code>。</td>
+            </tr>
+            <tr>
+              <th><code>lib/bili_feed/core/bili_feed_batch_allocator.dart</code></th>
+              <td>轨道一</td>
+              <td>修改</td>
+              <td>按非耗尽规则数封顶 <code>activeCount</code>；引入 <code>ruleErrorStreaks</code> 降权持续报错规则防饥饿。</td>
+            </tr>
+            <tr>
+              <th><code>lib/bili_feed/page/bili_feed_controller.dart</code></th>
+              <td>轨道一 + 跨轨契约</td>
+              <td>修改</td>
+              <td>412/429 风控识别与 <code>try/finally</code> 节流；Step 4/5 暂存与撤单 FIFO 回插；冷却期胶囊保护；增量同步代次/冷却加固；水合等待门控；<code>onReload()</code> await + epoch 守卫（R2）；<code>removeVideoItem</code> 与 <code>onlyCuratedQuality</code> 同步。</td>
+            </tr>
+            <tr>
+              <th><code>lib/pages/home/controller.dart</code></th>
+              <td>轨道一 + 轨道三契约</td>
+              <td>修改</td>
+              <td><code>dispose()</code> 改为 <code>onClose()</code> 修复泄漏；<code>scheduleDisposeStaleTabControllers()</code> 同步快照防误释；<code>_applyReloadTabs()</code> 帧后清理退役频道控制器。</td>
+            </tr>
+            <tr>
+              <th><code>lib/bili_feed/core/bili_feed_cache_store.dart</code></th>
+              <td>轨道二</td>
+              <td>修改</td>
+              <td>修复 <code>_writeQueues</code> 内存泄漏；<code>load()</code> 循环 await 屏障；FNV-1a 防文件名碰撞与孤儿 <code>.tmp</code> 清理；新增 <code>clearAll()</code> 与 <code>pruneExcept()</code>。</td>
+            </tr>
+            <tr>
+              <th><code>lib/bili_feed/model/bili_feed_rule.dart</code></th>
+              <td>轨道二</td>
+              <td>修改</td>
+              <td>新增 <code>clearAllLastFeedItems()</code>；单删/删频道同步删盘屏障（R2）；单频道导入保留两开关并重置页码；全量导入防误清与孤儿清理；<code>default</code> 迁移版本门控；精确指纹比对与逐条容错。</td>
+            </tr>
+            <tr>
+              <th><code>lib/bili_feed/core/bili_custom_sync.dart</code></th>
+              <td>轨道二</td>
+              <td>修改</td>
+              <td>全量备份恢复时无条件清理所有频道旧 Hive/磁盘缓存（含已删除频道），且保留备份同步的 <code>currentPage</code>。</td>
+            </tr>
+            <tr>
+              <th><code>lib/bili_feed/model/bili_feed_video_item.dart</code></th>
+              <td>轨道二</td>
+              <td>修改</td>
+              <td><code>BiliFeedOwner</code> / <code>BiliFeedStat</code> / <code>BiliFeedVideoItemModel.fromJson</code> 防御性类型解析与 <code>is Map</code> 守卫。</td>
+            </tr>
+            <tr>
+              <th><code>lib/bili_feed/core/bili_export_service.dart</code></th>
+              <td>轨道二</td>
+              <td>修改</td>
+              <td><code>sanitizeFileName()</code> 清除控制字符、按字素安全截断防劈裂 Emoji、剥离尾点并转义 Windows 保留设备名。</td>
+            </tr>
+            <tr>
+              <th><code>lib/bili_feed/core/bili_up_space_service.dart</code></th>
+              <td>轨道二</td>
+              <td>修改</td>
+              <td><code>filterByPubTime</code> 新增 <code>isFirstPage</code> 并逆向扫描有效时间戳；<code>arcToSearchVideoItem</code> 保留纯文本标题不走 HTML 正则。</td>
+            </tr>
+            <tr>
+              <th><code>lib/bili_feed/page/bili_feed_channels_view.dart</code></th>
+              <td>轨道三 + 轨道二契约</td>
+              <td>修改</td>
+              <td>二级路由覆盖期间禁止同步 <code>Get.delete</code> 存活控制器；删频道前先撤单；预设模板弹窗延迟 300ms 释放 <code>ScrollController</code>。</td>
+            </tr>
+            <tr>
+              <th><code>lib/bili_feed/page/bili_feed_view.dart</code></th>
+              <td>轨道三</td>
+              <td>修改</td>
+              <td>双分支 <code>onRemove</code> 切换实体删除；<code>needReload</code> 激活态门控与切换消费；KeepAlive 切回触底恢复、滚底监听、零增长熔断与手动加载尾栏。</td>
+            </tr>
+            <tr>
+              <th><code>lib/bili_feed/page/bili_feed_setting_view.dart</code></th>
+              <td>轨道三 + 轨道二契约</td>
+              <td>修改</td>
+              <td>退出时清理已逐出频道脏缓存；单频道导入后刷新开关状态与在线控制器；修正规则自然语言说明语义。</td>
+            </tr>
+            <tr>
+              <th><code>lib/bili_feed/core/bili_filter_engine.dart</code></th>
+              <td>轨道三</td>
+              <td>修改</td>
+              <td>未闭合引号容错增加后向闭合检查；词边界开引号保护英文撇号与引号内撇号；标签仅按逗号切分支持多词精确 <code>#tag</code>；热路径正则静态化。</td>
+            </tr>
+            <tr>
+              <th><code>lib/common/widgets/dialog/export_import.dart</code></th>
+              <td>轨道三</td>
+              <td>修改</td>
+              <td><code>showImportExportDialog</code> 前置捕获 <code>pageContext</code>，避免弹窗关闭后剪贴板导入因 <code>!mounted</code> 静默中止。</td>
+            </tr>
+            <tr>
+              <th><code>lib/pages/search_panel/video/widgets/video_search_filter_sheet.dart</code></th>
+              <td>轨道三 + 轨道二契约</td>
+              <td>修改</td>
+              <td><code>fromJson</code> 防御性字段解析，并新增 <code>activeTagsFor({bool upSpaceFreeRange})</code> 修复 UP 空间时长标签钳位。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>7.2 测试变更矩阵（10 个 <code>test/</code> 文件）</h3>
+      <div tabindex="0" role="region" aria-labelledby="test-matrix-caption" class="table-wrapper">
+        <table class="table-files">
+          <caption id="test-matrix-caption">test/bili_feed/ 目录全部 10 个变更/新增测试文件清单</caption>
+          <thead>
+            <tr>
+              <th>测试文件路径</th>
+              <th>所属轨道</th>
+              <th>变更类型</th>
+              <th>新增/更新覆盖点</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th><code>test/bili_feed/bili_feed_cache_store_test.dart</code></th>
+              <td>轨道二</td>
+              <td><span class="pill ok">新增（12 项）</span></td>
+              <td>覆盖写队列释放、<code>load</code> vs <code>flush</code>/<code>delete</code>/<code>clearAll</code> 并发屏障、非 ASCII 文件名防碰撞、孤儿清理、单/全量导入加固、<code>default</code> 迁移门控、导出文件名清洗及 R2 并发 <code>clearLastFeedItems</code> 屏障。</td>
+            </tr>
+            <tr>
+              <th><code>test/bili_feed/bili_feed_request_scheduler_test.dart</code></th>
+              <td>轨道一</td>
+              <td>修改</td>
+              <td>新增时钟回拨防死锁、抛异常请求节流基线与 <code>cancelPending()</code> 保护活跃频道用例。</td>
+            </tr>
+            <tr>
+              <th><code>test/bili_feed/bili_feed_batch_allocator_test.dart</code></th>
+              <td>轨道一</td>
+              <td>修改</td>
+              <td>新增非耗尽规则活跃数封顶与 <code>ruleErrorStreaks</code> 防饥饿降权用例。</td>
+            </tr>
+            <tr>
+              <th><code>test/bili_feed/bili_feed_empty_rules_test.dart</code></th>
+              <td>轨道一</td>
+              <td>修改</td>
+              <td>新增 HTTP 412/429 识别、冷却期胶囊守卫、增量同步竞态/冷却、<code>removeVideoItem</code> 抗下标漂移、水合 vs 刷新竞态及 <code>HomeController.onClose()</code> 用例。</td>
+            </tr>
+            <tr>
+              <th><code>test/bili_feed/bili_feed_capsule_refresh_test.dart</code></th>
+              <td>轨道一（R2）</td>
+              <td>修改</td>
+              <td>隔离 <code>BiliFeedCacheStore.debugDirectoryProvider</code> 至临时目录并在 <code>createSeededController()</code> 等待 <code>debugDiskHydrationFuture</code>，9/9 全绿。</td>
+            </tr>
+            <tr>
+              <th><code>test/bili_feed/bili_feed_sort_order_test.dart</code></th>
+              <td>轨道二</td>
+              <td>修改</td>
+              <td>对齐 <code>BiliCustomSync.reloadRuntimeState()</code> 新语义：断言无条件清空 Hive 与磁盘缓存的同时完整保留备份恢复的 <code>currentPage</code>（22/22 通过）。</td>
+            </tr>
+            <tr>
+              <th><code>test/bili_feed/bili_up_space_channel_test.dart</code></th>
+              <td>轨道二</td>
+              <td>修改</td>
+              <td>扩充 <code>filterByPubTime(isFirstPage: ...)</code> 尾项无效时间戳扫描与 gRPC 纯文本特殊字符标题保留测试。</td>
+            </tr>
+            <tr>
+              <th><code>test/bili_feed/bili_filter_engine_test.dart</code></th>
+              <td>轨道三</td>
+              <td>修改</td>
+              <td>新增闭合引号内含 <code>-#@</code>、英文撇号缩写、引号内撇号及多词精确 <code>#tag</code> 匹配测试。</td>
+            </tr>
+            <tr>
+              <th><code>test/bili_feed/bili_feed_channel_jump_test.dart</code></th>
+              <td>轨道三</td>
+              <td>修改</td>
+              <td>新增二级页开关频道保留已挂载控制器、被逐出频道改规则清缓存及 <code>_buildRuleExplanation</code> 语义测试。</td>
+            </tr>
+            <tr>
+              <th><code>test/bili_feed/bili_feed_search_filter_test.dart</code></th>
+              <td>轨道三</td>
+              <td>修改</td>
+              <td>新增 <code>VideoSearchFilterSelection.fromJson</code> 畸形字段容错与 <code>activeTagsFor(upSpaceFreeRange: true)</code> 用例。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer>
+      PiliPlus_Custom · 选推架构深度巡检与健壮性加固说明 · 生成于 2026-12-31 · 228/228 自动化回归验证通过
+    </footer>
+  </main>
+</body>
+</html>

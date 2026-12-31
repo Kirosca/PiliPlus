@@ -58,6 +58,38 @@ abstract final class BiliFilterEngine {
     r"[\u2018\u2019\u201A\u201B\uFF07`]",
   );
   static final RegExp _doubleQuoteRegex = RegExp(r'[\u201C\u201D\uFF02]');
+  static final RegExp _whitespaceCharRegex = RegExp(r'\s');
+  static final RegExp _whitespaceRunRegex = RegExp(r'\s+');
+  static final RegExp _leadingOperatorRegex = RegExp(r'^[-#@]');
+  static final RegExp _tokenPrefixRegex = RegExp(r'^-?[@#]?$');
+  static final RegExp _leadingTrailingQuotesRegex = RegExp(
+    r"""^["']+|["']+$""",
+  );
+  static final RegExp _syntaxSymbolsFallbackRegex = RegExp(r'[-#@|]');
+  static final RegExp _stripSyntaxSymbolsRegex = RegExp(r'[@#|"]');
+  static final RegExp _stripLeadingHyphensRegex = RegExp(
+    r'(?:(?<=^)|(?<=\s))-+',
+  );
+  static final RegExp _stripBoundarySingleQuotesRegex = RegExp(
+    r"(?:(?<=^)|(?<=\s))'+|'+(?:(?=\s)|(?=$))",
+  );
+  static final RegExp _tagSplitRegex = RegExp(r'[,，、]+');
+
+  /// 判断位于 [index] 处的引号字符是否处于词首边界（串首、空白/`|` 后，或紧跟词首 `-`/`#`/`@` 操作符），
+  /// 避免将英文缩略撇号（如 `Assassin's`、`Let's`、`O'Reilly`）误判为引号起止符。
+  static bool _isQuoteOpener(String str, int index) {
+    if (index == 0) return true;
+    int p = index - 1;
+    if (p >= 0 && (str[p] == '@' || str[p] == '#')) {
+      p--;
+    }
+    if (p >= 0 && str[p] == '-') {
+      p--;
+    }
+    if (p < 0) return true;
+    final prev = str[p];
+    return prev == '|' || _whitespaceCharRegex.hasMatch(prev);
+  }
 
   /// 通用文本清洗：繁简归一化、HTML实体反转义与全角标点标准化
   static String cleanText(String str) {
@@ -108,7 +140,7 @@ abstract final class BiliFilterEngine {
 
     for (int i = 0; i < str.length; i++) {
       final char = str[i];
-      if (!inQuote && (char == '"' || char == "'")) {
+      if (!inQuote && (char == '"' || char == "'") && _isQuoteOpener(str, i)) {
         inQuote = true;
         quoteChar = char;
         buffer.write(char);
@@ -147,10 +179,11 @@ abstract final class BiliFilterEngine {
     for (int i = 0; i < branchStr.length; i++) {
       final char = branchStr[i];
       if (inQuote) {
-        // 引号容错：若未闭合且遇空白后紧跟新操作符（@、#、-），自动截断当前未闭合 token
-        if (RegExp(r'\s').hasMatch(char)) {
+        // 引号容错：仅当后续确无闭合引号且遇空白后紧跟新操作符（@、#、-）时，截断未闭合 token
+        if (_whitespaceCharRegex.hasMatch(char) &&
+            branchStr.indexOf(quoteChar, i + 1) == -1) {
           final rest = branchStr.substring(i).trim();
-          if (RegExp(r'^[-#@]').hasMatch(rest)) {
+          if (_leadingOperatorRegex.hasMatch(rest)) {
             flush();
             inQuote = false;
             quoteChar = '';
@@ -160,18 +193,19 @@ abstract final class BiliFilterEngine {
         buffer.write(char);
         if (char == quoteChar) {
           inQuote = false;
+          quoteChar = '';
           flush();
         }
       } else {
-        if (char == '"' || char == "'") {
+        if ((char == '"' || char == "'") && _isQuoteOpener(branchStr, i)) {
           final current = buffer.toString();
-          if (current.isNotEmpty && !RegExp(r'^-?[@#]?$').hasMatch(current)) {
+          if (current.isNotEmpty && !_tokenPrefixRegex.hasMatch(current)) {
             flush();
           }
           inQuote = true;
           quoteChar = char;
           buffer.write(char);
-        } else if (RegExp(r'\s').hasMatch(char)) {
+        } else if (_whitespaceCharRegex.hasMatch(char)) {
           flush();
         } else {
           buffer.write(char);
@@ -207,14 +241,12 @@ abstract final class BiliFilterEngine {
     // 方案1（严格成对模式）：首尾成对出现引号时判定为精确匹配；单侧未闭合引号剥除后平滑退化为模糊匹配
     if ((val.startsWith('"') && val.endsWith('"') && val.length >= 2) ||
         (val.startsWith("'") && val.endsWith("'") && val.length >= 2)) {
+      final quote = val[0];
       isExact = true;
-      val = val.substring(1, val.length - 1);
+      val = val.substring(1, val.length - 1).replaceAll(quote, '').trim();
     } else {
-      val = val.replaceAll(RegExp(r"""^["']+|["']+$"""), '');
+      val = val.replaceAll(_leadingTrailingQuotesRegex, '').trim();
     }
-
-    // 清洗残留在词内部的非配对单双引号
-    val = val.replaceAll(RegExp(r"""["']"""), '').trim();
 
     final cleanVal = cleanText(val);
     if (cleanVal.isEmpty) return null;
@@ -293,7 +325,7 @@ abstract final class BiliFilterEngine {
     final result = uniqueTerms.join(' ');
     return result.isEmpty
         ? ChineseConverter.toSimplified(
-            keyword.replaceAll(RegExp(r'[-#@|]'), ' ').trim(),
+            keyword.replaceAll(_syntaxSymbolsFallbackRegex, ' ').trim(),
           )
         : result;
   }
@@ -303,17 +335,17 @@ abstract final class BiliFilterEngine {
     final raw = keyword.trim();
     if (raw.isEmpty) return '';
     final normalized = raw
-        .replaceAll(RegExp(r"[\u2018\u2019\u201A\u201B\uFF07`]"), "'")
-        .replaceAll(RegExp(r'[\u201C\u201D\uFF02]'), '"')
+        .replaceAll(_singleQuoteRegex, "'")
+        .replaceAll(_doubleQuoteRegex, '"')
         .replaceAll('\uFF5C', '|')
         .replaceAll('\uFF03', '#')
         .replaceAll('\uFF20', '@')
         .replaceAll('\uFF0D', '-');
     final stripped = normalized
-        .replaceAll(RegExp(r'[@#|"]'), ' ')
-        .replaceAll(RegExp(r'(?:(?<=^)|(?<=\s))-+'), ' ')
-        .replaceAll(RegExp(r"(?:(?<=^)|(?<=\s))'+|'+(?:(?=\s)|(?=$))"), ' ')
-        .replaceAll(RegExp(r'\s+'), ' ')
+        .replaceAll(_stripSyntaxSymbolsRegex, ' ')
+        .replaceAll(_stripLeadingHyphensRegex, ' ')
+        .replaceAll(_stripBoundarySingleQuotesRegex, ' ')
+        .replaceAll(_whitespaceRunRegex, ' ')
         .trim();
     return ChineseConverter.toSimplified(stripped);
   }
@@ -348,7 +380,7 @@ abstract final class BiliFilterEngine {
         final videoAuthor = cleanText(item.owner.name ?? '');
         final rawTags = cleanText(item.tag ?? '');
         final tagList = rawTags
-            .split(RegExp(r'[,，、\s]+'))
+            .split(_tagSplitRegex)
             .map((t) => t.trim())
             .where((t) => t.isNotEmpty)
             .toList();

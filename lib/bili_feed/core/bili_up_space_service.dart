@@ -204,7 +204,11 @@ abstract final class BiliUpSpaceService {
       'like': arc.stat.like,
       'type': item.isPugv ? 'ketang' : 'video',
       'is_charging_arc': isCharging,
-    })..duration = durationSec;
+    })
+      ..duration = durationSec
+      // gRPC 返回的 arc.title 已是纯文本，避免被 SearchVideoItemModel.fromJson 中的 Em.regTitle 误当作 HTML 解析
+      ..title = arc.title
+      ..titleList = [(isEm: false, text: arc.title)];
     if (firstCid > 0) {
       model.cid = firstCid;
     }
@@ -220,6 +224,7 @@ abstract final class BiliUpSpaceService {
     List<SearchVideoItemModel> items, {
     int? pubBegin,
     int? pubEnd,
+    bool isFirstPage = true,
   }) {
     if (pubBegin == null && pubEnd == null) {
       return (filtered: items, reachedPubBeginBoundary: false);
@@ -237,14 +242,20 @@ abstract final class BiliUpSpaceService {
       }
     }
 
-    // 空间投稿按发布时间倒序返回（第 1 条可能是置顶旧视频），
-    // 当本页末条早于 pubBegin（且本页非仅 1 条置顶视频）时即可提前结束翻页。
-    final bool lastIsOlder =
-        pubBegin != null &&
-        items.isNotEmpty &&
-        (items.last.pubdate ?? 0) > 0 &&
-        items.last.pubdate! < pubBegin;
-    final bool reachedBoundary = items.length > 1 && lastIsOlder;
+    // 空间投稿按发布时间倒序返回（第 1 页第 1 条可能是置顶旧视频）：
+    // 从尾部向前查找最后一条具备有效 pubdate (> 0) 的非置顶条目，
+    // 当其早于 pubBegin 时即可提前结束翻页。
+    bool reachedBoundary = false;
+    if (pubBegin != null && items.isNotEmpty) {
+      final int minIndex = isFirstPage ? 1 : 0;
+      for (int i = items.length - 1; i >= minIndex; i--) {
+        final pub = items[i].pubdate ?? 0;
+        if (pub > 0) {
+          reachedBoundary = pub < pubBegin;
+          break;
+        }
+      }
+    }
 
     return (
       filtered: filtered,
@@ -277,6 +288,7 @@ abstract final class BiliUpSpaceService {
         rawItems,
         pubBegin: pubBegin,
         pubEnd: pubEnd,
+        isFirstPage: pn == 1,
       );
       return Success(
         BiliUpSpacePageResult(

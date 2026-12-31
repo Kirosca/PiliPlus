@@ -32,14 +32,10 @@ abstract final class BiliCustomSync {
       BiliFeedRequestScheduler.instance.cancelAll();
     } catch (_) {}
     try {
+      // 全量配置恢复后，原设备的选推首屏缓存与磁盘库存可能对应完全不同的规则或已被移除的频道：
+      // 无条件清空全部本地缓存与独立缓存文件，同时保留备份中同步过来的各规则分页进度。
+      unawaited(BiliFeedStorage.clearAllLastFeedItems());
       for (final ch in BiliFeedStorage.getChannels()) {
-        if (BiliFeedStorage.isLastFeedCacheStale(
-          channelId: ch.id,
-          expectedConfigFingerprint: ch.configFingerprint,
-        )) {
-          unawaited(BiliFeedStorage.clearLastFeedItems(channelId: ch.id));
-          unawaited(BiliFeedStorage.resetRulePages(channelId: ch.id));
-        }
         final tag = 'curated_${ch.id}';
         if (Get.isRegistered<BiliFeedController>(tag: tag)) {
           final ctr = Get.find<BiliFeedController>(tag: tag);

@@ -131,10 +131,19 @@ class BiliFeedStorage {
   static String _lastDataFingerprintKey(String channelId) =>
       '${_lastDataKey(channelId)}_fp';
 
+  /// 默认关键词频道的标准配置指纹（用于旧版无指纹缓存的精准过期校验）
+  static final String _defaultKeywordConfigFingerprint =
+      'syntax:true|filter:all|||all|all|sort:${ArchiveFilterType.totalrank.name}';
+
+  /// 默认频道旧版规则迁移版本号（持久化于 `GStorage.setting`，避免重复改写用户自定义规则）
+  static const String _defaultRulesMigrationVersionKey =
+      'curatedFeedDefaultRulesMigrationVer';
+  static const int _currentDefaultRulesMigrationVersion = 1;
+
   /// 判断缓存中记录的配置指纹是否与当前频道配置冲突（过期/脏读）
   ///
-  /// 兼容升级前无指纹的旧缓存：若旧缓存缺失指纹且当前频道仍为默认排序，允许读取一次；
-  /// 一旦指纹不匹配，或旧无指纹缓存遇上非默认排序，即判定为过期缓存。
+  /// 兼容升级前无指纹的旧缓存：仅当当前频道仍为默认关键词频道配置（语法开启 + 全默认筛选 + 默认排序）
+  /// 时允许读取一次；一旦指纹不匹配，或旧无指纹缓存遇上任意非默认配置，即判定为过期缓存。
   static bool isCacheFingerprintStale({
     required String? savedFingerprint,
     required String expectedFingerprint,
@@ -142,7 +151,7 @@ class BiliFeedStorage {
     if (savedFingerprint != null && savedFingerprint.isNotEmpty) {
       return savedFingerprint != expectedFingerprint;
     }
-    return !expectedFingerprint.endsWith('|sort:${ArchiveFilterType.totalrank.name}');
+    return expectedFingerprint != _defaultKeywordConfigFingerprint;
   }
 
   /// 检查指定频道在 Hive 中的首屏缓存是否与当前配置指纹不匹配
@@ -307,29 +316,43 @@ class BiliFeedStorage {
   /// 规则包 `{rules: [...], filter: {...}, sortOrderName: '...', channelTypeName?: '...'}`
   /// 与历史纯数组 `[...]` / `{curatedFeedRules: [...]}`
   ///
-  /// 返回解析出的规则列表、可选的筛选配置、可选的排序方式与可选的频道类型（历史格式不含对应字段时返回 `null`，调用方可保留原配置）。
+  /// 返回解析出的规则列表、可选的筛选配置、可选的排序方式、可选的频道类型及可选开关配置
+  /// （历史格式不含对应字段时返回 `null`，调用方可保留原配置）。
   static ({
     List<BiliFeedRule> rules,
     VideoSearchFilterSelection? filter,
     ArchiveFilterType? sortOrder,
     BiliFeedChannelType? channelType,
+    bool? useFilterSyntax,
+    bool? onlyCuratedQuality,
   })
   parseSingleChannelData(dynamic json) {
     final List list;
     VideoSearchFilterSelection? filter;
     ArchiveFilterType? sortOrder;
     BiliFeedChannelType? channelType;
+    bool? useFilterSyntax;
+    bool? onlyCuratedQuality;
     if (json is List) {
       list = json;
     } else if (json is Map && json['channel'] is Map && json['rules'] is List) {
-      final ch = BiliFeedChannel.fromJson(
-        Map<String, dynamic>.from(json['channel'] as Map),
-      );
+      final rawChMap = Map<String, dynamic>.from(json['channel'] as Map);
+      final ch = BiliFeedChannel.fromJson(rawChMap);
       list = json['rules'] as List;
       channelType = ch.resolvedChannelType;
       filter = ch.searchFilterSelection;
       if (!ch.isUpSpaceChannel) {
         sortOrder = ch.resolvedSortOrder;
+        if (rawChMap.containsKey('useFilterSyntax')) {
+          useFilterSyntax = BiliFeedRule._parseBool(
+            rawChMap['useFilterSyntax'],
+          );
+        }
+      }
+      if (rawChMap.containsKey('onlyCuratedQuality')) {
+        onlyCuratedQuality = BiliFeedRule._parseBool(
+          rawChMap['onlyCuratedQuality'],
+        );
       }
     } else if (json is Map && json['curatedFeedRules'] is List) {
       list = json['curatedFeedRules'] as List;
@@ -349,6 +372,8 @@ class BiliFeedStorage {
           rawSortOrder is String ? rawSortOrder : null,
         );
       }
+      useFilterSyntax = BiliFeedRule._parseBool(json['useFilterSyntax']);
+      onlyCuratedQuality = BiliFeedRule._parseBool(json['onlyCuratedQuality']);
     } else if (json is Map && json['rules'] is List) {
       list = json['rules'] as List;
       if (json['channelTypeName'] is String) {
@@ -367,6 +392,8 @@ class BiliFeedStorage {
           rawSortOrder is String ? rawSortOrder : null,
         );
       }
+      useFilterSyntax = BiliFeedRule._parseBool(json['useFilterSyntax']);
+      onlyCuratedQuality = BiliFeedRule._parseBool(json['onlyCuratedQuality']);
     } else {
       throw '数据格式错误，须为规则数组';
     }
@@ -396,6 +423,8 @@ class BiliFeedStorage {
       filter: filter,
       sortOrder: sortOrder,
       channelType: channelType,
+      useFilterSyntax: useFilterSyntax,
+      onlyCuratedQuality: onlyCuratedQuality,
     );
   }
 
@@ -427,13 +456,15 @@ class BiliFeedStorage {
     return result;
   }
 
-  /// 导入单频道规则及可选的筛选与排序配置并持久化
+  /// 导入单频道规则及可选的筛选、排序与开关配置并持久化
   static Future<
     ({
       List<BiliFeedRule> rules,
       VideoSearchFilterSelection? filter,
       ArchiveFilterType? sortOrder,
       BiliFeedChannelType? channelType,
+      bool? useFilterSyntax,
+      bool? onlyCuratedQuality,
     })
   >
   importSingleChannelData(
@@ -447,6 +478,8 @@ class BiliFeedStorage {
     List<BiliFeedRule> effectiveRules = parsed.rules;
     VideoSearchFilterSelection? effectiveFilter = parsed.filter;
     ArchiveFilterType? effectiveSortOrder = parsed.sortOrder;
+    bool? effectiveUseFilterSyntax = parsed.useFilterSyntax;
+    final bool? effectiveOnlyCuratedQuality = parsed.onlyCuratedQuality;
 
     if (isUpSpaceTarget) {
       if (parsed.channelType == BiliFeedChannelType.keyword) {
@@ -482,35 +515,68 @@ class BiliFeedStorage {
         );
       }
       effectiveSortOrder = null;
+      effectiveUseFilterSyntax = null;
     } else if (parsed.channelType == BiliFeedChannelType.upSpace) {
       throw '该配置属于「UP主精选」频道，请导入到UP主频道';
     }
 
+    for (final rule in effectiveRules) {
+      rule.currentPage = 1;
+    }
     effectiveRules = _ensureUniqueRuleIds(effectiveRules);
 
     await saveRules(effectiveRules, channelId: channelId);
-    if (effectiveFilter != null) {
-      await updateChannelSearchFilter(channelId, effectiveFilter);
-    }
-    if (effectiveSortOrder != null) {
-      await updateChannelSortOrder(channelId, effectiveSortOrder);
+    if (effectiveFilter != null ||
+        effectiveSortOrder != null ||
+        effectiveUseFilterSyntax != null ||
+        effectiveOnlyCuratedQuality != null) {
+      final channels = getChannels();
+      bool changed = false;
+      for (final ch in channels) {
+        if (ch.id == channelId) {
+          if (effectiveFilter != null) {
+            ch.applySearchFilter(effectiveFilter);
+            changed = true;
+          }
+          if (effectiveSortOrder != null) {
+            ch.applySortOrder(effectiveSortOrder);
+            changed = true;
+          }
+          if (effectiveUseFilterSyntax != null) {
+            ch.useFilterSyntax = effectiveUseFilterSyntax;
+            changed = true;
+          }
+          if (effectiveOnlyCuratedQuality != null) {
+            ch.onlyCuratedQuality = effectiveOnlyCuratedQuality;
+            changed = true;
+          }
+          break;
+        }
+      }
+      if (changed) {
+        await saveChannels(channels);
+      }
     }
     return (
       rules: effectiveRules,
       filter: effectiveFilter,
       sortOrder: effectiveSortOrder,
       channelType: parsed.channelType,
+      useFilterSyntax: effectiveUseFilterSyntax,
+      onlyCuratedQuality: effectiveOnlyCuratedQuality,
     );
   }
 
   /// 删除指定频道对应的规则与缓存数据
   static Future<void> deleteChannelData(String channelId) async {
     try {
+      // 先同步挂起磁盘缓存删除屏障，避免在 await Hive delete 期间并发 load() 读到旧盘文件
+      final deleteDiskFuture = BiliFeedCacheStore.instance.delete(channelId);
       await GStorage.setting.delete(_rulesKey(channelId));
       await GStorage.setting.delete(_lastDataKey(channelId));
       await GStorage.localCache.delete(_lastDataKey(channelId));
       await GStorage.localCache.delete(_lastDataFingerprintKey(channelId));
-      await BiliFeedCacheStore.instance.delete(channelId);
+      await deleteDiskFuture;
     } catch (_) {}
   }
 
@@ -524,6 +590,24 @@ class BiliFeedStorage {
         'rules': rules.map((r) => r.toJson()).toList(),
       };
     }).toList();
+  }
+
+  /// 读取当前已持久化在 Hive 中的频道 ID 集合（不触发默认频道兜底写入）
+  static Set<String> _getStoredChannelIds() {
+    try {
+      final raw = GStorage.setting.get(SettingBoxKey.curatedFeedChannels);
+      if (raw is List) {
+        final ids = <String>{};
+        for (final entry in raw) {
+          if (entry is Map) {
+            final id = BiliFeedRule._parseNonEmptyString(entry['id']);
+            if (id != null) ids.add(id);
+          }
+        }
+        return ids;
+      }
+    } catch (_) {}
+    return <String>{};
   }
 
   /// 导入全频道打包配置，返回解析后的新频道列表
@@ -541,13 +625,28 @@ class BiliFeedStorage {
 
     final prepared = <({BiliFeedChannel channel, List<BiliFeedRule> rules})>[];
     final seenChannelIds = <String>{};
+    bool sawRuleOnlyEntry = false;
 
     for (int i = 0; i < list.length; i++) {
       final entry = list[i];
       if (entry is! Map) continue;
-      final channelMap = entry['channel'] is Map
-          ? Map<String, dynamic>.from(entry['channel'] as Map)
-          : Map<String, dynamic>.from(entry);
+
+      final Map<String, dynamic> channelMap;
+      if (entry['channel'] is Map) {
+        channelMap = Map<String, dynamic>.from(entry['channel'] as Map);
+      } else {
+        // 拦截误导入的单频道规则数组（含 keyword 且无 channel/name/rules）或空/无效对象 {}
+        final hasChannelFields =
+            BiliFeedRule._parseNonEmptyString(entry['name']) != null ||
+            entry['rules'] is List;
+        if (!hasChannelFields) {
+          if (entry.containsKey('keyword')) {
+            sawRuleOnlyEntry = true;
+          }
+          continue;
+        }
+        channelMap = Map<String, dynamic>.from(entry);
+      }
       BiliFeedChannel channel = BiliFeedChannel.fromJson(channelMap);
 
       final rawChId = channel.id.trim();
@@ -613,8 +712,13 @@ class BiliFeedStorage {
     }
 
     if (prepared.isEmpty) {
+      if (sawRuleOnlyEntry) {
+        throw '检测到单频道规则配置，请使用「导入单个频道」或在规则页导入';
+      }
       throw '未找到有效的选推频道配置';
     }
+
+    final previousChannelIds = _getStoredChannelIds();
 
     // 全部频道与规则在内存中校验并规范化完成后再统一写入 Hive，避免中途异常导致部分脏写
     for (final item in prepared) {
@@ -622,6 +726,16 @@ class BiliFeedStorage {
     }
     final newChannels = prepared.map((e) => e.channel).toList();
     await saveChannels(newChannels);
+
+    // 清理被全量导入移除的旧频道规则、Hive 缓存及独立磁盘缓存文件，防止孤儿数据累积
+    final importedIds = newChannels.map((c) => c.id).toSet();
+    for (final oldId in previousChannelIds) {
+      if (!importedIds.contains(oldId)) {
+        await deleteChannelData(oldId);
+      }
+    }
+    await BiliFeedCacheStore.instance.pruneExcept(importedIds);
+
     return newChannels;
   }
 
@@ -777,13 +891,13 @@ class BiliFeedStorage {
     return newChannel;
   }
 
-  /// 读取指定频道的选推规则，默认频道按需执行历史版本词条迁移；无有效数据时生成默认规则
+  /// 读取指定频道的选推规则，默认频道按需执行一次性历史版本词条迁移；仅在键缺失时生成默认规则
   static List<BiliFeedRule> getRules({String channelId = defaultChannelId}) {
     try {
       final raw = GStorage.setting.get(_rulesKey(channelId));
       if (raw is List) {
         if (raw.isEmpty) {
-          return channelId == defaultChannelId ? _generateDefaultRules() : [];
+          return [];
         }
         final rules = raw.map((item) {
           if (item is Map) {
@@ -801,54 +915,67 @@ class BiliFeedStorage {
         }).toList()..sort((a, b) => a.order.compareTo(b.order));
 
         if (channelId == defaultChannelId) {
-          // 历史版本旧默认词条迁移：清理或替换为当前版本默认规则
-          bool migrated = false;
-          final initialLen = rules.length;
-          rules.removeWhere(
-            (rule) =>
-                rule.keyword == '八极拳' ||
-                rule.keyword == '#"八极拳" -#"ai" -#"二次元" -#业余',
+          final migratedVer = GStorage.setting.get(
+            _defaultRulesMigrationVersionKey,
           );
-          if (rules.length != initialLen) {
-            migrated = true;
-            for (int i = 0; i < rules.length; i++) {
-              rules[i].order = i;
+          if (migratedVer is! int ||
+              migratedVer < _currentDefaultRulesMigrationVersion) {
+            // 仅执行一次历史版本旧默认词条迁移，避免覆盖用户后续手动添加的同名规则
+            const oldDefaults = ['Flutter -测试', '#以撒', '@嘤武罗'];
+            const previousDefaults = ['TED演讲', '#余华', '@影视飓风'];
+            const v4Defaults = ['TED演讲', '余华 #余华', '@影视飓风'];
+            final currentKeywords = rules.map((r) => r.keyword).toList();
+            if (currentKeywords.length == 3 &&
+                ((currentKeywords[0] == oldDefaults[0] &&
+                        currentKeywords[1] == oldDefaults[1] &&
+                        currentKeywords[2] == oldDefaults[2]) ||
+                    (currentKeywords[0] == previousDefaults[0] &&
+                        currentKeywords[1] == previousDefaults[1] &&
+                        currentKeywords[2] == previousDefaults[2]) ||
+                    (currentKeywords[0] == v4Defaults[0] &&
+                        currentKeywords[1] == v4Defaults[1] &&
+                        currentKeywords[2] == v4Defaults[2]))) {
+              GStorage.setting.put(
+                _defaultRulesMigrationVersionKey,
+                _currentDefaultRulesMigrationVersion,
+              );
+              return _generateDefaultRules();
             }
-          }
 
-          for (final rule in rules) {
-            if (rule.keyword == '@渗透之c君') {
-              rule.keyword = '@影视飓风';
+            bool migrated = false;
+            final initialLen = rules.length;
+            rules.removeWhere(
+              (rule) =>
+                  rule.keyword == '八极拳' ||
+                  rule.keyword == '#"八极拳" -#"ai" -#"二次元" -#业余',
+            );
+            if (rules.length != initialLen) {
               migrated = true;
-            } else if (rule.keyword == 'TED演讲') {
-              rule.keyword = 'TED';
-              migrated = true;
+              for (int i = 0; i < rules.length; i++) {
+                rules[i].order = i;
+              }
             }
-          }
 
-          if (rules.isEmpty) {
-            return _generateDefaultRules();
-          }
+            for (final rule in rules) {
+              if (rule.keyword == '@渗透之c君') {
+                rule.keyword = '@影视飓风';
+                migrated = true;
+              } else if (rule.keyword == 'TED演讲') {
+                rule.keyword = 'TED';
+                migrated = true;
+              }
+            }
 
-          const oldDefaults = ['Flutter -测试', '#以撒', '@嘤武罗'];
-          const previousDefaults = ['TED演讲', '#余华', '@影视飓风'];
-          const v4Defaults = ['TED演讲', '余华 #余华', '@影视飓风'];
-          final currentKeywords = rules.map((r) => r.keyword).toList();
-          if ((currentKeywords.length == 3 &&
-              ((currentKeywords[0] == oldDefaults[0] &&
-                      currentKeywords[1] == oldDefaults[1] &&
-                      currentKeywords[2] == oldDefaults[2]) ||
-                  (currentKeywords[0] == previousDefaults[0] &&
-                      currentKeywords[1] == previousDefaults[1] &&
-                      currentKeywords[2] == previousDefaults[2]) ||
-                  (currentKeywords[0] == v4Defaults[0] &&
-                      currentKeywords[1] == v4Defaults[1] &&
-                      currentKeywords[2] == v4Defaults[2])))) {
-            return _generateDefaultRules();
-          }
-
-          if (migrated) {
-            saveRules(rules, channelId: channelId);
+            GStorage.setting.put(
+              _defaultRulesMigrationVersionKey,
+              _currentDefaultRulesMigrationVersion,
+            );
+            if (rules.isEmpty) {
+              return _generateDefaultRules();
+            }
+            if (migrated) {
+              saveRules(rules, channelId: channelId);
+            }
           }
         }
 
@@ -856,7 +983,14 @@ class BiliFeedStorage {
       }
     } catch (_) {}
 
-    return channelId == defaultChannelId ? _generateDefaultRules() : [];
+    if (channelId == defaultChannelId) {
+      GStorage.setting.put(
+        _defaultRulesMigrationVersionKey,
+        _currentDefaultRulesMigrationVersion,
+      );
+      return _generateDefaultRules();
+    }
+    return [];
   }
 
   static List<BiliFeedRule> _generateDefaultRules({
@@ -895,6 +1029,12 @@ class BiliFeedStorage {
   }) async {
     final list = rules.map((r) => r.toJson()).toList();
     await GStorage.setting.put(_rulesKey(channelId), list);
+    if (channelId == defaultChannelId) {
+      await GStorage.setting.put(
+        _defaultRulesMigrationVersionKey,
+        _currentDefaultRulesMigrationVersion,
+      );
+    }
   }
 
   /// 更新单条规则的分页游标
@@ -994,13 +1134,19 @@ class BiliFeedStorage {
           ? cached
           : GStorage.setting.get(key);
       if (raw is List && raw.isNotEmpty) {
-        return raw
-            .map(
-              (e) => BiliFeedVideoItemModel.fromJson(
-                Map<String, dynamic>.from(e as Map),
-              ),
-            )
-            .toList();
+        final items = <BiliFeedVideoItemModel>[];
+        for (final entry in raw) {
+          if (entry is Map) {
+            try {
+              items.add(
+                BiliFeedVideoItemModel.fromJson(
+                  Map<String, dynamic>.from(entry),
+                ),
+              );
+            } catch (_) {}
+          }
+        }
+        return items;
       }
     } catch (_) {}
     return [];
@@ -1011,13 +1157,43 @@ class BiliFeedStorage {
     String channelId = defaultChannelId,
   }) async {
     try {
+      // 先同步挂起磁盘缓存删除屏障，避免在 await Hive delete 期间并发 load() 读到旧盘文件
+      final deleteDiskFuture = BiliFeedCacheStore.instance.delete(channelId);
       final key = _lastDataKey(channelId);
       await GStorage.localCache.delete(key);
       await GStorage.localCache.delete(_lastDataFingerprintKey(channelId));
       if (GStorage.setting.containsKey(key)) {
         await GStorage.setting.delete(key);
       }
-      await BiliFeedCacheStore.instance.delete(channelId);
+      await deleteDiskFuture;
+    } catch (_) {}
+  }
+
+  /// 清空全部频道的本地信息流缓存（清理 Hive `localCache`/`setting` 中所有 `curatedFeedLastData*` 键与全部独立缓存文件）
+  static Future<void> clearAllLastFeedItems() async {
+    try {
+      // 先同步挂起磁盘缓存全局清空屏障，避免在 await Hive deleteAll 期间并发 load() 读到旧盘文件
+      final clearDiskFuture = BiliFeedCacheStore.instance.clearAll();
+      const prefix = SettingBoxKey.curatedFeedLastData;
+      final localKeys = GStorage.localCache.keys
+          .where(
+            (k) =>
+                k is String && (k == prefix || k.startsWith('${prefix}_')),
+          )
+          .toList(growable: false);
+      if (localKeys.isNotEmpty) {
+        await GStorage.localCache.deleteAll(localKeys);
+      }
+      final settingKeys = GStorage.setting.keys
+          .where(
+            (k) =>
+                k is String && (k == prefix || k.startsWith('${prefix}_')),
+          )
+          .toList(growable: false);
+      if (settingKeys.isNotEmpty) {
+        await GStorage.setting.deleteAll(settingKeys);
+      }
+      await clearDiskFuture;
     } catch (_) {}
   }
 }

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:PiliPlus/bili_feed/core/bili_feed_cache_store.dart';
 import 'package:PiliPlus/bili_feed/core/bili_feed_request_scheduler.dart';
 import 'package:PiliPlus/bili_feed/core/bili_history_progress_service.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_channel.dart';
@@ -35,12 +36,18 @@ void main() {
     GStorage.setting = await Hive.openBox('setting');
     GStorage.localCache = await Hive.openBox('localCache');
     BiliHistoryProgressService.instance.debugMidProvider = () => null;
+    BiliFeedCacheStore.instance.debugDirectoryProvider = () async => tempDir;
   });
 
   tearDownAll(() async {
+    BiliFeedCacheStore.instance.resetForTest();
     BiliHistoryProgressService.instance.resetForTest();
     await Hive.close();
-    await tempDir.delete(recursive: true);
+    try {
+      await tempDir.delete(recursive: true);
+    } on FileSystemException {
+      // Windows 下 Hive 关闭后文件句柄释放偶发延迟，忽略临时目录残留
+    }
   });
 
   Future<BiliFeedController> createSeededController({
@@ -76,6 +83,7 @@ void main() {
     }
 
     final controller = BiliFeedController(channelId: channelId)..onInit();
+    await controller.debugDiskHydrationFuture;
     return controller;
   }
 

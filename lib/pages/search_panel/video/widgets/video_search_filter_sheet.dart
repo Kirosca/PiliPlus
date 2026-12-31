@@ -75,15 +75,20 @@ class VideoSearchFilterSelection {
       durationType != VideoDurationType.all ||
       zoneType != VideoZoneType.all;
 
+  /// 非默认筛选项的中文标签列表；[upSpaceFreeRange] 为 `true` 时保留 UP 主 0~60 自由时长区间
+  List<String> activeTagsFor({bool upSpaceFreeRange = false}) =>
+      VideoSearchFilterHelper.buildActiveFilterTags(
+        pubTimeType: normalizedPubTimeType,
+        customBegin: isCustomPubTime ? customBegin : null,
+        customEnd: isCustomPubTime ? customEnd : null,
+        durationType: upSpaceFreeRange ? VideoDurationType.all : durationType,
+        minDurationMinutes: normalizedMinDurationMinutes,
+        zoneType: zoneType,
+        upSpaceFreeRange: upSpaceFreeRange,
+      );
+
   /// 非默认筛选项的中文标签列表
-  List<String> get activeTags => VideoSearchFilterHelper.buildActiveFilterTags(
-    pubTimeType: normalizedPubTimeType,
-    customBegin: isCustomPubTime ? customBegin : null,
-    customEnd: isCustomPubTime ? customEnd : null,
-    durationType: durationType,
-    minDurationMinutes: normalizedMinDurationMinutes,
-    zoneType: zoneType,
-  );
+  List<String> get activeTags => activeTagsFor();
 
   /// 简洁筛选摘要文案
   String get summary => summaryText();
@@ -125,10 +130,29 @@ class VideoSearchFilterSelection {
     };
   }
 
+  static String? _parseJsonString(dynamic value) {
+    if (value is String) {
+      final trimmed = value.trim();
+      return trimmed.isEmpty ? null : trimmed;
+    }
+    return null;
+  }
+
+  static int? _parseJsonInt(dynamic value) {
+    if (value == null) return null;
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    if (value is String) {
+      final trimmed = value.trim();
+      return int.tryParse(trimmed) ?? double.tryParse(trimmed)?.toInt();
+    }
+    return null;
+  }
+
   factory VideoSearchFilterSelection.fromJson(Map<String, dynamic> json) {
-    final rawPubName = json['pubTimeTypeName'] as String?;
-    final beginMs = (json['customPubBeginMs'] as num?)?.toInt();
-    final endMs = (json['customPubEndMs'] as num?)?.toInt();
+    final rawPubName = _parseJsonString(json['pubTimeTypeName']);
+    final beginMs = _parseJsonInt(json['customPubBeginMs']);
+    final endMs = _parseJsonInt(json['customPubEndMs']);
     final parsedPreset = VideoSearchFilterHelper.parsePubTimeType(rawPubName);
     final hasCustom =
         parsedPreset == null &&
@@ -143,10 +167,10 @@ class VideoSearchFilterSelection {
           )
         : (begin: null, end: null);
     final parsedDuration = VideoSearchFilterHelper.parseDurationType(
-      json['durationTypeName'] as String?,
+      _parseJsonString(json['durationTypeName']),
     );
     final minMins = VideoSearchFilterHelper.normalizeMinDurationMinutes(
-      (json['minDurationMinutes'] as num?)?.toInt(),
+      _parseJsonInt(json['minDurationMinutes']),
     );
 
     return VideoSearchFilterSelection(
@@ -156,7 +180,7 @@ class VideoSearchFilterSelection {
       durationType: parsedDuration,
       minDurationMinutes: minMins,
       zoneType: VideoSearchFilterHelper.parseZoneType(
-        json['zoneTypeName'] as String?,
+        _parseJsonString(json['zoneTypeName']),
       ),
     );
   }

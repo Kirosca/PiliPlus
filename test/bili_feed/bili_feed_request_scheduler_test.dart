@@ -471,5 +471,103 @@ void main() {
       expect(ok, isTrue);
       expect(sw.elapsedMilliseconds, lessThan(100));
     });
+
+    test('系统时钟回拨时：waitBeforeNextRequest 不得死锁、风控冷却时长钳制在上限内', () async {
+      DateTime fakeNow = DateTime(2026, 12, 31, 12, 0, 0);
+      final scheduler = BiliFeedRequestScheduler.forTest(
+        enableAdaptiveThrottle: true,
+        riskControlCooldown: const Duration(seconds: 30),
+        nowProvider: () => fakeNow,
+      )
+        ..recordNetworkRequest(channelId: 'ch_a')
+        ..markNetworkRequestCompleted(channelId: 'ch_a');
+
+      // 模拟 NTP / 手动调时导致系统时间倒退 2 小时
+      fakeNow = fakeNow.subtract(const Duration(hours: 2));
+      final sw = Stopwatch()..start();
+      final ok = await scheduler.waitBeforeNextRequest(
+        channelId: 'ch_a',
+        isCancelled: () => false,
+      );
+      sw.stop();
+      expect(ok, isTrue);
+      // 应钳制 elapsed=0 后仅等待单档 350~500ms，而非 2 小时
+      expect(sw.elapsedMilliseconds, lessThan(1500));
+
+      // 风控冷却期间系统时钟再回拨 3 小时：剩余冷却仍钳制在 30 秒以内
+      scheduler.tripRiskControlCooldown();
+      fakeNow = fakeNow.subtract(const Duration(hours: 3));
+      expect(scheduler.isInRiskControlCooldown, isTrue);
+      expect(scheduler.remainingCooldown.inSeconds, lessThanOrEqualTo(30));
+    });
+
+    test('请求抛异常未调用 markNetworkRequestCompleted 时仍以最近 recordNetworkRequest 节流', () async {
+      DateTime fakeNow = DateTime(2026, 12, 31, 12, 0, 0);
+      // 第 1 次请求在 12:00:00 完成
+      final scheduler = BiliFeedRequestScheduler.forTest(
+        enableAdaptiveThrottle: true,
+        nowProvider: () => fakeNow,
+      )
+        ..recordNetworkRequest(channelId: 'ch_a')
+        ..markNetworkRequestCompleted(channelId: 'ch_a');
+
+      // 10 分钟后发起第 2 次请求但抛异常未调用 markNetworkRequestCompleted
+      fakeNow = fakeNow.add(const Duration(minutes: 10));
+      scheduler.recordNetworkRequest(channelId: 'ch_a');
+
+      // 立即发起第 3 次请求：必须取较新的 recordNetworkRequest 时间并执行节流等待，而非 0ms 放行
+      final sw = Stopwatch()..start();
+      final ok = await scheduler.waitBeforeNextRequest(
+        channelId: 'ch_a',
+        isCancelled: () => false,
+      );
+      sw.stop();
+      expect(ok, isTrue);
+      expect(sw.elapsedMilliseconds, greaterThanOrEqualTo(300));
+    });
+
+    test('cancelPending / 风控熔断不取消当前在途同频道任务（即使该频道另有排队任务）', () async {
+      final scheduler = BiliFeedRequestScheduler.forTest(
+        riskControlCooldown: const Duration(seconds: 30),
+      );
+      final started = Completer<void>();
+      final gate = Completer<void>();
+      bool activeSawCancelled = false;
+
+      final fActive = scheduler.schedule<String>(
+        channelId: 'ch_active',
+        channelOrder: 0,
+        type: BiliFeedRequestType.loadMore,
+        task: (isCancelled) async {
+          started.complete();
+          await gate.future;
+          activeSawCancelled = isCancelled();
+          return 'partial_batch';
+        },
+      );
+
+      await started.future;
+      // 同频道在途时再次入队一个等待任务
+      final fQueuedSame = scheduler.schedule<String>(
+        channelId: 'ch_active',
+        channelOrder: 0,
+        type: BiliFeedRequestType.refresh,
+        task: (_) async => 'queued_same',
+      );
+      final fQueuedOther = scheduler.schedule<String>(
+        channelId: 'ch_other',
+        channelOrder: 1,
+        type: BiliFeedRequestType.loadMore,
+        task: (_) async => 'queued_other',
+      );
+
+      scheduler.tripRiskControlCooldown();
+      expect(await fQueuedSame, isNull);
+      expect(await fQueuedOther, isNull);
+
+      gate.complete();
+      expect(await fActive, 'partial_batch');
+      expect(activeSawCancelled, isFalse);
+    });
   });
 }

@@ -195,5 +195,46 @@ void main() {
       expect(counts, List<int>.filled(10, 3));
       expect(offset, 0);
     });
+
+    test('未到底存活规则少于 maxActiveRules 时，配额全部分摊给存活规则不浪费名额', () {
+      final plan = allocateFeedQuotas(
+        n: 8,
+        maxTotal: 15,
+        remainderOffset: 0,
+        maxActiveRules: 5,
+        rulePages: [2, 2, 2, 2, 2, 2, 3, 4],
+        ruleExhausted: [true, true, true, true, true, true, false, false],
+      );
+      expect(plan.quotas.sublist(0, 6), List<int>.filled(6, 0));
+      expect(plan.quotas[6], 8);
+      expect(plan.quotas[7], 7);
+      expect(plan.quotas.reduce((a, b) => a + b), 15);
+
+      // 全部规则已到底时返回全 0 配额
+      final allDone = allocateFeedQuotas(
+        n: 4,
+        maxTotal: 15,
+        remainderOffset: 1,
+        maxActiveRules: 5,
+        ruleExhausted: [true, true, true, true],
+      );
+      expect(allDone.quotas, [0, 0, 0, 0]);
+      expect(allDone.nextOffset, 1);
+    });
+
+    test('持续报错停留在第 1 页的规则自动降权，不饿死更深页码的健康规则', () {
+      final plan = allocateFeedQuotas(
+        n: 8,
+        maxTotal: 15,
+        remainderOffset: 0,
+        maxActiveRules: 5,
+        rulePages: [1, 1, 1, 5, 5, 5, 5, 5],
+        ruleExhausted: List<bool>.filled(8, false),
+        ruleErrorStreaks: [2, 3, 1, 0, 0, 0, 0, 0],
+      );
+      // 索引 0~2 虽停在第 1 页但连续报错，应让位给索引 3~7 五条健康规则
+      expect(plan.quotas.sublist(0, 3), [0, 0, 0]);
+      expect(plan.quotas.sublist(3), [3, 3, 3, 3, 3]);
+    });
   });
 }

@@ -3,25 +3,41 @@ import 'dart:io' show Directory, File, Platform, Process;
 
 import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as path;
 
 /// 离线缓存视频无损合并与导出服务
 abstract final class BiliExportService {
   static const MethodChannel _channel = MethodChannel('com.example.piliplus/export');
+  static final RegExp _invalidFileNameCharsRe = RegExp(
+    r'[\x00-\x1f\/\\:\*\?"<>\|]',
+  );
+  static final RegExp _whitespaceRe = RegExp(r'\s+');
+  static final RegExp _trailingDotsSpacesRe = RegExp(r'[\. ]+$');
+  static final RegExp _windowsReservedNameRe = RegExp(
+    r'^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$',
+    caseSensitive: false,
+  );
 
-  /// 清洗文件名，过滤系统非法字符
+  /// 清洗文件名，过滤系统非法字符、控制字符、超长字形簇截断并转义 Windows 保留设备名
   static String sanitizeFileName(String name) {
     var clean = name
-        .replaceAll(RegExp(r'[\/\\:\*\?"<>\|\r\n\t]'), '_')
-        .replaceAll(RegExp(r'\s+'), ' ')
+        .replaceAll(_invalidFileNameCharsRe, '_')
+        .replaceAll(_whitespaceRe, ' ')
         .trim();
-    if (clean.length > 120) {
-      clean = clean.substring(0, 120).trim();
+    if (clean.characters.length > 120) {
+      clean = clean.characters.take(120).toString().trim();
     }
-    return clean.isEmpty ? 'video_${DateTime.now().millisecondsSinceEpoch}' : clean;
+    clean = clean.replaceAll(_trailingDotsSpacesRe, '').trim();
+    if (clean.isEmpty) {
+      return 'video_${DateTime.now().millisecondsSinceEpoch}';
+    }
+    if (_windowsReservedNameRe.hasMatch(clean)) {
+      clean = '_$clean';
+    }
+    return clean;
   }
 
   /// 构建规范导出文件名（以视频完整标题为准，支持分P与剧集集数）

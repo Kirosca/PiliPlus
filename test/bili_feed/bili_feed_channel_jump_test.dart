@@ -6,7 +6,9 @@ import 'package:PiliPlus/bili_feed/core/bili_history_progress_service.dart';
 import 'package:PiliPlus/bili_feed/core/bili_route_history_observer.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_channel.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
+import 'package:PiliPlus/bili_feed/model/bili_feed_video_item.dart';
 import 'package:PiliPlus/bili_feed/page/bili_feed_channels_view.dart';
+import 'package:PiliPlus/bili_feed/page/bili_feed_controller.dart';
 import 'package:PiliPlus/bili_feed/page/bili_feed_setting_view.dart';
 import 'package:PiliPlus/models/common/home_tab_type.dart';
 import 'package:PiliPlus/pages/home/controller.dart';
@@ -753,7 +755,179 @@ void main() {
           );
           await tester.pump();
         }
+        await tester.runAsync(() async {
+          await GStorage.setting.flush();
+          await GStorage.localCache.flush();
+        });
       },
     );
+
+    testWidgets('频道管理页覆盖首页时关闭再重开频道，不提前销毁已挂载控制器', (tester) async {
+      await tester.runAsync(() async {
+        await BiliFeedStorage.saveChannels([
+          BiliFeedChannel(id: 'ch_keep', name: '保活', enabled: true, order: 0),
+        ]);
+      });
+
+      final observer = BiliRouteHistoryObserver.instance;
+      Get
+        ..put(AccountService())
+        ..put(HomeController());
+      final feedCtr = Get.put(
+        BiliFeedController(
+          channelId: 'ch_keep',
+          deferInitialLoadUntilActive: true,
+        ),
+        tag: 'curated_ch_keep',
+      );
+
+      late BuildContext rootCtx;
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorObservers: [observer],
+          home: Builder(
+            builder: (ctx) {
+              rootCtx = ctx;
+              return const Scaffold(body: Text('首页'));
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Navigator.of(rootCtx).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const BiliFeedChannelsPage(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(observer.isCoveredByPageRoute, isTrue);
+
+      // 关闭频道开关：覆盖首页期间不得同步 Get.delete 正在挂载的控制器
+      await tester.tap(find.byType(Switch).first);
+      for (int i = 0; i < 4; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pumpAndSettle();
+      expect(Get.isRegistered<BiliFeedController>(tag: 'curated_ch_keep'), isTrue);
+      expect(feedCtr.isClosed, isFalse);
+
+      // 再次打开开关：仍是同一存活控制器实例
+      await tester.tap(find.byType(Switch).first);
+      for (int i = 0; i < 4; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pumpAndSettle();
+      expect(
+        identical(
+          Get.find<BiliFeedController>(tag: 'curated_ch_keep'),
+          feedCtr,
+        ),
+        isTrue,
+      );
+      expect(feedCtr.isClosed, isFalse);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      for (int i = 0; i < 4; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.runAsync(() async {
+        await GStorage.setting.flush();
+        await GStorage.localCache.flush();
+      });
+    });
+
+    testWidgets('被回收频道修改单条规则退出设置页时清理旧缓存，且语法预览准确展示多UP或关系与短语语义', (
+      tester,
+    ) async {
+      const chId = 'ch_evicted_cache';
+      await tester.runAsync(() async {
+        await BiliFeedStorage.saveChannels([
+          BiliFeedChannel(id: chId, name: '回收', enabled: true, order: 0),
+        ]);
+        await BiliFeedStorage.saveRules([
+          BiliFeedRule(id: 'r1', keyword: 'Python', enabled: true, order: 0),
+        ], channelId: chId);
+        await BiliFeedStorage.saveLastFeedItems(
+          [BiliFeedVideoItemModel(title: '旧Python视频', bvid: 'BV1OLD001')],
+          channelId: chId,
+        );
+      });
+      expect(
+        BiliFeedStorage.getLastFeedItems(channelId: chId),
+        isNotEmpty,
+      );
+
+      late BuildContext rootCtx;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (ctx) {
+              rootCtx = ctx;
+              return const Scaffold(body: Text('根'));
+            },
+          ),
+        ),
+      );
+      Navigator.of(rootCtx).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const BiliFeedSettingPage(
+            channelId: chId,
+            channelName: '回收',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 点开规则编辑框并输入多 @UP主 与双引号标题短语，核对解析文案
+      await tester.tap(find.text('Python'));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.enterText(
+        find.byType(TextField),
+        '"AI 绘图" @UP1 @UP2',
+      );
+      await tester.pump();
+      expect(find.textContaining('包含短语「ai 绘图」'), findsOneWidget);
+      expect(find.textContaining('包含「up1」 或 包含「up2」'), findsOneWidget);
+
+      await tester.tap(find.text('确定'));
+      await tester.pump(const Duration(milliseconds: 400));
+      for (int i = 0; i < 4; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      // 退出设置页（此时无注册控制器）：旧缓存应被清理，避免切回后脏读旧规则视频
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      for (int i = 0; i < 8; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(BiliFeedStorage.getLastFeedItems(channelId: chId), isEmpty);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 1));
+      for (int i = 0; i < 4; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    });
   });
 }

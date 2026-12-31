@@ -89,6 +89,7 @@ class BiliFeedRequestScheduler {
   String? _lastNetworkRequestChannelId;
   String? _foregroundChannelId;
   DateTime? _cooldownUntil;
+  Duration _maxActiveCooldown = Duration.zero;
   DateTime? _lastCooldownToastAt;
   String? _activeChannelId;
   bool _isRunning = false;
@@ -199,7 +200,16 @@ class BiliFeedRequestScheduler {
   }) async {
     if (isCancelled() || isInRiskControlCooldown) return false;
     if (!enableAdaptiveThrottle) return true;
-    final lastRef = _lastNetworkRequestCompletedAt ?? _lastNetworkRequestAt;
+    final DateTime? lastRef;
+    if (_lastNetworkRequestCompletedAt != null &&
+        _lastNetworkRequestAt != null) {
+      lastRef =
+          _lastNetworkRequestCompletedAt!.isAfter(_lastNetworkRequestAt!)
+          ? _lastNetworkRequestCompletedAt
+          : _lastNetworkRequestAt;
+    } else {
+      lastRef = _lastNetworkRequestCompletedAt ?? _lastNetworkRequestAt;
+    }
     if (lastRef == null) return true;
 
     Duration requiredGap = nextAdaptiveRequestDelay(random: random);
@@ -209,7 +219,8 @@ class BiliFeedRequestScheduler {
       requiredGap = betweenChannelsDelay;
     }
 
-    final elapsed = _now().difference(lastRef);
+    final rawElapsed = _now().difference(lastRef);
+    final elapsed = rawElapsed.isNegative ? Duration.zero : rawElapsed;
     final remaining = requiredGap - elapsed;
     if (remaining <= Duration.zero) {
       return !isCancelled() && !isInRiskControlCooldown;
@@ -253,24 +264,25 @@ class BiliFeedRequestScheduler {
   }
 
   /// 当前是否处于全局风控冷却期
-  bool get isInRiskControlCooldown {
-    final until = _cooldownUntil;
-    if (until == null) return false;
-    if (!_now().isBefore(until)) {
-      _cooldownUntil = null;
-      return false;
-    }
-    return true;
-  }
+  bool get isInRiskControlCooldown => remainingCooldown > Duration.zero;
 
-  /// 全局风控冷却剩余时长
+  /// 全局风控冷却剩余时长（系统时钟回拨时自动钳制在冷却上限内，防止死锁）
   Duration get remainingCooldown {
     final until = _cooldownUntil;
     if (until == null) return Duration.zero;
-    final diff = until.difference(_now());
+    final now = _now();
+    final diff = until.difference(now);
     if (diff <= Duration.zero) {
       _cooldownUntil = null;
+      _maxActiveCooldown = Duration.zero;
       return Duration.zero;
+    }
+    final cap = _maxActiveCooldown > Duration.zero
+        ? _maxActiveCooldown
+        : riskControlCooldown;
+    if (cap > Duration.zero && diff > cap) {
+      _cooldownUntil = now.add(cap);
+      return cap;
     }
     return diff;
   }
@@ -300,6 +312,9 @@ class BiliFeedRequestScheduler {
       if (_cooldownUntil == null || candidate.isAfter(_cooldownUntil!)) {
         _cooldownUntil = candidate;
       }
+      if (effective > _maxActiveCooldown) {
+        _maxActiveCooldown = effective;
+      }
     }
     _wakeAllSleeps();
     cancelPending();
@@ -311,9 +326,11 @@ class BiliFeedRequestScheduler {
     final pendingTasks = _pendingByChannel.values.toList();
     _pendingByChannel.clear();
     for (final task in pendingTasks) {
-      _cancelGenerations[task.channelId] =
-          _currentGeneration(task.channelId) + 1;
-      _wakeChannelSleeps(task.channelId);
+      if (task.channelId != _activeChannelId) {
+        _cancelGenerations[task.channelId] =
+            _currentGeneration(task.channelId) + 1;
+        _wakeChannelSleeps(task.channelId);
+      }
       task.completeAll(null);
     }
   }
@@ -321,6 +338,7 @@ class BiliFeedRequestScheduler {
   /// 重置风控冷却期与滑动窗口计数
   void resetRiskControlState() {
     _cooldownUntil = null;
+    _maxActiveCooldown = Duration.zero;
     _lastCooldownToastAt = null;
     _recentRequestTimestamps.clear();
     _lastNetworkRequestAt = null;

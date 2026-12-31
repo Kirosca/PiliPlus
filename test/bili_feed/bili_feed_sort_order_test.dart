@@ -681,7 +681,7 @@ void main() {
       expect(BiliFeedStorage.getRules(channelId: channelId).single.currentPage, 1);
     });
 
-    test('BiliCustomSync.reloadRuntimeState 会清理未激活频道的过期缓存并归零页码', () async {
+    test('BiliCustomSync.reloadRuntimeState 会无条件清理全量本地/磁盘缓存并保留同步页码', () async {
       const channelId = 'ch_webdav_stale';
       final oldCh = BiliFeedChannel(
         id: channelId,
@@ -699,8 +699,14 @@ void main() {
         channelId: channelId,
         configFingerprint: oldCh.configFingerprint,
       );
+      await BiliFeedCacheStore.instance.saveNow(
+        channelId: channelId,
+        items: [_buildItem(bvid: 'BV_OLD_SYNC_DISK', pubdate: 1000, view: 10)],
+        buffers: const {},
+        configFingerprint: oldCh.configFingerprint,
+      );
 
-      // 模拟 WebDAV 恢复写入新的 setting（排序变为 pubdate），但 localCache 仍残留旧数据且控制器未注册
+      // 模拟 WebDAV 恢复写入新的 setting（排序变为 pubdate），但 localCache/磁盘仍残留旧数据且控制器未注册
       await BiliFeedStorage.updateChannelSortOrder(
         channelId,
         ArchiveFilterType.pubdate,
@@ -713,9 +719,11 @@ void main() {
         BiliFeedStorage.getLastFeedItems(channelId: channelId),
         isEmpty,
       );
+      expect(await BiliFeedCacheStore.instance.load(channelId), isNull);
+      // 保留备份恢复的规则分页进度，不因本机旧缓存指纹不同而误归零
       expect(
         BiliFeedStorage.getRules(channelId: channelId).single.currentPage,
-        1,
+        6,
       );
     });
   });

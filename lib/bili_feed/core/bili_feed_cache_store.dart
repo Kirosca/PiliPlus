@@ -59,6 +59,16 @@ class BiliFeedCacheStore {
   final Map<String, Timer> _debounceTimers = {};
   final Map<String, _PendingChannelSave> _pendingSaves = {};
   final Map<String, Future<void>> _writeQueues = {};
+  Future<void>? _clearAllFuture;
+  int _tmpFileSeq = 0;
+
+  /// 仅供单元测试检查在途写队列是否已完全回收
+  @visibleForTesting
+  int get debugWriteQueueLength => _writeQueues.length;
+
+  /// 仅供单元测试验证频道 ID 对应的安全文件名（不含扩展名）
+  @visibleForTesting
+  String debugSafeFileName(String channelId) => _safeFileName(channelId);
 
   /// 清理测试状态
   @visibleForTesting
@@ -69,6 +79,8 @@ class BiliFeedCacheStore {
     _debounceTimers.clear();
     _pendingSaves.clear();
     _writeQueues.clear();
+    _clearAllFuture = null;
+    _tmpFileSeq = 0;
     debugDirectoryProvider = null;
   }
 
@@ -89,36 +101,68 @@ class BiliFeedCacheStore {
     }
   }
 
-  String _safeFileName(String channelId) {
-    final sanitized = channelId.replaceAll(RegExp(r'[^a-zA-Z0-9_\-]'), '_');
-    return sanitized.isEmpty ? 'default' : sanitized;
+  static String _fnv1a32Hex(String input) {
+    var hash = 0x811c9dc5;
+    for (final byte in utf8.encode(input)) {
+      hash ^= byte;
+      hash = (hash * 0x01000193) & 0xffffffff;
+    }
+    return hash.toRadixString(16).padLeft(8, '0');
   }
 
-  Future<File?> _resolveChannelFile(
-    String channelId, {
+  String _safeFileName(String channelId) {
+    if (channelId.isEmpty) return 'default';
+    final sanitized = channelId.replaceAll(RegExp(r'[^a-zA-Z0-9_\-]'), '_');
+    if (sanitized == channelId) return sanitized;
+    final hash = _fnv1a32Hex(channelId);
+    final prefix = sanitized.isEmpty ? 'ch' : sanitized;
+    return '${prefix}_$hash';
+  }
+
+  Future<File?> _resolveFileByKey(
+    String safeKey, {
     bool createDir = false,
   }) async {
     final dir = await _resolveCacheDir(create: createDir);
     if (dir == null) return null;
-    return File(p.join(dir.path, '${_safeFileName(channelId)}.json'));
+    return File(p.join(dir.path, '$safeKey.json'));
+  }
+
+  BiliFeedChannelCachePayload _decodePending(_PendingChannelSave pending) {
+    return _decodePayloadMap({
+      'version': _schemaVersion,
+      if (pending.configFingerprint != null)
+        'configFingerprint': pending.configFingerprint,
+      'items': pending.itemsJson,
+      'buffers': pending.buffersJson,
+    });
   }
 
   /// 异步读取指定频道的完整独立缓存（列表 + 库存 buffer）
   Future<BiliFeedChannelCachePayload?> load(String channelId) async {
     try {
-      // 若内存里有尚未落盘的最新待写快照，直接优先返回，避免读到旧盘数据
-      final pending = _pendingSaves[channelId];
-      if (pending != null) {
-        return _decodePayloadMap({
-          'version': _schemaVersion,
-          if (pending.configFingerprint != null)
-            'configFingerprint': pending.configFingerprint,
-          'items': pending.itemsJson,
-          'buffers': pending.buffersJson,
-        });
+      final key = _safeFileName(channelId);
+      while (true) {
+        // 若内存里有尚未落盘的最新待写快照，直接优先返回，避免读到旧盘数据
+        final pending = _pendingSaves[key];
+        if (pending != null) {
+          return _decodePending(pending);
+        }
+        // 等待在途的全局清空或单频道写盘/删除完成，避免读到旧盘或删半截的文件
+        final clearFuture = _clearAllFuture;
+        if (clearFuture != null) {
+          await clearFuture;
+          continue;
+        }
+        final inFlight = _writeQueues[key];
+        if (inFlight != null) {
+          await inFlight;
+          continue;
+        }
+        break;
       }
 
-      final file = await _resolveChannelFile(channelId);
+      final file = await _resolveFileByKey(key);
       if (file == null || !file.existsSync()) return null;
 
       final rawText = await file.readAsString();
@@ -217,16 +261,17 @@ class BiliFeedCacheStore {
     int? maxItems,
     String? configFingerprint,
   }) {
-    _pendingSaves[channelId] = _buildPendingSave(
+    final key = _safeFileName(channelId);
+    _pendingSaves[key] = _buildPendingSave(
       items: items,
       buffers: buffers,
       maxItems: maxItems,
       configFingerprint: configFingerprint,
     );
-    _debounceTimers[channelId]?.cancel();
-    _debounceTimers[channelId] = Timer(_saveDebounce, () {
-      _debounceTimers.remove(channelId);
-      unawaited(flushChannel(channelId));
+    _debounceTimers[key]?.cancel();
+    _debounceTimers[key] = Timer(_saveDebounce, () {
+      _debounceTimers.remove(key);
+      unawaited(_flushByKey(key));
     });
   }
 
@@ -238,51 +283,57 @@ class BiliFeedCacheStore {
     int? maxItems,
     String? configFingerprint,
   }) {
-    _debounceTimers.remove(channelId)?.cancel();
-    _pendingSaves[channelId] = _buildPendingSave(
+    final key = _safeFileName(channelId);
+    _debounceTimers.remove(key)?.cancel();
+    _pendingSaves[key] = _buildPendingSave(
       items: items,
       buffers: buffers,
       maxItems: maxItems,
       configFingerprint: configFingerprint,
     );
-    return flushChannel(channelId);
+    return _flushByKey(key);
   }
 
   /// 立即落盘指定频道待写入的缓存数据
-  Future<void> flushChannel(String channelId) {
-    _debounceTimers.remove(channelId)?.cancel();
-    final pending = _pendingSaves.remove(channelId);
+  Future<void> flushChannel(String channelId) =>
+      _flushByKey(_safeFileName(channelId));
+
+  Future<void> _flushByKey(String key) {
+    _debounceTimers.remove(key)?.cancel();
+    final pending = _pendingSaves.remove(key);
     if (pending == null) {
-      return _writeQueues[channelId] ?? Future<void>.value();
+      return _writeQueues[key] ?? Future<void>.value();
     }
 
-    final prev = _writeQueues[channelId] ?? Future<void>.value();
-    final next = prev.then((_) => _writeAtomic(channelId, pending));
-    _writeQueues[channelId] = next.whenComplete(() {
-      if (identical(_writeQueues[channelId], next)) {
-        _writeQueues.remove(channelId);
+    final prev = _writeQueues[key] ?? Future<void>.value();
+    late final Future<void> queued;
+    queued = prev.then((_) => _writeAtomic(key, pending)).whenComplete(() {
+      if (identical(_writeQueues[key], queued)) {
+        _writeQueues.remove(key);
       }
     });
-    return next;
+    _writeQueues[key] = queued;
+    return queued;
   }
 
   /// 立即落盘所有频道待写入的缓存数据（用于 App 退后台/生命周期暂停）
   Future<void> flushAll() async {
-    final ids = <String>{
+    final keys = <String>{
       ..._pendingSaves.keys,
       ..._debounceTimers.keys,
       ..._writeQueues.keys,
     };
-    if (ids.isEmpty) return;
-    await Future.wait(ids.map(flushChannel));
+    if (keys.isEmpty) return;
+    await Future.wait(keys.map(_flushByKey));
   }
 
   Future<void> _writeAtomic(
-    String channelId,
+    String safeKey,
     _PendingChannelSave payload,
   ) async {
+    File? tmpFile;
     try {
-      final file = await _resolveChannelFile(channelId, createDir: true);
+      final file = await _resolveFileByKey(safeKey, createDir: true);
       if (file == null) return;
       final encoded = jsonEncode({
         'version': _schemaVersion,
@@ -291,7 +342,9 @@ class BiliFeedCacheStore {
         'items': payload.itemsJson,
         'buffers': payload.buffersJson,
       });
-      final tmpFile = File('${file.path}.tmp');
+      tmpFile = File(
+        '${file.path}.${DateTime.now().microsecondsSinceEpoch}.${++_tmpFileSeq}.tmp',
+      );
       await tmpFile.writeAsString(encoded, flush: true);
       if (file.existsSync()) {
         try {
@@ -303,33 +356,151 @@ class BiliFeedCacheStore {
         }
       }
       await tmpFile.rename(file.path);
-    } catch (_) {}
+    } catch (_) {
+      try {
+        if (tmpFile != null && tmpFile.existsSync()) {
+          await tmpFile.delete();
+        }
+      } catch (_) {}
+    }
+  }
+
+  /// 提取缓存文件名对应的 safeKey（支持 `<key>.json`、`<key>.json.tmp`、`<key>.json.<ts>.<seq>.tmp`）
+  static String? _extractSafeKeyFromFileName(String fileName) {
+    final idx = fileName.indexOf('.json');
+    if (idx <= 0) return null;
+    final rest = fileName.substring(idx);
+    if (rest == '.json' || rest.endsWith('.tmp')) {
+      return fileName.substring(0, idx);
+    }
+    return null;
   }
 
   /// 删除指定频道的独立缓存文件并取消待写任务
   Future<void> delete(String channelId) {
-    _debounceTimers.remove(channelId)?.cancel();
-    _pendingSaves.remove(channelId);
+    final key = _safeFileName(channelId);
+    _debounceTimers.remove(key)?.cancel();
+    _pendingSaves.remove(key);
 
-    final prev = _writeQueues[channelId] ?? Future<void>.value();
-    final next = prev.then((_) async {
+    final prev = _writeQueues[key] ?? Future<void>.value();
+    late final Future<void> queued;
+    queued = prev
+        .then((_) async {
+          try {
+            final dir = await _resolveCacheDir();
+            if (dir == null || !dir.existsSync()) return;
+            final file = File(p.join(dir.path, '$key.json'));
+            if (file.existsSync()) {
+              await file.delete();
+            }
+            // 同步清理可能残留的任意 `.tmp` 文件
+            for (final entity in dir.listSync(followLinks: false)) {
+              if (entity is! File) continue;
+              final name = p.basename(entity.path);
+              if (name.startsWith('$key.json.') && name.endsWith('.tmp')) {
+                try {
+                  await entity.delete();
+                } catch (_) {}
+              }
+            }
+          } catch (_) {}
+        })
+        .whenComplete(() {
+          if (identical(_writeQueues[key], queued)) {
+            _writeQueues.remove(key);
+          }
+        });
+    _writeQueues[key] = queued;
+    return queued;
+  }
+
+  /// 清空全部频道的待写缓存与独立磁盘缓存文件（供全量配置恢复/清理缓存时调用）
+  Future<void> clearAll() {
+    for (final timer in _debounceTimers.values) {
+      timer.cancel();
+    }
+    _debounceTimers.clear();
+    _pendingSaves.clear();
+
+    final inFlight = List<Future<void>>.from(_writeQueues.values);
+    final prevClear = _clearAllFuture;
+    late final Future<void> clearing;
+    clearing = Future<void>(() async {
+      if (prevClear != null) {
+        try {
+          await prevClear;
+        } catch (_) {}
+      }
+      if (inFlight.isNotEmpty) {
+        try {
+          await Future.wait(inFlight);
+        } catch (_) {}
+      }
       try {
-        final file = await _resolveChannelFile(channelId);
-        if (file == null) return;
-        if (file.existsSync()) {
-          await file.delete();
-        }
-        final tmpFile = File('${file.path}.tmp');
-        if (tmpFile.existsSync()) {
-          await tmpFile.delete();
+        final dir = await _resolveCacheDir();
+        if (dir == null || !dir.existsSync()) return;
+        for (final entity in dir.listSync(followLinks: false)) {
+          if (entity is! File) continue;
+          final key = _extractSafeKeyFromFileName(p.basename(entity.path));
+          if (key == null) continue;
+          // 若清理期间有新写入任务到达，保留新写入的文件
+          if (_pendingSaves.containsKey(key) || _writeQueues.containsKey(key)) {
+            continue;
+          }
+          try {
+            await entity.delete();
+          } catch (_) {}
         }
       } catch (_) {}
-    });
-    _writeQueues[channelId] = next.whenComplete(() {
-      if (identical(_writeQueues[channelId], next)) {
-        _writeQueues.remove(channelId);
+    }).whenComplete(() {
+      if (identical(_clearAllFuture, clearing)) {
+        _clearAllFuture = null;
       }
     });
-    return next;
+    _clearAllFuture = clearing;
+    return clearing;
+  }
+
+  /// 清理不属于 [validChannelIds] 的所有孤儿磁盘缓存文件与待写任务
+  Future<void> pruneExcept(Set<String> validChannelIds) async {
+    final validKeys = validChannelIds.map(_safeFileName).toSet();
+    final staleKeys = <String>{
+      for (final k in _debounceTimers.keys)
+        if (!validKeys.contains(k)) k,
+      for (final k in _pendingSaves.keys)
+        if (!validKeys.contains(k)) k,
+      for (final k in _writeQueues.keys)
+        if (!validKeys.contains(k)) k,
+    };
+
+    for (final k in staleKeys) {
+      _debounceTimers.remove(k)?.cancel();
+      _pendingSaves.remove(k);
+    }
+
+    final staleFutures = <Future<void>>[
+      for (final k in staleKeys) ?_writeQueues[k],
+    ];
+    if (staleFutures.isNotEmpty) {
+      try {
+        await Future.wait(staleFutures);
+      } catch (_) {}
+    }
+
+    try {
+      final dir = await _resolveCacheDir();
+      if (dir == null || !dir.existsSync()) return;
+      for (final entity in dir.listSync(followLinks: false)) {
+        if (entity is! File) continue;
+        final key = _extractSafeKeyFromFileName(p.basename(entity.path));
+        if (key == null || validKeys.contains(key)) continue;
+        if (_pendingSaves.containsKey(key) || _writeQueues.containsKey(key)) {
+          continue;
+        }
+        try {
+          await entity.delete();
+        } catch (_) {}
+      }
+    } catch (_) {}
   }
 }

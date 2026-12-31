@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:PiliPlus/bili_feed/core/bili_feed_request_scheduler.dart';
@@ -126,21 +127,34 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
       );
     }
 
+    String formatPositiveToken(FilterToken t) {
+      if (t.target == FilterTarget.title) {
+        return t.isExact ? '包含短语「${t.val}」' : '包含「${t.val}」';
+      }
+      return t.isExact ? '精确「${t.val}」' : '包含「${t.val}」';
+    }
+
+    String formatExclusionToken(FilterToken t) {
+      if (t.target == FilterTarget.title) {
+        return t.isExact ? '排除短语「${t.val}」' : '排除「${t.val}」';
+      }
+      return t.isExact ? '排除精确「${t.val}」' : '排除「${t.val}」';
+    }
+
     InlineSpan? buildDimensionSpan(
       String label,
       FilterTarget target,
     ) {
       final branchParts = <String>[];
+      final intraBranchJoiner = target == FilterTarget.author ? ' 或 ' : ' 且 ';
       for (final branch in query.branches) {
         final tokens = branch.where((t) => t.target == target).toList();
         if (tokens.isEmpty) continue;
-        final tokenStrings = tokens.map((t) {
-          return t.isExact ? '精确「${t.val}」' : '包含「${t.val}」';
-        }).toList();
+        final tokenStrings = tokens.map(formatPositiveToken).toList();
         if (tokenStrings.length == 1) {
           branchParts.add(tokenStrings.first);
         } else {
-          branchParts.add('(${tokenStrings.join(' 且 ')})');
+          branchParts.add('(${tokenStrings.join(intraBranchJoiner)})');
         }
       }
       final posText = branchParts.join(' 或 ');
@@ -148,11 +162,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
       final exclTokens = query.exclusions
           .where((t) => t.target == target)
           .toList();
-      final negText = exclTokens
-          .map((t) {
-            return t.isExact ? '排除精确「${t.val}」' : '排除「${t.val}」';
-          })
-          .join('、');
+      final negText = exclTokens.map(formatExclusionToken).join('、');
 
       if (posText.isEmpty && negText.isEmpty) {
         return null;
@@ -251,9 +261,8 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
         for (final (dimLabel, dimTarget) in dims) {
           final tokens = branch.where((t) => t.target == dimTarget).toList();
           if (tokens.isEmpty) continue;
-          final condText = tokens
-              .map((t) => t.isExact ? '精确「${t.val}」' : '包含「${t.val}」')
-              .join(' 且 ');
+          final joiner = dimTarget == FilterTarget.author ? ' 或 ' : ' 且 ';
+          final condText = tokens.map(formatPositiveToken).join(joiner);
           lineWidgets.add(
             Padding(
               padding: const EdgeInsets.only(left: 14, top: 1),
@@ -313,9 +322,7 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
               .where((t) => t.target == dimTarget)
               .toList();
           if (tokens.isEmpty) continue;
-          final exclText = tokens
-              .map((t) => t.isExact ? '排除精确「${t.val}」' : '排除「${t.val}」')
-              .join('、');
+          final exclText = tokens.map(formatExclusionToken).join('、');
           lineWidgets.add(
             Padding(
               padding: const EdgeInsets.only(left: 14, top: 1),
@@ -457,8 +464,12 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
     _initialSortOrder = _sortOrder;
 
     if (fullReload) {
-      BiliFeedStorage.clearLastFeedItems(channelId: widget.channelId);
-      BiliFeedStorage.resetRulePages(channelId: widget.channelId);
+      unawaited(BiliFeedStorage.clearLastFeedItems(channelId: widget.channelId));
+      unawaited(BiliFeedStorage.resetRulePages(channelId: widget.channelId));
+    } else if (controller == null) {
+      // 控制器已被保活窗口回收或尚未注册时无法执行增量移除，
+      // 清理该频道缓存避免再次切入时脏读已删除/停用/改词规则的旧视频与库存 buffer。
+      unawaited(BiliFeedStorage.clearLastFeedItems(channelId: widget.channelId));
     }
     if (controller != null) {
       // 同步清除 needReload，避免后续 reloadTabs() 或 BiliFeedPage.build
@@ -1000,6 +1011,17 @@ class _BiliFeedSettingPageState extends State<BiliFeedSettingPage> {
         }
         if (parsed.sortOrder != null) {
           _sortOrder = parsed.sortOrder!;
+        }
+        final updatedChannel = BiliFeedStorage.getChannel(widget.channelId);
+        if (updatedChannel != null) {
+          _useFilterSyntax = updatedChannel.filterSyntaxEnabled;
+          _onlyCuratedQuality = updatedChannel.curatedOnlyEnabled;
+          if (Get.isRegistered<BiliFeedController>(tag: _controllerTag)) {
+            final ctr = Get.find<BiliFeedController>(tag: _controllerTag);
+            ctr.onlyCuratedQuality.value = _onlyCuratedQuality;
+            ctr.minDurationMinutes.value =
+                updatedChannel.resolvedMinDurationMinutes;
+          }
         }
         if (mounted) {
           setState(() {});
