@@ -1062,8 +1062,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
               child: Text(
                 '1. 纯净无算法推荐\n'
-                '2. ${_sidebarMode ? '开启的频道会按顺序聚合在首页「选推」左侧分栏' : '开启的频道会按顺序显示在首页顶部'}，点击即可单独配置规则'
-                '（名称最多 ${BiliFeedChannel.maxNameFullWidth} 字，英文/数字 2 个计 1 字）',
+                '2. ${_sidebarMode ? '开启的频道会按顺序聚合在首页「选推」左侧分栏' : '开启的频道会按顺序显示在首页顶部'}，点击即可单独配置规则',
                 style: TextStyle(
                   fontSize: 12.5,
                   height: 1.5,
