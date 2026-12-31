@@ -282,8 +282,6 @@ abstract final class SettingBoxKey {
       qualityBadgeShowScore = 'qualityBadgeShowScore',
       qualityBadgeEnabled = 'qualityBadgeEnabled',
       curatedFeedSkipReloadConfirm = 'curatedFeedSkipReloadConfirm',
-      curatedFeedSidebarMode = 'curatedFeedSidebarMode',
-      curatedFeedHorizontalCard = 'curatedFeedHorizontalCard',
       blacklistedBvids = 'blacklistedBvids',
       showHistoryProgress = 'showHistoryProgress',
       searchRemoveAlgoRcmd = 'searchRemoveAlgoRcmd',

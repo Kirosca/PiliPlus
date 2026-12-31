@@ -5,15 +5,12 @@ import 'package:PiliPlus/bili_feed/model/bili_feed_preset_templates.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
 import 'package:PiliPlus/bili_feed/page/bili_feed_controller.dart';
 import 'package:PiliPlus/bili_feed/page/bili_feed_setting_view.dart';
-import 'package:PiliPlus/bili_feed/page/bili_feed_view.dart';
 import 'package:PiliPlus/common/widgets/dialog/export_import.dart';
 import 'package:PiliPlus/common/widgets/dialog/simple_dialog_option.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/models/common/nav_bar_config.dart';
 import 'package:PiliPlus/pages/home/controller.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
-import 'package:PiliPlus/utils/storage.dart';
-import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:flutter/services.dart';
@@ -34,28 +31,6 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
   final Map<String, List<BiliFeedRule>> _channelRules = {};
   final Set<String> _deletedChannelIds = {};
   bool _hasChanged = false;
-  late bool _sidebarMode = Pref.curatedFeedSidebarMode;
-  late bool _horizontalCard = Pref.curatedFeedHorizontalCard;
-
-  void _setSidebarMode(bool value) {
-    if (_sidebarMode == value) return;
-    GStorage.setting.put(SettingBoxKey.curatedFeedSidebarMode, value);
-    setState(() {
-      _sidebarMode = value;
-      _hasChanged = true;
-    });
-    _syncHomeTabs();
-    SmartDialog.showToast(value ? '已切换为侧栏展示' : '已切换为顶部展示');
-  }
-
-  void _setHorizontalCard(bool value) {
-    if (_horizontalCard == value) return;
-    BiliFeedLayoutPrefs.setHorizontalCard(value);
-    setState(() {
-      _horizontalCard = value;
-    });
-    SmartDialog.showToast(value ? '已切换为横置卡片' : '已切换为双列卡片');
-  }
 
   /// 一键返回首页（不切具体选推 Tab，仅切回首页底部导航并弹出中间页）
   void _jumpToHome() {
@@ -963,41 +938,6 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     );
   }
 
-  Widget _buildLayoutStatusTag({
-    required ColorScheme colorScheme,
-    required IconData icon,
-    required String label,
-    bool flipIconX = false,
-  }) {
-    final iconWidget = Icon(
-      icon,
-      size: 13,
-      color: colorScheme.onSecondaryContainer,
-    );
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: colorScheme.secondaryContainer.withValues(alpha: 0.7),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (flipIconX) Transform.flip(flipX: true, child: iconWidget) else iconWidget,
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w500,
-              color: colorScheme.onSecondaryContainer,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
@@ -1017,64 +957,10 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
             tooltip: '预设频道模板库',
             onPressed: _showPresetTemplatesSheet,
           ),
-          PopupMenuButton<String>(
-            tooltip: '更多',
-            icon: const Icon(Icons.more_vert_rounded),
-            onSelected: (value) {
-              switch (value) {
-                case 'toggle_layout':
-                  _setSidebarMode(!_sidebarMode);
-                case 'toggle_card_layout':
-                  _setHorizontalCard(!_horizontalCard);
-                case 'import_export':
-                  _showImportExport();
-              }
-            },
-            itemBuilder: (_) => [
-              PopupMenuItem<String>(
-                value: 'toggle_layout',
-                child: Row(
-                  children: [
-                    Transform.flip(
-                      flipX: true,
-                      child: Icon(
-                        _sidebarMode
-                            ? Icons.tab_outlined
-                            : Icons.view_sidebar_outlined,
-                        size: 18,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Text(_sidebarMode ? '切换为顶部展示' : '切换为侧栏展示'),
-                  ],
-                ),
-              ),
-              PopupMenuItem<String>(
-                value: 'toggle_card_layout',
-                child: Row(
-                  children: [
-                    Icon(
-                      _horizontalCard
-                          ? Icons.grid_view_outlined
-                          : Icons.view_list_outlined,
-                      size: 18,
-                    ),
-                    const SizedBox(width: 10),
-                    Text(_horizontalCard ? '切换为双列卡片' : '切换为横置卡片'),
-                  ],
-                ),
-              ),
-              const PopupMenuItem<String>(
-                value: 'import_export',
-                child: Row(
-                  children: [
-                    Icon(Icons.import_export_outlined, size: 18),
-                    const SizedBox(width: 10),
-                    Text('导入/导出频道文件'),
-                  ],
-                ),
-              ),
-            ],
+          IconButton(
+            icon: const Icon(Icons.import_export_outlined),
+            tooltip: '导入/导出频道文件',
+            onPressed: _showImportExport,
           ),
           const SizedBox(width: 4),
         ],
@@ -1095,49 +981,14 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '1. 纯净无算法推荐\n'
-                    '2. ${_sidebarMode ? '开启的频道会按顺序聚合在首页「选推」左侧分栏' : '开启的频道会按顺序显示在首页顶部'}，点击即可单独配置规则',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      height: 1.5,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        '当前样式',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      _buildLayoutStatusTag(
-                        colorScheme: colorScheme,
-                        icon: _sidebarMode
-                            ? Icons.view_sidebar_outlined
-                            : Icons.tab_outlined,
-                        flipIconX: true,
-                        label: _sidebarMode ? '侧栏展示' : '顶部展示',
-                      ),
-                      _buildLayoutStatusTag(
-                        colorScheme: colorScheme,
-                        icon: _horizontalCard
-                            ? Icons.view_list_outlined
-                            : Icons.grid_view_outlined,
-                        label: _horizontalCard ? '横置卡片' : '双列卡片',
-                      ),
-                    ],
-                  ),
-                ],
+              child: Text(
+                '1. 纯净无算法推荐\n'
+                '2. 开启的频道会按顺序显示在首页顶部，点击即可单独配置规则',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.5,
+                  color: colorScheme.onSurfaceVariant,
+                ),
               ),
             ),
           ),

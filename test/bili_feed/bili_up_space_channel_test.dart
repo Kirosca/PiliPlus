@@ -1352,10 +1352,8 @@ void main() {
       await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
 
-      // 2. 打开右上角「更多」菜单中的「导入/导出频道文件」弹窗，校验包含「导入单个频道」选项且位于上方
-      await tester.tap(find.byTooltip('更多'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('导入/导出频道文件'));
+      // 2. 打开右上角「导入/导出频道文件」弹窗，校验包含「导入单个频道」选项且位于上方
+      await tester.tap(find.byTooltip('导入/导出频道文件'));
       await tester.pumpAndSettle();
       expect(find.text('导入/导出选推频道'), findsOneWidget);
       final importSingleClip = find.text('从剪贴板导入单个频道');

@@ -11,7 +11,6 @@ export 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
 export 'package:PiliPlus/bili_feed/model/bili_feed_video_item.dart';
 export 'package:PiliPlus/bili_feed/page/bili_feed_channels_view.dart';
 export 'package:PiliPlus/bili_feed/page/bili_feed_controller.dart';
-export 'package:PiliPlus/bili_feed/page/bili_feed_hub_view.dart';
 export 'package:PiliPlus/bili_feed/page/bili_feed_setting_view.dart';
 export 'package:PiliPlus/bili_feed/page/bili_feed_view.dart';
 
