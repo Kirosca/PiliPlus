@@ -379,6 +379,7 @@
         <a href="#experiments">专项对照实验</a>
         <a href="#fields">原始字段清单</a>
         <a href="#architecture">项目双层架构</a>
+        <a href="#algo-trigger">反向机制补充</a>
       </nav>
     </div>
   </header>
@@ -717,10 +718,75 @@
   &amp;web_location=1430654
   &amp;wts=...&amp;w_rid=...</code></pre>
     </section>
+
+    <!-- 6. Reverse mechanism: disordered query & fallback ranking -->
+    <section id="algo-trigger">
+      <h2>6. 反向机制补充：无序字母为何“越无序越是算法”及不同乱码排序差异</h2>
+      <p class="section-desc">
+        除正向“去算法推荐”外，日常使用中还能观察到一个镜像现象：在 B 站默认搜索（综合排序、不带时间范围）中输入无序字母，结果会大比例变成算法推荐，且字符串越无序、算法占比越高；即便都是纯算法兜底，两个不同的乱码串（如 <code>qxzvjkmpw</code> 与 <code>zxqvwkjpb</code>）给出的排序也不相同。
+      </p>
+
+      <h3>6.1 为什么越无序越是算法？（ES 倒排召回 vs 零/低召回兜底）</h3>
+      <div class="callout callout-accent">
+        B 站默认搜索由<strong>两路召回</strong>组成：先走 <strong>Elasticsearch（ES）文本倒排索引</strong>（匹配 <code>title / tag / description / author</code> 4 列），当文本命中极少或为 0 时，为避免展示空白页，服务端自动触发<strong>个性化推荐兜底（Fallback）</strong>，用用户画像（近期观看/点赞/关注向量 + 热门池）填满结果页（接口中对应 <code>hit_columns: []</code>）。输入越无序，文本倒排命中越趋近于 0，整页结果就越接近 100% 算法接管。
+      </div>
+
+      <h3>6.2 触发纯算法推荐的边界条件（ES 分词视角）</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>维度</th>
+            <th>最大化触发算法的条件</th>
+            <th>底层原理</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>请求前置条件</strong></td>
+            <td>不带 <code>pubtime_begin_s/end_s</code>，且保持<strong>综合排序</strong></td>
+            <td>一旦带时间范围（或开启本项目「去掉算法推荐」），或切换最新/播放排序，会绕过推荐兜底通道，0 命中直接返回空页</td>
+          </tr>
+          <tr>
+            <td><strong>字符形态</strong></td>
+            <td><code>8 ~ 12</code> 位无空格、无元音、非键盘顺手的低频辅音连串（如 <code>qxzvjkmpw</code>、<code>zxqvwkjpb</code>）</td>
+            <td>
+              ① 无空格避免 ES 拆词 OR 命中海量视频；<br>
+              ② 连续英文被 ES 视为单个完整 Token（不像中文易回退单字 unigram 匹配）；<br>
+              ③ 避开元音及常见前缀（<code>bv/av/ai/mv/mc</code>）可防止撞词和触发拼写纠错；<br>
+              ④ 避开键盘顺手乱敲（<code>asdfgh</code>、<code>qwerty</code>），防止命中大量“测试视频”标题
+            </td>
+          </tr>
+          <tr>
+            <td><strong>端侧差异</strong></td>
+            <td>若某端在彻底 0 命中时直接给硬空页，可退用 <code>5 ~ 6</code> 位低频串</td>
+            <td>全站仅命中 1~2 条冷门视频时不触发空页拦截，其余 18~19 个坑位由算法补齐</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>6.3 同为算法兜底，为何不同乱码排序不同？</h3>
+      <div class="layer-grid">
+        <div class="layer-card">
+          <h3>① 乱码也会生成不同的语义向量（Query Embedding）</h3>
+          <ul>
+            <li>现代搜索精排与语义双塔模型（Subword / 字符级 Embedding）会把乱码切分为不同子词片段（如 <code>qx / zv / jk</code> vs <code>zx / qv / wk</code>）并映射为方向完全不同的高维向量。</li>
+            <li>计算 <code>cos(query_vec, video_vec)</code> 时，即便语义权重很小，也足以把推荐池中得分接近的视频重新洗牌，甚至捞出不同的冷门语义邻居。</li>
+          </ul>
+        </div>
+        <div class="layer-card">
+          <h3>② 曝光去重 + 随机探索打散 + 缓存分桶</h3>
+          <ul>
+            <li><strong>会话曝光去重</strong>：系统按 UID / <code>buvid</code> 记录刚曝光的 20 条，紧接着搜第二个词时自动降权换新。</li>
+            <li><strong>随机扰动种子</strong>：多样性重排与探索扰动常以 <code>keyword + buvid + 时间片</code> 为种子，换词即换顺序。</li>
+            <li><strong>缓存桶与局部回退</strong>：不同关键词命中不同短时缓存快照；若存在 n-gram/子串擦边命中 1~2 条杂项，也会连带重排整页品类顺序。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
   </main>
 
   <footer>
-    PiliPlus_Custom / PiliPick · 实测文档 · 生成于 2026-12-28 22:37
+    PiliPlus_Custom / PiliPick · 实测文档 · 2026-12-28（2026-12-31 补充反向算法机制）
   </footer>
 </body>
 </html>
