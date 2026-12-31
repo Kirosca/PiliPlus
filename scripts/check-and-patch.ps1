@@ -208,7 +208,6 @@ if ($env:ANDROID_HOME -and (Test-Path $env:ANDROID_HOME)) {
 
 # 6. 检查 / 应用框架与依赖补丁
 $patchScript = Join-Path $script:RepoRoot 'lib\scripts\patch.ps1'
-$sharePatch = Join-Path $script:RepoRoot 'lib\scripts\piliplus_share\fade_image_layout.patch'
 $pubCacheDir = if ($env:PUB_CACHE) { $env:PUB_CACHE } else { "$env:LOCALAPPDATA\Pub\Cache" }
 
 function Test-PatchApplied([string]$TargetDir, [string]$PatchFile) {
@@ -286,27 +285,6 @@ if ($CheckOnly -or $SkipPatch) {
         }
     } else {
         Write-Host '[信息] 暂未找到 material_ui 缓存（运行 flutter pub get 或补丁初始化后生成）' -ForegroundColor Gray
-    }
-
-    # 6c. 检查 piliplus_share 补丁
-    $sharePatched = $null
-    if (Test-Path $sharePatch) {
-        $shareDirs = @(Get-ChildItem (Join-Path $pubCacheDir 'git') -Directory -ErrorAction SilentlyContinue |
-            Where-Object { $_.Name -like 'piliplus_share-*' })
-        if ($shareDirs.Count -gt 0) {
-            $sharePatched = $true
-            foreach ($d in $shareDirs) {
-                if (-not (Test-PatchApplied $d.FullName $sharePatch)) { $sharePatched = $false }
-            }
-        }
-    }
-    if ($sharePatched -eq $true) {
-        Write-Host '[正常] piliplus_share 补丁已应用' -ForegroundColor Green
-    } elseif ($sharePatched -eq $false) {
-        Write-Host '[提示] piliplus_share 补丁未应用' -ForegroundColor Yellow
-        $missingPatches += 'piliplus_share 补丁'
-    } else {
-        Write-Host '[信息] 暂未找到 piliplus_share 缓存（运行 flutter pub get 或补丁初始化后生成）' -ForegroundColor Gray
     }
 
     if ($missingPatches.Count -gt 0) {
