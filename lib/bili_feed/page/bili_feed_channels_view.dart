@@ -951,9 +951,9 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
               child: Text(
-                '1. 开启的频道会按顺序显示在首页顶部，点击即可单独配置规则'
-                '（名称最多 ${BiliFeedChannel.maxNameFullWidth} 字，英文/数字 2 个计 1 字）。\n'
-                '2. 纯净无算法推荐',
+                '1. 纯净无算法推荐。\n'
+                '2. 开启的频道会按顺序显示在首页顶部，点击即可单独配置规则'
+                '（名称最多 ${BiliFeedChannel.maxNameFullWidth} 字，英文/数字 2 个计 1 字）。',
                 style: TextStyle(
                   fontSize: 12.5,
                   height: 1.5,
