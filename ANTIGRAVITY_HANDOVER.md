@@ -123,27 +123,27 @@
   2. **拉取与批内排序**：`BiliFeedController` 频道配置指纹与规则指纹纳入 `sortOrder`，每个 `_KeywordWorker` 将排序参数写入 `searchController.order`（`totalrank` 传 `''`，其余传枚举名）；新增纯函数 `lib/bili_feed/core/bili_feed_batch_sorter.dart`（`sortFeedBatch`），在 `_executeFetchBatch` 与 `_syncRulesIncrementally` 中对 `totalrank` 维持随机打散，非默认排序按对应指标稳定降序排列（`click`→`stat.view`、`pubdate`→`pubdate`、`dm`→`stat.danmu`、`stow`→`favorite`、`scores`→`reply`，缺失值排最后，同分按 `pubdate` 降序再按原始索引升序兜底）。
   3. **UI 联动**：规则管理页在「仅精选」与「内容筛选」之间无条件内嵌横向滚动 `ChoiceChip` 胶囊栏（立即持久化，退出时仅在最终排序相对进入页有变化时清缓存重载；改后切回原排序不误清缓存）；重置默认规则时一并重置排序方式并支持 5 秒一键撤回；单频道导入同步刷新排序状态；频道管理页卡片在非默认排序时展示高亮小徽标（如 `播放多`）；新增 `test/bili_feed/bili_feed_sort_order_test.dart`（18 项单测全绿）。
 
-### 📌 备忘需求 16：v5 圣诞版（目标 2026-12-25 晚）发布冲刺与 `PiliPick` 独立品牌迁仓方案
+### 📌 备忘需求 16：`PiliPick` v2.2.2-v5 发布冲刺与品牌更名方案
 - **已拍板品牌与包名（2026-12-24）**：
   - **正式名称**：**`PiliPick`**（突出「挑选 / 严选」，顺口好记）。
   - **全平台独立包名**：**`com.kirosca.pilipick`**（替代上游 `com.example.piliplus`，覆盖 Android `applicationId` / `FileProvider`、iOS `PRODUCT_BUNDLE_IDENTIFIER`、macOS `PRODUCT_BUNDLE_IDENTIFIER` & `PRODUCT_NAME`、Linux `APPLICATION_ID` & `BINARY_NAME`、Windows 窗口/安装配置），**实现与上游原版 `PiliPlus` 双开共存**，扫除原版用户尝鲜签名冲突障碍。
   - **WebDAV 兼容性**：保持 `piliplus_settings.json` 备份文件名不变，确保原版 `PiliPlus` 用户与老 `v4` 用户均可直接通过 WebDAV 无损迁移配置。
-- **GitHub 仓库独立与老用户导流方案**：
-  - 因 `Kirosca/PiliPlus` 已有子 Fork 导致无法自助离开分叉网络，采用**新建独立非 Fork 仓库 `Kirosca/PiliPick`**（零等待、立刻可被 GitHub 默认搜索收录、提交正常计入绿格子、默认分支展示新版代码与 README）。
-  - 代码内 `Api.latestApp`、`Constants.sourceCodeUrl`、5 端云端打包 workflow 文件名与 Release 标题统一更新指向 `Kirosca/PiliPick`（核对 `bili_update.dart` 按扩展名/ABI 匹配，不依赖 `PiliPlus` 文件名前缀）。
-  - 发布 `v2.2.1-v5` 时，**老仓库 `Kirosca/PiliPlus` 同步发最后一版 `v2.2.1-v5` Release 导流**，顶部注明更名迁仓与独立包名共存迁移提示，引导 v4 用户备份后迁至 `PiliPick`（后续更新全部指向新仓库）；老仓库保留作指路牌及日后临时向上游提 PR 用。
+- **GitHub 仓库方案（2027-01-01 拍板：保留 Fork 直接改名）**：
+  - 参考 `Starfallan/PiliNara`，**不新建独立仓库，继续保留现有 Fork 身份**，直接在 GitHub 仓库设置中将 `Kirosca/PiliPlus` 重命名为 **`Kirosca/PiliPick`**（保留现有 Star、Issues 与历史 Release，GitHub 自动重定向旧地址，无需双仓发导流版，同步上游与向原仓提 PR 也更顺手）。
+  - 代码内 `Api.latestApp`、`Constants.sourceCodeUrl`、5 端云端打包 workflow 文件名与 Release 标题统一更新指向 `Kirosca/PiliPick`（核对 `bili_update.dart` 按扩展名/ABI 匹配，不依赖 `PiliPlus` 文件名前缀）；改名后本地执行 `git remote set-url origin https://github.com/Kirosca/PiliPick.git`。
 - **发版前功能改动清单**：
-  - ⬜ **`@UP主` 请求空间视频接口**（见备忘需求 2：先排查 `SpaceGrpc.searchArchive` 无请求根因并加失败回退通用搜索兜底）；
+  - ✅ **选推「UP 主精选」独立频道类型（直连空间投稿 gRPC）**（已完成，见备忘需求 2）；
   - ✅ **选推频道级 `order` 排序筛选**（已完成，见备忘需求 15）；
   - ✅ **首页选推 Tab 与频道规则配置页来回跳转**（已完成）；
+  - ✅ **选推左侧分栏聚合模式（顶部 / 侧栏热切换）与本地最低时长滑块**（已完成，`02321f8bf`、`8c4dd01e7`）；
   - ⬜ **（可选）品质参与计算过滤但不显示封面品质徽章**；
   - ✅ **首页标签页全关时首页完全留空**（已完成）；
   - ✅ **搜索「去掉算法推荐」开关与选推内置全时段发布时间兜底**（已完成，`ccfa90d5c`；附实测报告 `docs/2026-12-28_2237_B站搜索接口命中字段与去算法推荐实测报告.html`）；
   - ✅ **私信撤回空内容与图片消息尺寸空值报错修复**（已完成，`d8ebf6813`）；
-  - ✅ **上游 Flutter 3.50.4 / AGP 9.1.1 适配与本地中文路径 Debug/Profile 真机构建修复**（已完成，`1565102f1`、`11f5655ef`）。
+  - ✅ **上游 `upstream/main`（`2.2.2-pre3` / Flutter 3.50.4 / AGP 9.1.1）合并适配与本地中文路径真机构建修复**（已完成，`ad1028610`）。
 - **发版前收尾基建**：
   - ⬜ **全平台更名 `PiliPick` 与独立包名 `com.kirosca.pilipick`**（5 端应用名/包名、`Api.latestApp`、`Constants.sourceCodeUrl`、5 端打包 workflow 及 `bili_update.dart` 核对）；
-  - ⬜ **新建独立非 Fork 仓库 `Kirosca/PiliPick`**（老仓库 `Kirosca/PiliPlus` 同步发最后一版 `v2.2.1-v5` 导流）；
+  - ⬜ **GitHub 现有 Fork 仓库重命名为 `Kirosca/PiliPick`**（保留 Fork 身份，无需建新仓与双仓导流）；
   - ⬜ **赞赏码接入**：App 内「定制设置」底部低打扰赞赏入口（微信/支付宝保存 + 爱发电 `afdian.com/a/Kirosca`）+ `README.md` 底部 + `.github/FUNDING.yml` Sponsor 按钮；
   - ⬜ **新版 `README.md`**：顶部 Hero（注明基于 `PiliPlus` 二次开发与 GPL-3.0 协议）+ 5 大定制模块 + 5 平台表 + `<details>` 折叠上游原版功能列表 + 赞赏区；
   - ⬜ **Release 更新说明定稿**：基于 `docs/2026-12-23_2338_v2.2.1-v5版本更新说明.md` 补充更名 `PiliPick`、独立包名共存迁移提示及最终合入的新功能；
