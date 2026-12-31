@@ -179,9 +179,9 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     description: '力量训练、动作解析与居家跟练',
     category: BiliFeedPresetCategory.lifeHealing,
     keywords: [
-      '力量训练 | #力量训练 -不良引导 -沉浸式',
-      '健身 动作 | #健身干货 -不良引导 -沉浸式 -速成 -七天',
-      '跟练 | #居家健身 -不良引导 -沉浸式 -速成',
+      '力量训练 | #力量训练 -不良 -沉浸式',
+      '健身 动作 | #健身干货 -不良 -沉浸式 -速成 -七天',
+      '跟练 | #居家健身 -不良 -沉浸式 -速成',
     ],
     zoneType: VideoZoneType.sports,
   ),

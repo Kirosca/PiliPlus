@@ -4,6 +4,7 @@ import 'package:PiliPlus/bili_feed/model/bili_feed_channel.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_preset_templates.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
 import 'package:PiliPlus/bili_feed/page/bili_feed_channels_view.dart';
+import 'package:PiliPlus/bili_feed/page/bili_feed_setting_view.dart';
 import 'package:PiliPlus/models/common/search/video_search_type.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -24,8 +25,8 @@ void main() {
   });
 
   setUp(() async {
-    await GStorage.setting.clear();
-    await GStorage.localCache.clear();
+    await GStorage.setting.clear().timeout(const Duration(seconds: 2));
+    await GStorage.localCache.clear().timeout(const Duration(seconds: 2));
   });
 
   tearDownAll(() async {
@@ -158,6 +159,10 @@ void main() {
         await BiliFeedStorage.saveChannels([
           BiliFeedChannel(id: 'default', name: '选推', order: 0),
         ]);
+        await BiliFeedStorage.saveRules(
+          [BiliFeedRule(id: 'r1', keyword: '测试', order: 0)],
+          channelId: 'default',
+        );
       });
 
       await tester.pumpWidget(
@@ -192,7 +197,90 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('科普'), findsOneWidget);
 
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('模板添加后显示去编辑按钮，多次添加时跳转至最后一次添加的频道', (tester) async {
+      await tester.runAsync(() async {
+        await BiliFeedStorage.saveChannels([
+          BiliFeedChannel(id: 'default', name: '选推', order: 0),
+        ]);
+        await BiliFeedStorage.saveRules(
+          [BiliFeedRule(id: 'r1', keyword: '测试', order: 0)],
+          channelId: 'default',
+        );
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: FlutterSmartDialog.init(),
+          home: const BiliFeedChannelsPage(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('预设频道模板库'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('去编辑'), findsNothing);
+
+      Future<void> drainHiveWrites() async {
+        for (int i = 0; i < 6; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump();
+        }
+        await tester.pumpAndSettle();
+      }
+
+      // 第一次添加第一个模板
+      await tester.tap(find.text('添加').first);
+      await drainHiveWrites();
+      expect(find.text('去编辑'), findsOneWidget);
+      expect(find.text('再添加'), findsOneWidget);
+
+      final firstTpl = biliFeedPresetTemplates.first;
+      final afterFirst = BiliFeedStorage.getChannels()
+          .where((c) => c.id.endsWith('_${firstTpl.id}'))
+          .toList();
+      expect(afterFirst.length, 1);
+
+      // 第二次添加同一个模板
+      await tester.tap(find.text('再添加').first);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('再添加'),
+        ),
+      );
+      await drainHiveWrites();
+
+      final afterSecond = BiliFeedStorage.getChannels()
+          .where((c) => c.id.endsWith('_${firstTpl.id}'))
+          .toList();
+      expect(afterSecond.length, 2);
+      final latestChannelId = afterSecond.last.id;
+      expect(latestChannelId, isNot(afterFirst.first.id));
+
+      // 点击「去编辑」，应进入最后一次添加的模板频道规则页
+      await tester.tap(find.text('去编辑').first);
+      await tester.pumpAndSettle();
+
+      final settingFinder = find.byType(BiliFeedSettingPage);
+      expect(settingFinder, findsOneWidget);
+      final settingPage = tester.widget<BiliFeedSettingPage>(settingFinder);
+      expect(settingPage.channelId, latestChannelId);
+
+      // 清理页面并推进时钟，确保 Toast 与 300ms 延迟销毁的 ScrollController 定时器结束
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 350));
       await tester.pumpAndSettle();
     });
   });

@@ -132,7 +132,11 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
   }
 
   Future<void> _addPresetTemplate(BiliFeedPresetTemplate template) async {
-    final id = '${DateTime.now().millisecondsSinceEpoch}_${template.id}';
+    var ts = DateTime.now().millisecondsSinceEpoch;
+    while (channels.any((c) => c.id == '${ts}_${template.id}')) {
+      ts++;
+    }
+    final id = '${ts}_${template.id}';
     final channel = template.buildChannel(
       id: id,
       order: channels.length,
@@ -146,6 +150,28 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
       setState(() {});
     }
     SmartDialog.showToast('已添加频道「${template.name}」');
+  }
+
+  /// 查找该模板对应的频道；若多次添加过同一模板，按创建时间戳优先返回最后一次添加的那份
+  BiliFeedChannel? _findLatestMatchedChannel(BiliFeedPresetTemplate tpl) {
+    final suffix = '_${tpl.id}';
+    BiliFeedChannel? latestTemplateMatch;
+    int latestTs = -1;
+    BiliFeedChannel? latestNameMatch;
+
+    for (final c in channels) {
+      if (c.id.endsWith(suffix)) {
+        final tsPrefix = c.id.substring(0, c.id.length - suffix.length);
+        final ts = int.tryParse(tsPrefix) ?? -1;
+        if (latestTemplateMatch == null || ts >= latestTs) {
+          latestTs = ts;
+          latestTemplateMatch = c;
+        }
+      } else if (c.name.trim() == tpl.name) {
+        latestNameMatch = c;
+      }
+    }
+    return latestTemplateMatch ?? latestNameMatch;
   }
 
   void _showPresetTemplatesSheet() {
@@ -284,11 +310,8 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                     separatorBuilder: (_, _) => const SizedBox(height: 10),
                     itemBuilder: (context, index) {
                       final tpl = visibleTemplates[index];
-                      final isAdded = channels.any(
-                        (c) =>
-                            c.id.endsWith('_${tpl.id}') ||
-                            c.name.trim() == tpl.name,
-                      );
+                      final matchedChannel = _findLatestMatchedChannel(tpl);
+                      final isAdded = matchedChannel != null;
                       final isAdding = addingIds.contains(tpl.id);
                       final badges = tpl.filterBadges;
                       return Container(
@@ -342,31 +365,49 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                                   ),
                                 ),
                                 const SizedBox(width: 8),
-                                isAdded
-                                    ? OutlinedButton(
-                                        onPressed: isAdding
-                                            ? null
-                                            : () => triggerAdd(
-                                                tpl,
-                                                needConfirm: true,
-                                              ),
-                                        style: OutlinedButton.styleFrom(
-                                          visualDensity: VisualDensity.compact,
-                                        ),
-                                        child: const Text('再添加'),
-                                      )
-                                    : FilledButton.tonal(
-                                        onPressed: isAdding
-                                            ? null
-                                            : () => triggerAdd(
-                                                tpl,
-                                                needConfirm: false,
-                                              ),
-                                        style: FilledButton.styleFrom(
-                                          visualDensity: VisualDensity.compact,
-                                        ),
-                                        child: const Text('添加'),
+                                if (isAdded) ...[
+                                  TextButton(
+                                    onPressed: isAdding
+                                        ? null
+                                        : () {
+                                            final target = matchedChannel;
+                                            Navigator.of(sheetCtx).pop();
+                                            _openChannelRules(target);
+                                          },
+                                    style: TextButton.styleFrom(
+                                      visualDensity: VisualDensity.compact,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
                                       ),
+                                    ),
+                                    child: const Text('去编辑'),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  OutlinedButton(
+                                    onPressed: isAdding
+                                        ? null
+                                        : () => triggerAdd(
+                                            tpl,
+                                            needConfirm: true,
+                                          ),
+                                    style: OutlinedButton.styleFrom(
+                                      visualDensity: VisualDensity.compact,
+                                    ),
+                                    child: const Text('再添加'),
+                                  ),
+                                ] else
+                                  FilledButton.tonal(
+                                    onPressed: isAdding
+                                        ? null
+                                        : () => triggerAdd(
+                                            tpl,
+                                            needConfirm: false,
+                                          ),
+                                    style: FilledButton.styleFrom(
+                                      visualDensity: VisualDensity.compact,
+                                    ),
+                                    child: const Text('添加'),
+                                  ),
                               ],
                             ),
                             if (badges.isNotEmpty) ...[
