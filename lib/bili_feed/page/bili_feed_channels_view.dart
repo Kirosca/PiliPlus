@@ -43,7 +43,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
       _hasChanged = true;
     });
     _syncHomeTabs();
-    SmartDialog.showToast(value ? '首页已切换为侧栏展示' : '首页已切换为顶部展示');
+    SmartDialog.showToast(value ? '已切换为侧栏展示' : '已切换为顶部展示');
   }
 
   /// 一键返回首页（不切具体选推 Tab，仅切回首页底部导航并弹出中间页）
@@ -987,14 +987,17 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                 value: 'toggle_layout',
                 child: Row(
                   children: [
-                    Icon(
-                      _sidebarMode
-                          ? Icons.tab_outlined
-                          : Icons.view_sidebar_outlined,
-                      size: 18,
+                    Transform.flip(
+                      flipX: true,
+                      child: Icon(
+                        _sidebarMode
+                            ? Icons.tab_outlined
+                            : Icons.view_sidebar_outlined,
+                        size: 18,
+                      ),
                     ),
                     const SizedBox(width: 10),
-                    Text(_sidebarMode ? '首页切换为顶部展示' : '首页切换为侧栏展示'),
+                    Text(_sidebarMode ? '切换为顶部展示' : '切换为侧栏展示'),
                   ],
                 ),
               ),

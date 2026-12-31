@@ -223,10 +223,10 @@ void main() {
 
       await tester.tap(find.byTooltip('更多'));
       await tester.pumpAndSettle();
-      expect(find.text('首页切换为侧栏展示'), findsOneWidget);
+      expect(find.text('切换为侧栏展示'), findsOneWidget);
       expect(find.text('导入/导出频道文件'), findsOneWidget);
 
-      await tester.tap(find.text('首页切换为侧栏展示'));
+      await tester.tap(find.text('切换为侧栏展示'));
       for (int i = 0; i < 4; i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 20)),
