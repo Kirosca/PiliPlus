@@ -14,9 +14,11 @@ import 'package:PiliPlus/services/account_service.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -155,30 +157,88 @@ void main() {
     });
   });
 
-  group('选推频道管理页侧栏模式开关 Widget 测试', () {
-    testWidgets('点击「侧栏」分段按钮立即持久化并更新说明文案', (tester) async {
+  group('选推频道管理页侧栏模式菜单 Widget 测试', () {
+    testWidgets('点击右上角「返回首页」按钮直接弹回根首页且不改变当前首页 Tab', (tester) async {
+      await tester.runAsync(() async {
+        await BiliFeedStorage.saveChannels([
+          BiliFeedChannel(id: 'ch_a', name: '科普', enabled: true, order: 0),
+        ]);
+      });
+      Get.put(AccountService());
+      final homeCtr = Get.put(HomeController());
+      final initialTabIndex = homeCtr.activeTabIndex.value;
+      final observer = BiliRouteHistoryObserver.instance;
+
+      await tester.pumpWidget(
+        GetMaterialApp(
+          navigatorObservers: [observer],
+          builder: FlutterSmartDialog.init(),
+          home: Builder(
+            builder: (ctx) => Scaffold(
+              body: ElevatedButton(
+                onPressed: () {
+                  Navigator.of(ctx).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const BiliFeedChannelsPage(),
+                    ),
+                  );
+                },
+                child: const Text('首页根节点'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('首页根节点'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BiliFeedChannelsPage), findsOneWidget);
+      expect(find.byTooltip('返回首页'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('返回首页'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('首页根节点'), findsOneWidget);
+      expect(find.byType(BiliFeedChannelsPage), findsNothing);
+      expect(homeCtr.activeTabIndex.value, initialTabIndex);
+    });
+
+    testWidgets('点击右上角更多菜单切换侧栏展示立即持久化并更新说明文案', (tester) async {
       await tester.runAsync(() async {
         await BiliFeedStorage.saveChannels([
           BiliFeedChannel(id: 'ch_a', name: '科普', enabled: true, order: 0),
         ]);
       });
       await tester.pumpWidget(
-        const GetMaterialApp(home: BiliFeedChannelsPage()),
+        GetMaterialApp(
+          builder: FlutterSmartDialog.init(),
+          home: const BiliFeedChannelsPage(),
+        ),
       );
       await tester.pumpAndSettle();
 
       expect(Pref.curatedFeedSidebarMode, isFalse);
-      expect(find.text('首页展示样式'), findsOneWidget);
       expect(find.textContaining('显示在首页顶部'), findsOneWidget);
 
-      await tester.tap(find.text('侧栏'));
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 20)),
-      );
+      await tester.tap(find.byTooltip('更多'));
+      await tester.pumpAndSettle();
+      expect(find.text('首页切换为侧栏展示'), findsOneWidget);
+      expect(find.text('导入/导出频道文件'), findsOneWidget);
+
+      await tester.tap(find.text('首页切换为侧栏展示'));
+      for (int i = 0; i < 4; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
       await tester.pumpAndSettle();
 
       expect(Pref.curatedFeedSidebarMode, isTrue);
       expect(find.textContaining('聚合在首页「选推」左侧分栏'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
     });
   });
 }

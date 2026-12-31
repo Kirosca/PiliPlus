@@ -8,7 +8,9 @@ import 'package:PiliPlus/bili_feed/page/bili_feed_setting_view.dart';
 import 'package:PiliPlus/common/widgets/dialog/export_import.dart';
 import 'package:PiliPlus/common/widgets/dialog/simple_dialog_option.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
+import 'package:PiliPlus/models/common/nav_bar_config.dart';
 import 'package:PiliPlus/pages/home/controller.dart';
+import 'package:PiliPlus/pages/main/controller.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -41,6 +43,31 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
       _hasChanged = true;
     });
     _syncHomeTabs();
+    SmartDialog.showToast(value ? '首页已切换为侧栏展示' : '首页已切换为顶部展示');
+  }
+
+  /// 一键返回首页（不切具体选推 Tab，仅切回首页底部导航并弹出中间页）
+  void _jumpToHome() {
+    if (_hasChanged) {
+      _syncHomeTabs();
+      _hasChanged = false;
+    }
+    if (Get.isRegistered<MainController>()) {
+      final mainCtr = Get.find<MainController>();
+      final homeNavIdx = mainCtr.navigationBars.indexOf(NavigationBarType.home);
+      if (homeNavIdx == -1) {
+        SmartDialog.showToast(CuratedChannelJumpResult.homeNavHidden.message);
+        return;
+      }
+      if (mainCtr.selectedIndex.value != homeNavIdx) {
+        mainCtr.setIndex(homeNavIdx, animate: false);
+      }
+      mainCtr.barOffset?.value = 0.0;
+    }
+    if (Get.isRegistered<HomeController>()) {
+      Get.find<HomeController>().showTopBar?.value = true;
+    }
+    BiliRouteHistoryObserver.instance.popDirectlyToFirst(context);
   }
 
   @override
@@ -935,16 +962,55 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
         title: const Text('选推频道管理'),
         actions: [
           IconButton(
+            icon: const Icon(Icons.home_outlined),
+            tooltip: '返回首页',
+            onPressed: _jumpToHome,
+          ),
+          IconButton(
             icon: const Icon(Icons.auto_awesome_mosaic_outlined),
             tooltip: '预设频道模板库',
             onPressed: _showPresetTemplatesSheet,
           ),
-          IconButton(
-            icon: const Icon(Icons.import_export_outlined),
-            tooltip: '导入/导出频道文件',
-            onPressed: _showImportExport,
+          PopupMenuButton<String>(
+            tooltip: '更多',
+            icon: const Icon(Icons.more_vert_rounded),
+            onSelected: (value) {
+              switch (value) {
+                case 'toggle_layout':
+                  _setSidebarMode(!_sidebarMode);
+                case 'import_export':
+                  _showImportExport();
+              }
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem<String>(
+                value: 'toggle_layout',
+                child: Row(
+                  children: [
+                    Icon(
+                      _sidebarMode
+                          ? Icons.tab_outlined
+                          : Icons.view_sidebar_outlined,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 10),
+                    Text(_sidebarMode ? '首页切换为顶部展示' : '首页切换为侧栏展示'),
+                  ],
+                ),
+              ),
+              const PopupMenuItem<String>(
+                value: 'import_export',
+                child: Row(
+                  children: [
+                    Icon(Icons.import_export_outlined, size: 18),
+                    const SizedBox(width: 10),
+                    Text('导入/导出频道文件'),
+                  ],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 4),
         ],
       ),
       fab: Padding(
@@ -963,100 +1029,15 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '1. 纯净无算法推荐\n'
-                    '2. ${_sidebarMode ? '开启的频道会按顺序聚合在首页「选推」左侧分栏' : '开启的频道会按顺序显示在首页顶部'}，点击即可单独配置规则'
-                    '（名称最多 ${BiliFeedChannel.maxNameFullWidth} 字，英文/数字 2 个计 1 字）',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      height: 1.5,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Card(
-                    margin: EdgeInsets.zero,
-                    elevation: 0,
-                    color: colorScheme.surfaceContainerLow,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      side: BorderSide(
-                        color: colorScheme.outlineVariant.withValues(
-                          alpha: 0.45,
-                        ),
-                      ),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-                      child: Row(
-                        children: [
-                          Icon(
-                            _sidebarMode
-                                ? Icons.view_sidebar_outlined
-                                : Icons.tab_outlined,
-                            size: 20,
-                            color: colorScheme.primary,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  '首页展示样式',
-                                  style: TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  _sidebarMode
-                                      ? '聚合在 1 个「选推」页内，侧栏切换 + 右侧双列'
-                                      : '各频道平铺在首页顶部',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          SegmentedButton<bool>(
-                            showSelectedIcon: false,
-                            style: const ButtonStyle(
-                              visualDensity: VisualDensity.compact,
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              padding: WidgetStatePropertyAll(
-                                EdgeInsets.symmetric(horizontal: 10),
-                              ),
-                            ),
-                            segments: const [
-                              ButtonSegment<bool>(
-                                value: false,
-                                label: Text('顶部', style: TextStyle(fontSize: 12)),
-                              ),
-                              ButtonSegment<bool>(
-                                value: true,
-                                label: Text('侧栏', style: TextStyle(fontSize: 12)),
-                              ),
-                            ],
-                            selected: <bool>{_sidebarMode},
-                            onSelectionChanged: (selection) {
-                              if (selection.isNotEmpty) {
-                                _setSidebarMode(selection.first);
-                              }
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
+              child: Text(
+                '1. 纯净无算法推荐\n'
+                '2. ${_sidebarMode ? '开启的频道会按顺序聚合在首页「选推」左侧分栏' : '开启的频道会按顺序显示在首页顶部'}，点击即可单独配置规则'
+                '（名称最多 ${BiliFeedChannel.maxNameFullWidth} 字，英文/数字 2 个计 1 字）',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.5,
+                  color: colorScheme.onSurfaceVariant,
+                ),
               ),
             ),
           ),
