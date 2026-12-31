@@ -29,17 +29,34 @@ import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// 选推信息流卡片样式全局响应状态（顶部/侧栏模式共用，切换时所有已挂载频道即时生效）
+abstract final class BiliFeedLayoutPrefs {
+  static final RxBool horizontalCard = Pref.curatedFeedHorizontalCard.obs;
+
+  static void setHorizontalCard(bool value) {
+    GStorage.setting.put(SettingBoxKey.curatedFeedHorizontalCard, value);
+    if (horizontalCard.value != value) {
+      horizontalCard.value = value;
+    }
+  }
+
+  static void syncFromStorage() {
+    final stored = Pref.curatedFeedHorizontalCard;
+    if (horizontalCard.value != stored) {
+      horizontalCard.value = stored;
+    }
+  }
+}
+
 /// 选推信息流页面（挂载于首页「选推」Tab，支持按 [channelId] 实例化多个独立频道）
 class BiliFeedPage extends StatefulWidget {
   final String channelId;
   final bool isSidebarMode;
-  final bool useHorizontalCard;
 
   const BiliFeedPage({
     super.key,
     this.channelId = BiliFeedStorage.defaultChannelId,
     this.isSidebarMode = false,
-    this.useHorizontalCard = false,
   });
 
   @override
@@ -295,52 +312,57 @@ class _BiliFeedPageState extends State<BiliFeedPage>
     final colorScheme = ColorScheme.of(context);
     return Stack(
       children: [
-        Container(
-          clipBehavior: .hardEdge,
-          margin: widget.useHorizontalCard
-              ? EdgeInsets.zero
-              : widget.isSidebarMode
-              ? const EdgeInsets.only(left: 4, right: Style.safeSpace)
-              : const EdgeInsets.symmetric(horizontal: Style.safeSpace),
-          decoration: const BoxDecoration(
-            borderRadius: Style.mdRadius,
-          ),
-          // 下拉刷新容器，绑定 refreshKey 以支持 showRefresh() 顶部转圈动画
-          child: refreshIndicator(
-            key: controller.refreshKey,
-            onRefresh: () {
-              _resetAutoLoadGuard();
-              return controller.onRefresh();
-            },
-            child: NotificationListener<ScrollUpdateNotification>(
-              onNotification: _onScrollUpdate,
-              child: CustomScrollView(
-                controller: controller.scrollController,
-                // 即使内容不足一屏也允许下拉手势触发刷新
-                physics: const AlwaysScrollableScrollPhysics(),
-                slivers: [
-                  SliverPadding(
-                    padding: const .only(top: Style.cardSpace),
-                    // 监听 controller.loadingState 与品质开关变化，自动切换骨架屏 / 列表 / 错误视图
-                    sliver: Obx(() {
-                      BiliQualityPrefs.version.value;
-                      return _buildBody(
-                        colorScheme,
-                        controller.loadingState.value,
-                        onlyCurated: controller.onlyCuratedQuality.value,
-                        minDurationMinutes: controller.minDurationMinutes.value,
-                        hasEnabledRules: controller.hasEnabledRules.value,
-                      );
-                    }),
-                  ),
-                  SliverToBoxAdapter(
-                    child: Obx(() => _buildFooter(colorScheme)),
-                  ),
-                ],
+        Obx(() {
+          final useHorizontalCard = BiliFeedLayoutPrefs.horizontalCard.value;
+          return Container(
+            clipBehavior: .hardEdge,
+            margin: useHorizontalCard
+                ? EdgeInsets.zero
+                : widget.isSidebarMode
+                ? const EdgeInsets.only(left: 4, right: Style.safeSpace)
+                : const EdgeInsets.symmetric(horizontal: Style.safeSpace),
+            decoration: const BoxDecoration(
+              borderRadius: Style.mdRadius,
+            ),
+            // 下拉刷新容器，绑定 refreshKey 以支持 showRefresh() 顶部转圈动画
+            child: refreshIndicator(
+              key: controller.refreshKey,
+              onRefresh: () {
+                _resetAutoLoadGuard();
+                return controller.onRefresh();
+              },
+              child: NotificationListener<ScrollUpdateNotification>(
+                onNotification: _onScrollUpdate,
+                child: CustomScrollView(
+                  controller: controller.scrollController,
+                  // 即使内容不足一屏也允许下拉手势触发刷新
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  slivers: [
+                    SliverPadding(
+                      padding: const .only(top: Style.cardSpace),
+                      // 监听 controller.loadingState 与品质开关变化，自动切换骨架屏 / 列表 / 错误视图
+                      sliver: Obx(() {
+                        BiliQualityPrefs.version.value;
+                        return _buildBody(
+                          colorScheme,
+                          controller.loadingState.value,
+                          onlyCurated: controller.onlyCuratedQuality.value,
+                          minDurationMinutes:
+                              controller.minDurationMinutes.value,
+                          hasEnabledRules: controller.hasEnabledRules.value,
+                          useHorizontalCard: useHorizontalCard,
+                        );
+                      }),
+                    ),
+                    SliverToBoxAdapter(
+                      child: Obx(() => _buildFooter(colorScheme)),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-        ),
+          );
+        }),
         Positioned(
           top: 0,
           left: 0,
@@ -731,11 +753,12 @@ class _BiliFeedPageState extends State<BiliFeedPage>
     required bool onlyCurated,
     required int? minDurationMinutes,
     required bool hasEnabledRules,
+    required bool useHorizontalCard,
   }) {
     final showQualityBadge = Pref.qualityBadgeEnabled;
     final effectiveOnlyCurated = showQualityBadge && onlyCurated;
     return switch (loadingState) {
-      Loading() => _buildSkeleton,
+      Loading() => _buildSkeleton(useHorizontalCard),
       Success(:final response) => () {
         if (response == null || response.isEmpty) {
           if (!hasEnabledRules) {
@@ -908,9 +931,9 @@ class _BiliFeedPageState extends State<BiliFeedPage>
         }
         return SliverGrid(
           key: ValueKey(
-            widget.useHorizontalCard ? 'feed_grid_horizontal' : 'feed_grid',
+            useHorizontalCard ? 'feed_grid_horizontal' : 'feed_grid',
           ),
-          gridDelegate: widget.useHorizontalCard
+          gridDelegate: useHorizontalCard
               ? _horizontalGridDelegate
               : gridDelegate,
           delegate: SliverChildBuilderDelegate(
@@ -927,7 +950,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
               // 在上次刷新的分界位置插入「上次看到这里 / 点击刷新」卡片
               if (dividerIndex != null && dividerIndex == index) {
                 return Padding(
-                  padding: widget.useHorizontalCard
+                  padding: useHorizontalCard
                       ? const EdgeInsets.symmetric(
                           horizontal: Style.safeSpace,
                           vertical: 5,
@@ -960,7 +983,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
                   ? index - 1
                   : index;
               final item = displayList[actualIndex];
-              if (widget.useHorizontalCard) {
+              if (useHorizontalCard) {
                 return VideoCardH(
                   key: ValueKey(_itemWidgetKey(item, actualIndex)),
                   videoItem: item,
@@ -1085,7 +1108,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
   }
 
   /// 首屏加载中的占位骨架屏（默认渲染 10 张视频卡片骨架）
-  Widget get _buildSkeleton => widget.useHorizontalCard
+  Widget _buildSkeleton(bool useHorizontalCard) => useHorizontalCard
       ? SliverGrid(
           gridDelegate: _horizontalGridDelegate,
           delegate: const SliverSingleChildDelegate(

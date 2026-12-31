@@ -1195,9 +1195,9 @@ abstract final class Pref {
     defaultValue: false,
   );
 
-  /// 选推侧栏聚合模式下是否使用横向单列卡片（同分区页样式；默认 false 为双列竖卡）
-  static bool get curatedFeedSidebarHorizontalCard => _setting.get(
-    SettingBoxKey.curatedFeedSidebarHorizontalCard,
+  /// 选推信息流是否使用横向单列卡片（同分区页样式；顶部/侧栏模式均生效，默认 false 为双列竖卡）
+  static bool get curatedFeedHorizontalCard => _setting.get(
+    SettingBoxKey.curatedFeedHorizontalCard,
     defaultValue: false,
   );
 
