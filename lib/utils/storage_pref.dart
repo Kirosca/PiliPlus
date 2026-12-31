@@ -1202,6 +1202,12 @@ abstract final class Pref {
     defaultValue: false,
   );
 
+  /// 选推是否启用侧栏聚合模式（首页仅留 1 个「选推」Tab，内部左侧竖排频道 + 右侧双列视频流）
+  static bool get curatedFeedSidebarMode => _setting.get(
+    SettingBoxKey.curatedFeedSidebarMode,
+    defaultValue: false,
+  );
+
   /// 全站通用视频卡片是否展示封面底部观看历史进度条（已登录默认开启）
   static bool get showHistoryProgress =>
       _setting.get(SettingBoxKey.showHistoryProgress, defaultValue: true);

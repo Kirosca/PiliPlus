@@ -122,26 +122,40 @@ class HomeController extends GetxController
       if (type == HomeTabType.curated) {
         final channels =
             BiliFeedStorage.getChannels().where((c) => c.enabled).toList();
-        for (final channel in channels) {
-          final chId = channel.id;
+        if (channels.isEmpty) continue;
+        if (Pref.curatedFeedSidebarMode) {
           entries.add(
             HomeTabEntry(
               type: HomeTabType.curated,
-              label: channel.name,
-              channelId: chId,
-              ctr: () => Get.putOrFind<BiliFeedController>(
-                () => BiliFeedController(
-                  channelId: chId,
-                  deferInitialLoadUntilActive: true,
-                ),
-                tag: 'curated_$chId',
+              label: type.label,
+              ctr: () => Get.putOrFind<BiliFeedHubController>(
+                BiliFeedHubController.new,
               ),
-              pageBuilder: () => CuratedFeedPage(
-                key: ValueKey('curated_$chId'),
-                channelId: chId,
-              ),
+              pageBuilder: () => const BiliFeedHubPage(),
             ),
           );
+        } else {
+          for (final channel in channels) {
+            final chId = channel.id;
+            entries.add(
+              HomeTabEntry(
+                type: HomeTabType.curated,
+                label: channel.name,
+                channelId: chId,
+                ctr: () => Get.putOrFind<BiliFeedController>(
+                  () => BiliFeedController(
+                    channelId: chId,
+                    deferInitialLoadUntilActive: true,
+                  ),
+                  tag: 'curated_$chId',
+                ),
+                pageBuilder: () => CuratedFeedPage(
+                  key: ValueKey('curated_$chId'),
+                  channelId: chId,
+                ),
+              ),
+            );
+          }
         }
       } else {
         entries.add(
@@ -159,12 +173,23 @@ class HomeController extends GetxController
   }
 
   void _syncForegroundCuratedChannel(int index) {
-    final String? channelId =
-        (index >= 0 &&
-            index < tabEntries.length &&
-            tabEntries[index].type == HomeTabType.curated)
-        ? tabEntries[index].channelId
-        : null;
+    String? channelId;
+    if (index >= 0 &&
+        index < tabEntries.length &&
+        tabEntries[index].type == HomeTabType.curated) {
+      final entry = tabEntries[index];
+      if (entry.channelId != null) {
+        channelId = entry.channelId;
+      } else if (Get.isRegistered<BiliFeedHubController>()) {
+        channelId = Get.find<BiliFeedHubController>().activeChannelId;
+      } else {
+        final enabled = BiliFeedStorage.getChannels()
+            .where((c) => c.enabled)
+            .toList();
+        channelId = BiliFeedHubController.pendingInitialChannelId ??
+            (enabled.isNotEmpty ? enabled.first.id : null);
+      }
+    }
     BiliFeedRequestScheduler.instance.setForegroundChannel(channelId);
   }
 
@@ -224,14 +249,37 @@ class HomeController extends GetxController
   }
 
   void _applyReloadTabs({String? targetEntryKey}) {
-    final currentKey =
-        targetEntryKey ??
-        ((tabEntries.isNotEmpty && tabController.index < tabEntries.length)
-            ? tabEntries[tabController.index].entryKey
-            : null);
+    final prevEntry =
+        (tabEntries.isNotEmpty && tabController.index < tabEntries.length)
+        ? tabEntries[tabController.index]
+        : null;
+    final currentKey = targetEntryKey ?? prevEntry?.entryKey;
     final newEntries = _buildTabEntries();
-    int newIndex = currentKey != null
-        ? newEntries.indexWhere((e) => e.entryKey == currentKey)
+    final isSidebarMode = Pref.curatedFeedSidebarMode;
+    final hasSidebarCuratedTab =
+        isSidebarMode &&
+        newEntries.any(
+          (e) => e.type == HomeTabType.curated && e.channelId == null,
+        );
+
+    String? resolvedKey = currentKey;
+    if (hasSidebarCuratedTab &&
+        resolvedKey != null &&
+        resolvedKey.startsWith('curated_')) {
+      final chId = resolvedKey.substring('curated_'.length);
+      BiliFeedHubController.pendingInitialChannelId ??= chId;
+      resolvedKey = HomeTabType.curated.name;
+    } else if (!isSidebarMode &&
+        resolvedKey == HomeTabType.curated.name &&
+        Get.isRegistered<BiliFeedHubController>()) {
+      final activeChId = Get.find<BiliFeedHubController>().activeChannelId;
+      if (activeChId != null) {
+        resolvedKey = 'curated_$activeChId';
+      }
+    }
+
+    int newIndex = resolvedKey != null
+        ? newEntries.indexWhere((e) => e.entryKey == resolvedKey)
         : -1;
     if (newIndex < 0) {
       newIndex = max(0, newEntries.indexWhere((e) => e.type == HomeTabType.rcmd));
@@ -240,10 +288,17 @@ class HomeController extends GetxController
     final oldCuratedIds = <String>{
       for (final e in tabEntries)
         if (e.type == HomeTabType.curated && e.channelId != null) e.channelId!,
+      if (Get.isRegistered<BiliFeedHubController>())
+        ...Get.find<BiliFeedHubController>().channels.map((c) => c.id),
     };
     final newCuratedIds = <String>{
-      for (final e in newEntries)
-        if (e.type == HomeTabType.curated && e.channelId != null) e.channelId!,
+      if (hasSidebarCuratedTab)
+        for (final ch in BiliFeedStorage.getChannels())
+          if (ch.enabled) ch.id
+      else
+        for (final e in newEntries)
+          if (e.type == HomeTabType.curated && e.channelId != null)
+            e.channelId!,
     };
     for (final id in oldCuratedIds) {
       if (!newCuratedIds.contains(id)) {
@@ -259,6 +314,14 @@ class HomeController extends GetxController
       }
     }
     _pendingRemovedChannelIds.removeAll(newCuratedIds);
+
+    if (hasSidebarCuratedTab && Get.isRegistered<BiliFeedHubController>()) {
+      final targetHubCh = BiliFeedHubController.pendingInitialChannelId;
+      BiliFeedHubController.pendingInitialChannelId = null;
+      Get.find<BiliFeedHubController>().reloadChannels(
+        targetChannelId: targetHubCh,
+      );
+    }
 
     final oldController = tabController
       ..removeListener(_onTabChanged);
@@ -278,15 +341,33 @@ class HomeController extends GetxController
   /// 帧末清理已从首页 Tab 栏移除的选推频道控制器（等待 HomePage 卸载旧 Tab 后再删除，
   /// 避免在子页面覆盖期间提前 Get.delete 导致复启同一频道时复用已 dispose 的 ScrollController）。
   void _scheduleCleanupRemovedCuratedControllers() {
-    if (_pendingRemovedChannelIds.isEmpty) return;
+    final shouldCleanupHub =
+        (!Pref.curatedFeedSidebarMode ||
+            !tabEntries.any(
+              (e) => e.type == HomeTabType.curated && e.channelId == null,
+            )) &&
+        Get.isRegistered<BiliFeedHubController>();
+    if (_pendingRemovedChannelIds.isEmpty && !shouldCleanupHub) return;
     final candidateIds = Set<String>.from(_pendingRemovedChannelIds);
     _pendingRemovedChannelIds.clear();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (isClosed) return;
+      final hasSidebarCuratedTab =
+          Pref.curatedFeedSidebarMode &&
+          tabEntries.any(
+            (e) => e.type == HomeTabType.curated && e.channelId == null,
+          );
+      if (!hasSidebarCuratedTab && Get.isRegistered<BiliFeedHubController>()) {
+        Get.delete<BiliFeedHubController>(force: true);
+      }
       final activeCuratedIds = <String>{
-        for (final e in tabEntries)
-          if (e.type == HomeTabType.curated && e.channelId != null)
-            e.channelId!,
+        if (hasSidebarCuratedTab)
+          for (final ch in BiliFeedStorage.getChannels())
+            if (ch.enabled) ch.id
+        else
+          for (final e in tabEntries)
+            if (e.type == HomeTabType.curated && e.channelId != null)
+              e.channelId!,
       };
       for (final id in candidateIds) {
         if (activeCuratedIds.contains(id)) continue;
@@ -331,7 +412,19 @@ class HomeController extends GetxController
       }
     }
 
-    final targetKey = 'curated_$channelId';
+    final isSidebarMode = Pref.curatedFeedSidebarMode;
+    final targetKey = isSidebarMode
+        ? HomeTabType.curated.name
+        : 'curated_$channelId';
+
+    if (isSidebarMode) {
+      final channel = BiliFeedStorage.getChannel(channelId);
+      if (channel == null || !channel.enabled) {
+        return CuratedChannelJumpResult.channelDisabled;
+      }
+      BiliFeedHubController.pendingInitialChannelId = channelId;
+    }
+
     if (BiliRouteHistoryObserver.instance.isCoveredByPageRoute) {
       final channel = BiliFeedStorage.getChannel(channelId);
       if (channel == null || !channel.enabled) {
@@ -348,14 +441,22 @@ class HomeController extends GetxController
       return CuratedChannelJumpResult.success;
     }
 
-    int targetIdx = tabEntries.indexWhere(
-      (e) => e.type == HomeTabType.curated && e.channelId == channelId,
-    );
+    int targetIdx = isSidebarMode
+        ? tabEntries.indexWhere(
+            (e) => e.type == HomeTabType.curated && e.channelId == null,
+          )
+        : tabEntries.indexWhere(
+            (e) => e.type == HomeTabType.curated && e.channelId == channelId,
+          );
     if (targetIdx < 0) {
       reloadTabs(targetEntryKey: targetKey);
-      targetIdx = tabEntries.indexWhere(
-        (e) => e.type == HomeTabType.curated && e.channelId == channelId,
-      );
+      targetIdx = isSidebarMode
+          ? tabEntries.indexWhere(
+              (e) => e.type == HomeTabType.curated && e.channelId == null,
+            )
+          : tabEntries.indexWhere(
+              (e) => e.type == HomeTabType.curated && e.channelId == channelId,
+            );
       if (targetIdx < 0) {
         return CuratedChannelJumpResult.channelDisabled;
       }
@@ -369,6 +470,11 @@ class HomeController extends GetxController
       mainCtr.barOffset?.value = 0.0;
     }
 
+    if (isSidebarMode && Get.isRegistered<BiliFeedHubController>()) {
+      BiliFeedHubController.pendingInitialChannelId = null;
+      Get.find<BiliFeedHubController>().selectChannel(channelId);
+    }
+
     if (tabController.index != targetIdx) {
       // 直接通过新 TabController(initialIndex: targetIdx) 触发 TabBarView.didUpdateWidget 的
       // _jumpToPage(targetIdx) 真正 0ms 瞬切，避免 `tabController.index = targetIdx` 触发
@@ -376,6 +482,8 @@ class HomeController extends GetxController
       reloadTabs(targetEntryKey: targetKey);
     } else if (activeTabIndex.value != targetIdx) {
       activeTabIndex.value = targetIdx;
+      _syncForegroundCuratedChannel(targetIdx);
+    } else if (isSidebarMode) {
       _syncForegroundCuratedChannel(targetIdx);
     }
     return CuratedChannelJumpResult.success;

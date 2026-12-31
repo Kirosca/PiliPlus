@@ -4,8 +4,10 @@ import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_video_item.dart';
 import 'package:PiliPlus/bili_feed/model/bili_quality_video_data.dart';
 import 'package:PiliPlus/bili_feed/page/bili_feed_controller.dart';
+import 'package:PiliPlus/bili_feed/page/bili_feed_hub_view.dart';
 import 'package:PiliPlus/bili_feed/page/bili_feed_setting_view.dart';
 import 'package:PiliPlus/bili_feed/page/bili_quality_setting_view.dart';
+import 'package:PiliPlus/models/common/home_tab_type.dart';
 import 'package:PiliPlus/common/skeleton/video_card_v.dart';
 import 'package:PiliPlus/common/sliver_single_child_delegate.dart';
 import 'package:PiliPlus/common/style.dart';
@@ -28,10 +30,12 @@ import 'package:material_ui/material_ui.dart';
 /// 选推信息流页面（挂载于首页「选推」Tab，支持按 [channelId] 实例化多个独立频道）
 class BiliFeedPage extends StatefulWidget {
   final String channelId;
+  final bool isSidebarMode;
 
   const BiliFeedPage({
     super.key,
     this.channelId = BiliFeedStorage.defaultChannelId,
+    this.isSidebarMode = false,
   });
 
   @override
@@ -76,6 +80,8 @@ class _BiliFeedPageState extends State<BiliFeedPage>
   int _consecutiveZeroGrowthAutoLoads = 0;
   Worker? _tabIndexWorker;
   Worker? _tabsRevWorker;
+  Worker? _hubTabIndexWorker;
+  Worker? _hubRevWorker;
   Worker? _capsuleRefreshingWorker;
   Timer? _activeLoadDebounceTimer;
   final ValueNotifier<bool> _showFloatingBar = ValueNotifier<bool>(true);
@@ -101,6 +107,11 @@ class _BiliFeedPageState extends State<BiliFeedPage>
       _tabIndexWorker = ever(homeCtr.activeTabIndex, (_) => _syncKeepAlive());
       _tabsRevWorker = ever(homeCtr.tabsRevision, (_) => _syncKeepAlive());
     }
+    if (widget.isSidebarMode && Get.isRegistered<BiliFeedHubController>()) {
+      final hubCtr = Get.find<BiliFeedHubController>();
+      _hubTabIndexWorker = ever(hubCtr.activeTabIndex, (_) => _syncKeepAlive());
+      _hubRevWorker = ever(hubCtr.channelsRevision, (_) => _syncKeepAlive());
+    }
     _capsuleRefreshingWorker = ever<bool>(
       controller.isCapsuleRefreshing,
       (refreshing) {
@@ -111,6 +122,22 @@ class _BiliFeedPageState extends State<BiliFeedPage>
   }
 
   bool _isCurrentActiveTab() {
+    if (widget.isSidebarMode) {
+      if (Get.isRegistered<HomeController>()) {
+        final homeCtr = Get.find<HomeController>();
+        final homeIdx = homeCtr.activeTabIndex.value;
+        final onCuratedTab =
+            homeIdx >= 0 &&
+            homeIdx < homeCtr.tabEntries.length &&
+            homeCtr.tabEntries[homeIdx].type == HomeTabType.curated;
+        if (!onCuratedTab) return false;
+      }
+      if (Get.isRegistered<BiliFeedHubController>()) {
+        return Get.find<BiliFeedHubController>().activeChannelId ==
+            widget.channelId;
+      }
+      return true;
+    }
     if (!Get.isRegistered<HomeController>()) return true;
     final homeCtr = Get.find<HomeController>();
     final myIdx = homeCtr.tabEntries.indexWhere(
@@ -199,6 +226,13 @@ class _BiliFeedPageState extends State<BiliFeedPage>
   }
 
   bool _computeShouldKeepAlive() {
+    if (widget.isSidebarMode) {
+      if (!Get.isRegistered<BiliFeedHubController>()) return true;
+      final hubCtr = Get.find<BiliFeedHubController>();
+      final myIdx = hubCtr.channels.indexWhere((c) => c.id == widget.channelId);
+      if (myIdx < 0) return false;
+      return (myIdx - hubCtr.activeTabIndex.value).abs() <= _keepAliveRadius;
+    }
     if (!Get.isRegistered<HomeController>()) return true;
     final homeCtr = Get.find<HomeController>();
     final myIdx = homeCtr.tabEntries.indexWhere(
@@ -226,6 +260,8 @@ class _BiliFeedPageState extends State<BiliFeedPage>
     _capsuleRefreshingWorker?.dispose();
     _tabIndexWorker?.dispose();
     _tabsRevWorker?.dispose();
+    _hubTabIndexWorker?.dispose();
+    _hubRevWorker?.dispose();
     _showFloatingBar.dispose();
     // 离开保活窗口被释放时同步回收对应频道控制器，控制无限频道场景下的内存占用
     if (!_shouldKeepAlive &&
@@ -257,7 +293,9 @@ class _BiliFeedPageState extends State<BiliFeedPage>
       children: [
         Container(
           clipBehavior: .hardEdge,
-          margin: const .symmetric(horizontal: Style.safeSpace),
+          margin: widget.isSidebarMode
+              ? const EdgeInsets.only(left: 4, right: Style.safeSpace)
+              : const EdgeInsets.symmetric(horizontal: Style.safeSpace),
           decoration: const BoxDecoration(
             borderRadius: Style.mdRadius,
           ),
@@ -899,6 +937,9 @@ class _BiliFeedPageState extends State<BiliFeedPage>
                 // 分界卡片之后的元素索引需减 1 才能对应 displayList 中的真实下标
                 final actualIndex = index > dividerIndex ? index - 1 : index;
                 final item = displayList[actualIndex];
+                final compactBadge =
+                    widget.isSidebarMode &&
+                    MediaQuery.sizeOf(context).width < 480;
                 return VideoCardV(
                   key: ValueKey(_itemWidgetKey(item, actualIndex)),
                   videoItem: item,
@@ -906,12 +947,16 @@ class _BiliFeedPageState extends State<BiliFeedPage>
                   qualityBadge: showQualityBadge
                       ? QualityBadge.fromData(
                           QualityVideoData.fromFeedItem(item),
+                          compact: compactBadge,
                         )
                       : null,
                   onRemove: () => controller.removeVideoItem(item),
                 );
               } else {
                 final item = displayList[index];
+                final compactBadge =
+                    widget.isSidebarMode &&
+                    MediaQuery.sizeOf(context).width < 480;
                 return VideoCardV(
                   key: ValueKey(_itemWidgetKey(item, index)),
                   videoItem: item,
@@ -919,6 +964,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
                   qualityBadge: showQualityBadge
                       ? QualityBadge.fromData(
                           QualityVideoData.fromFeedItem(item),
+                          compact: compactBadge,
                         )
                       : null,
                   onRemove: () => controller.removeVideoItem(item),

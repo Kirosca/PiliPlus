@@ -1,0 +1,184 @@
+import 'dart:io';
+
+import 'package:PiliPlus/bili_feed/core/bili_feed_cache_store.dart';
+import 'package:PiliPlus/bili_feed/core/bili_feed_request_scheduler.dart';
+import 'package:PiliPlus/bili_feed/core/bili_history_progress_service.dart';
+import 'package:PiliPlus/bili_feed/core/bili_route_history_observer.dart';
+import 'package:PiliPlus/bili_feed/model/bili_feed_channel.dart';
+import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
+import 'package:PiliPlus/bili_feed/page/bili_feed_channels_view.dart';
+import 'package:PiliPlus/bili_feed/page/bili_feed_hub_view.dart';
+import 'package:PiliPlus/models/common/home_tab_type.dart';
+import 'package:PiliPlus/pages/home/controller.dart';
+import 'package:PiliPlus/services/account_service.dart';
+import 'package:PiliPlus/utils/storage.dart';
+import 'package:PiliPlus/utils/storage_key.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
+import 'package:hive_ce/hive.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late Directory tempDir;
+
+  setUpAll(() async {
+    tempDir = await Directory.systemTemp.createTemp('piliplus-feed-sidebar-');
+    Hive.init(tempDir.path);
+    GStorage.regAdapter();
+    GStorage.setting = await Hive.openBox('setting');
+    GStorage.localCache = await Hive.openBox('localCache');
+    GStorage.userInfo = await Hive.openBox('userInfo');
+    BiliHistoryProgressService.instance.debugMidProvider = () => null;
+    BiliFeedCacheStore.instance.debugDirectoryProvider = () async => tempDir;
+  });
+
+  setUp(() async {
+    BiliFeedRequestScheduler.instance.cancelAll();
+    BiliRouteHistoryObserver.instance.clearForTest();
+    BiliFeedHubController.pendingInitialChannelId = null;
+    Get.reset();
+    await GStorage.setting.clear().timeout(const Duration(seconds: 2));
+    await GStorage.localCache.clear().timeout(const Duration(seconds: 2));
+    await GStorage.userInfo.clear().timeout(const Duration(seconds: 2));
+    await GStorage.setting.put(SettingBoxKey.enableSearchWord, false);
+    await GStorage.setting.put(SettingBoxKey.hideTopBar, false);
+  });
+
+  tearDownAll(() async {
+    BiliFeedCacheStore.instance.resetForTest();
+    BiliHistoryProgressService.instance.resetForTest();
+    try {
+      await Hive.close().timeout(const Duration(seconds: 2));
+    } catch (_) {}
+    try {
+      if (tempDir.existsSync()) {
+        tempDir.deleteSync(recursive: true);
+      }
+    } catch (_) {}
+  });
+
+  group('formatSidebarChannelLabel', () {
+    test('2 字直出，4 字全宽中文自动 2x2 折行，ASCII/混合保持原样', () {
+      expect(formatSidebarChannelLabel('科普'), '科普');
+      expect(formatSidebarChannelLabel('硬核科普'), '硬核\n科普');
+      expect(formatSidebarChannelLabel(' 编程开发 '), '编程\n开发');
+      expect(formatSidebarChannelLabel('AI前沿'), 'AI前沿');
+      expect(formatSidebarChannelLabel('纪录片'), '纪录片');
+    });
+  });
+
+  group('HomeController 选推左侧分栏聚合模式', () {
+    test('开启侧栏聚合后多个启用频道合并为单个「选推」Tab，且全关闭时不展示', () async {
+      await GStorage.setting.put(SettingBoxKey.curatedFeedSidebarMode, true);
+      await BiliFeedStorage.saveChannels([
+        BiliFeedChannel(id: 'ch_a', name: '科普', enabled: true, order: 0),
+        BiliFeedChannel(id: 'ch_b', name: '硬核科普', enabled: true, order: 1),
+        BiliFeedChannel(id: 'ch_c', name: '关闭项', enabled: false, order: 2),
+      ]);
+      Get.put(AccountService());
+      final homeCtr = Get.put(HomeController());
+
+      final curatedEntries = homeCtr.tabEntries
+          .where((e) => e.type == HomeTabType.curated)
+          .toList();
+      expect(curatedEntries.length, 1);
+      expect(curatedEntries.first.label, '选推');
+      expect(curatedEntries.first.channelId, isNull);
+
+      // 关闭全部频道并重载后，不应残留「选推」Tab
+      await BiliFeedStorage.saveChannels([
+        BiliFeedChannel(id: 'ch_a', name: '科普', enabled: false, order: 0),
+      ]);
+      homeCtr.reloadTabs();
+      expect(
+        homeCtr.tabEntries.where((e) => e.type == HomeTabType.curated),
+        isEmpty,
+      );
+    });
+
+    test('侧栏聚合模式下 jumpToCuratedChannel 精准切到首页选推 Tab 并定位子频道', () async {
+      await GStorage.setting.put(SettingBoxKey.curatedFeedSidebarMode, true);
+      await BiliFeedStorage.saveChannels([
+        BiliFeedChannel(id: 'ch_a', name: '科普', enabled: true, order: 0),
+        BiliFeedChannel(id: 'ch_b', name: '历史人文', enabled: true, order: 1),
+      ]);
+      Get.put(AccountService());
+      final homeCtr = Get.put(HomeController());
+
+      final result = homeCtr.jumpToCuratedChannel('ch_b');
+      expect(result, CuratedChannelJumpResult.success);
+      expect(
+        homeCtr.tabEntries[homeCtr.activeTabIndex.value].type,
+        HomeTabType.curated,
+      );
+
+      // BiliFeedHubController 尚未注册时，应通过 pendingInitialChannelId 延迟命中
+      final hubCtr = Get.put(BiliFeedHubController());
+      expect(hubCtr.activeChannelId, 'ch_b');
+
+      // 已注册后再次跳转应直接切换
+      final result2 = homeCtr.jumpToCuratedChannel('ch_a');
+      expect(result2, CuratedChannelJumpResult.success);
+      expect(hubCtr.activeChannelId, 'ch_a');
+    });
+
+    test('从顶部平铺模式热切换至侧栏聚合模式时保留当前选推频道', () async {
+      await GStorage.setting.put(SettingBoxKey.curatedFeedSidebarMode, false);
+      await BiliFeedStorage.saveChannels([
+        BiliFeedChannel(id: 'ch_a', name: '科普', enabled: true, order: 0),
+        BiliFeedChannel(id: 'ch_b', name: '数码评测', enabled: true, order: 1),
+      ]);
+      Get.put(AccountService());
+      final homeCtr = Get.put(HomeController())
+        ..jumpToCuratedChannel('ch_b');
+      expect(
+        homeCtr.tabEntries[homeCtr.activeTabIndex.value].channelId,
+        'ch_b',
+      );
+
+      // 切换至侧栏聚合模式并重载 Tab
+      await GStorage.setting.put(SettingBoxKey.curatedFeedSidebarMode, true);
+      homeCtr.reloadTabs();
+
+      expect(
+        homeCtr.tabEntries[homeCtr.activeTabIndex.value].type,
+        HomeTabType.curated,
+      );
+      expect(
+        homeCtr.tabEntries[homeCtr.activeTabIndex.value].channelId,
+        isNull,
+      );
+      final hubCtr = Get.put(BiliFeedHubController());
+      expect(hubCtr.activeChannelId, 'ch_b');
+    });
+  });
+
+  group('选推频道管理页侧栏模式开关 Widget 测试', () {
+    testWidgets('点击「左栏」分段按钮立即持久化并更新说明文案', (tester) async {
+      await tester.runAsync(() async {
+        await BiliFeedStorage.saveChannels([
+          BiliFeedChannel(id: 'ch_a', name: '科普', enabled: true, order: 0),
+        ]);
+      });
+      await tester.pumpWidget(
+        const GetMaterialApp(home: BiliFeedChannelsPage()),
+      );
+      await tester.pumpAndSettle();
+
+      expect(Pref.curatedFeedSidebarMode, isFalse);
+      expect(find.text('首页展示样式'), findsOneWidget);
+      expect(find.textContaining('显示在首页顶部'), findsOneWidget);
+
+      await tester.tap(find.text('左栏'));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(Pref.curatedFeedSidebarMode, isTrue);
+      expect(find.textContaining('聚合在首页「选推」左侧分栏'), findsOneWidget);
+    });
+  });
+}
