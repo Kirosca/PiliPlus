@@ -188,13 +188,13 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
   BiliFeedPresetTemplate(
     id: 'music_playlist',
     name: '音乐',
-    description: '学习工作 BGM、宝藏歌单、音乐现场与翻唱',
+    description: '学习工作 BGM、宝藏歌单、音乐现场与 MV',
     category: BiliFeedPresetCategory.lifeHealing,
     keywords: [
       '学习BGM | #纯音乐',
       '歌单 | #歌单',
       '音乐现场 | #音乐现场',
-      '翻唱 | #翻唱',
+      'MV | #MV',
     ],
     zoneType: VideoZoneType.music,
   ),
