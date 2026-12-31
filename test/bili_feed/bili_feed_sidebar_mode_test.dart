@@ -156,7 +156,7 @@ void main() {
   });
 
   group('选推频道管理页侧栏模式开关 Widget 测试', () {
-    testWidgets('点击「左栏」分段按钮立即持久化并更新说明文案', (tester) async {
+    testWidgets('点击「侧栏」分段按钮立即持久化并更新说明文案', (tester) async {
       await tester.runAsync(() async {
         await BiliFeedStorage.saveChannels([
           BiliFeedChannel(id: 'ch_a', name: '科普', enabled: true, order: 0),
@@ -171,7 +171,7 @@ void main() {
       expect(find.text('首页展示样式'), findsOneWidget);
       expect(find.textContaining('显示在首页顶部'), findsOneWidget);
 
-      await tester.tap(find.text('左栏'));
+      await tester.tap(find.text('侧栏'));
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 20)),
       );

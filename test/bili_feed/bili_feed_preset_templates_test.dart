@@ -101,6 +101,7 @@ void main() {
         (t) => t.id == 'authentic_food',
       );
       expect(foodTpl.keywords.first, '美食 -吃播 -大胃王 -#娱乐');
+      expect(foodTpl.keywords.any((k) => k.contains('探店')), isFalse);
     });
 
     test('频道名称按 3 全角（6 半角单位）校验，超长历史/导入名称自动安全截断', () async {

@@ -1015,8 +1015,8 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                                 const SizedBox(height: 2),
                                 Text(
                                   _sidebarMode
-                                      ? '聚合在 1 个「选推」页内，左分栏 + 右双列'
-                                      : '各频道平铺在首页顶部标签栏',
+                                      ? '聚合在 1 个「选推」页内，侧栏切换 + 右侧双列'
+                                      : '各频道平铺在首页顶部',
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     color: colorScheme.onSurfaceVariant,
@@ -1042,7 +1042,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                               ),
                               ButtonSegment<bool>(
                                 value: true,
-                                label: Text('左栏', style: TextStyle(fontSize: 12)),
+                                label: Text('侧栏', style: TextStyle(fontSize: 12)),
                               ),
                             ],
                             selected: <bool>{_sidebarMode},
