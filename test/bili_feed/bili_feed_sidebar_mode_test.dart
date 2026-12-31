@@ -222,6 +222,8 @@ void main() {
 
       expect(Pref.curatedFeedSidebarMode, isFalse);
       expect(find.textContaining('显示在首页顶部'), findsOneWidget);
+      expect(find.text('顶部展示'), findsOneWidget);
+      expect(find.text('双列卡片'), findsOneWidget);
 
       await tester.tap(find.byTooltip('更多'));
       await tester.pumpAndSettle();
@@ -242,6 +244,8 @@ void main() {
       expect(Pref.curatedFeedHorizontalCard, isFalse);
       expect(BiliFeedLayoutPrefs.horizontalCard.value, isFalse);
       expect(find.textContaining('聚合在首页「选推」左侧分栏'), findsOneWidget);
+      expect(find.text('侧栏展示'), findsOneWidget);
+      expect(find.text('双列卡片'), findsOneWidget);
 
       // 顶部与侧栏模式均可通过更多菜单切换双列/横置卡片并即时生效
       await tester.tap(find.byTooltip('更多'));
@@ -260,6 +264,8 @@ void main() {
 
       expect(Pref.curatedFeedHorizontalCard, isTrue);
       expect(BiliFeedLayoutPrefs.horizontalCard.value, isTrue);
+      expect(find.text('侧栏展示'), findsOneWidget);
+      expect(find.text('横置卡片'), findsOneWidget);
 
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();

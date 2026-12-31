@@ -963,6 +963,41 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     );
   }
 
+  Widget _buildLayoutStatusTag({
+    required ColorScheme colorScheme,
+    required IconData icon,
+    required String label,
+    bool flipIconX = false,
+  }) {
+    final iconWidget = Icon(
+      icon,
+      size: 13,
+      color: colorScheme.onSecondaryContainer,
+    );
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: colorScheme.secondaryContainer.withValues(alpha: 0.7),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (flipIconX) Transform.flip(flipX: true, child: iconWidget) else iconWidget,
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w500,
+              color: colorScheme.onSecondaryContainer,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
@@ -1060,14 +1095,49 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: Text(
-                '1. 纯净无算法推荐\n'
-                '2. ${_sidebarMode ? '开启的频道会按顺序聚合在首页「选推」左侧分栏' : '开启的频道会按顺序显示在首页顶部'}，点击即可单独配置规则',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  height: 1.5,
-                  color: colorScheme.onSurfaceVariant,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '1. 纯净无算法推荐\n'
+                    '2. ${_sidebarMode ? '开启的频道会按顺序聚合在首页「选推」左侧分栏' : '开启的频道会按顺序显示在首页顶部'}，点击即可单独配置规则',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      height: 1.5,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        '当前样式',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      _buildLayoutStatusTag(
+                        colorScheme: colorScheme,
+                        icon: _sidebarMode
+                            ? Icons.view_sidebar_outlined
+                            : Icons.tab_outlined,
+                        flipIconX: true,
+                        label: _sidebarMode ? '侧栏展示' : '顶部展示',
+                      ),
+                      _buildLayoutStatusTag(
+                        colorScheme: colorScheme,
+                        icon: _horizontalCard
+                            ? Icons.view_list_outlined
+                            : Icons.grid_view_outlined,
+                        label: _horizontalCard ? '横置卡片' : '双列卡片',
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
           ),
