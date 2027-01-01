@@ -412,4 +412,89 @@ void main() {
       expect(imported.groupId, isNull);
     });
   });
+
+  group('批量删除与批量启停模型操作', () {
+    test('removeChannels 自动移除被清空的空分组并保留有剩余成员的分组', () {
+      final g1 = BiliFeedGroup(id: 'g1', name: '知识', order: 0);
+      final g2 = BiliFeedGroup(id: 'g2', name: '国风', order: 1);
+      final c1 = BiliFeedChannel(id: 'c1', name: '科普', order: 0, groupId: 'g1');
+      final c2 = BiliFeedChannel(id: 'c2', name: 'AI', order: 1, groupId: 'g1');
+      final c3 = BiliFeedChannel(id: 'c3', name: '非遗', order: 0, groupId: 'g2');
+      final s1 = BiliFeedChannel(id: 's1', name: '选推', order: 2);
+
+      final topItems = <BiliFeedTopLevelItem>[
+        BiliFeedGroupItem(group: g1, channels: [c1, c2]),
+        BiliFeedGroupItem(group: g2, channels: [c3]),
+        BiliFeedStandaloneItem(s1),
+      ];
+
+      // 删掉 g1 中的 c1、g2 的全部成员 c3，以及独立频道 s1
+      final res = BiliFeedGroupOps.removeChannels(
+        currentTopItems: topItems,
+        channelIdsToRemove: {'c1', 'c3', 's1'},
+      );
+      expect(res.removedChannelIds, containsAll(['c1', 'c3', 's1']));
+      expect(res.removedGroupNames, ['国风']);
+      expect(res.topItems.length, 1);
+      final survivingGroup = res.topItems.first as BiliFeedGroupItem;
+      expect(survivingGroup.group.id, 'g1');
+      expect(survivingGroup.channels.map((c) => c.id).toList(), ['c2']);
+    });
+
+    test('setChannelsEnabled 批量关闭整组同步关闭分组开关，批量启用组内成员同步开启分组开关', () {
+      final g1 = BiliFeedGroup(id: 'g1', name: '知识', enabled: true, order: 0);
+      final c1 = BiliFeedChannel(
+        id: 'c1',
+        name: '科普',
+        enabled: true,
+        order: 0,
+        groupId: 'g1',
+      );
+      final c2 = BiliFeedChannel(
+        id: 'c2',
+        name: 'AI',
+        enabled: true,
+        order: 1,
+        groupId: 'g1',
+      );
+      final s1 = BiliFeedChannel(id: 's1', name: '选推', enabled: true, order: 1);
+
+      final topItems = <BiliFeedTopLevelItem>[
+        BiliFeedGroupItem(group: g1, channels: [c1, c2]),
+        BiliFeedStandaloneItem(s1),
+      ];
+
+      // 仅关闭组内 c1 时，g1 总开关保持开启
+      final changed1 = BiliFeedGroupOps.setChannelsEnabled(
+        currentTopItems: topItems,
+        selectedChannelIds: {'c1'},
+        enabled: false,
+      );
+      expect(changed1, 1);
+      expect(c1.enabled, isFalse);
+      expect(c2.enabled, isTrue);
+      expect(g1.enabled, isTrue);
+
+      // 选中整组（c1 + c2）批量关闭，g1 总开关同步关闭
+      final changed2 = BiliFeedGroupOps.setChannelsEnabled(
+        currentTopItems: topItems,
+        selectedChannelIds: {'c1', 'c2'},
+        enabled: false,
+      );
+      expect(changed2, 1);
+      expect(c2.enabled, isFalse);
+      expect(g1.enabled, isFalse);
+
+      // 批量启用 c1 与独立频道 s1，g1 总开关同步开启确保首页立即可见
+      final changed3 = BiliFeedGroupOps.setChannelsEnabled(
+        currentTopItems: topItems,
+        selectedChannelIds: {'c1', 's1'},
+        enabled: true,
+      );
+      expect(changed3, 1);
+      expect(c1.enabled, isTrue);
+      expect(c2.enabled, isFalse);
+      expect(g1.enabled, isTrue);
+    });
+  });
 }

@@ -617,4 +617,105 @@ abstract final class BiliFeedGroupOps {
 
     return (targetGroup: survivingGroup, topItems: nextTop);
   }
+
+  /// 批量移除指定频道 ID 集合：
+  /// - 独立频道命中即移除；
+  /// - 分组内被清空的空分组自动移除，并在 [removedGroupNames] 中返回；
+  /// - 返回剩余顶层条目与实际移除的频道 ID 列表。
+  static ({
+    List<BiliFeedTopLevelItem> topItems,
+    List<String> removedChannelIds,
+    List<String> removedGroupNames,
+  })
+  removeChannels({
+    required List<BiliFeedTopLevelItem> currentTopItems,
+    required Set<String> channelIdsToRemove,
+  }) {
+    if (channelIdsToRemove.isEmpty) {
+      return (
+        topItems: currentTopItems,
+        removedChannelIds: const <String>[],
+        removedGroupNames: const <String>[],
+      );
+    }
+
+    final nextTop = <BiliFeedTopLevelItem>[];
+    final removedChannelIds = <String>[];
+    final removedGroupNames = <String>[];
+
+    for (final item in currentTopItems) {
+      switch (item) {
+        case BiliFeedStandaloneItem(:final channel):
+          if (channelIdsToRemove.contains(channel.id)) {
+            removedChannelIds.add(channel.id);
+          } else {
+            nextTop.add(item);
+          }
+        case BiliFeedGroupItem(:final group, :final channels):
+          final remaining = <BiliFeedChannel>[];
+          for (final ch in channels) {
+            if (channelIdsToRemove.contains(ch.id)) {
+              removedChannelIds.add(ch.id);
+            } else {
+              remaining.add(ch);
+            }
+          }
+          if (remaining.isNotEmpty) {
+            nextTop.add(BiliFeedGroupItem(group: group, channels: remaining));
+          } else if (channels.isNotEmpty) {
+            removedGroupNames.add(group.name);
+          }
+      }
+    }
+
+    return (
+      topItems: nextTop,
+      removedChannelIds: removedChannelIds,
+      removedGroupNames: removedGroupNames,
+    );
+  }
+
+  /// 批量启用或关闭指定频道 ID 集合，返回实际发生状态变更的频道数：
+  /// - 批量启用时，若选中子频道所属分组当前关闭，同步开启该分组以保证首页立即可见；
+  /// - 批量关闭时，若某分组下全部子频道均被选中关闭，同步关闭该分组总开关。
+  static int setChannelsEnabled({
+    required List<BiliFeedTopLevelItem> currentTopItems,
+    required Set<String> selectedChannelIds,
+    required bool enabled,
+  }) {
+    if (selectedChannelIds.isEmpty) return 0;
+    int changedChannels = 0;
+
+    for (final item in currentTopItems) {
+      switch (item) {
+        case BiliFeedStandaloneItem(:final channel):
+          if (selectedChannelIds.contains(channel.id) &&
+              channel.enabled != enabled) {
+            channel.enabled = enabled;
+            changedChannels++;
+          }
+        case BiliFeedGroupItem(:final group, :final channels):
+          bool anySelected = false;
+          bool allSelected = channels.isNotEmpty;
+          for (final ch in channels) {
+            if (selectedChannelIds.contains(ch.id)) {
+              anySelected = true;
+              if (ch.enabled != enabled) {
+                ch.enabled = enabled;
+                changedChannels++;
+              }
+            } else {
+              allSelected = false;
+            }
+          }
+          if (enabled && anySelected && !group.enabled) {
+            group.enabled = true;
+          } else if (!enabled && allSelected && group.enabled) {
+            group.enabled = false;
+          }
+      }
+    }
+
+    return changedChannels;
+  }
 }

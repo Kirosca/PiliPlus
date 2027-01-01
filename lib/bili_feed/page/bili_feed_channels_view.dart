@@ -76,6 +76,17 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
   final Set<String> _expandedGroupIds = {};
   bool _hasChanged = false;
 
+  // 批量管理模式状态
+  bool _isBatchMode = false;
+  final Set<String> _selectedBatchChannelIds = {};
+
+  bool get _isAllBatchSelected =>
+      channels.isNotEmpty && _selectedBatchChannelIds.length == channels.length;
+
+  bool get _isAllGroupsExpanded =>
+      groups.isNotEmpty &&
+      groups.every((g) => _expandedGroupIds.contains(g.id));
+
   // 统一拖拽排序 + 跨组迁移 + 悬停合并状态
   String? _draggingKey;
   bool _draggingIsSubChannel = false;
@@ -322,6 +333,8 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     _refreshChannelRules();
     final validGroupIds = groups.map((g) => g.id).toSet();
     _expandedGroupIds.removeWhere((id) => !validGroupIds.contains(id));
+    final validChannelIds = channels.map((c) => c.id).toSet();
+    _selectedBatchChannelIds.removeWhere((id) => !validChannelIds.contains(id));
     setState(() {});
   }
 
@@ -337,6 +350,8 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     groups = saved.groups;
     final validGroupIds = groups.map((g) => g.id).toSet();
     _expandedGroupIds.removeWhere((id) => !validGroupIds.contains(id));
+    final validChannelIds = channels.map((c) => c.id).toSet();
+    _selectedBatchChannelIds.removeWhere((id) => !validChannelIds.contains(id));
     _syncHomeTabs();
   }
 
@@ -1349,12 +1364,363 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     }
   }
 
+  void _enterBatchMode() {
+    if (channels.isEmpty) return;
+    _clearDragState();
+    setState(() {
+      _isBatchMode = true;
+      _selectedBatchChannelIds.clear();
+    });
+  }
+
+  void _exitBatchMode() {
+    if (!_isBatchMode) return;
+    setState(() {
+      _isBatchMode = false;
+      _selectedBatchChannelIds.clear();
+    });
+  }
+
+  void _toggleBatchChannel(String channelId) {
+    setState(() {
+      if (!_selectedBatchChannelIds.add(channelId)) {
+        _selectedBatchChannelIds.remove(channelId);
+      }
+    });
+  }
+
+  bool? _groupBatchCheckState(BiliFeedGroupItem groupItem) {
+    if (groupItem.channels.isEmpty) return false;
+    final selectedCount = groupItem.channels
+        .where((c) => _selectedBatchChannelIds.contains(c.id))
+        .length;
+    if (selectedCount == 0) return false;
+    if (selectedCount == groupItem.channels.length) return true;
+    return null;
+  }
+
+  void _toggleBatchGroup(BiliFeedGroupItem groupItem) {
+    final ids = groupItem.channels.map((c) => c.id);
+    final allSelected =
+        groupItem.channels.isNotEmpty &&
+        groupItem.channels.every(
+          (c) => _selectedBatchChannelIds.contains(c.id),
+        );
+    setState(() {
+      if (allSelected) {
+        _selectedBatchChannelIds.removeAll(ids);
+      } else {
+        _selectedBatchChannelIds.addAll(ids);
+      }
+    });
+  }
+
+  void _toggleSelectAllBatch() {
+    setState(() {
+      if (_isAllBatchSelected) {
+        _selectedBatchChannelIds.clear();
+      } else {
+        _selectedBatchChannelIds
+          ..clear()
+          ..addAll(channels.map((c) => c.id));
+      }
+    });
+  }
+
+  void _toggleExpandAllGroups() {
+    setState(() {
+      if (_isAllGroupsExpanded) {
+        _expandedGroupIds.clear();
+      } else {
+        _expandedGroupIds
+          ..clear()
+          ..addAll(groups.map((g) => g.id));
+      }
+    });
+  }
+
+  /// 清空全部频道并重置为 1 个全新的默认空白「选推」频道（0 条规则）
+  Future<void> _resetAllChannelsToBlankDefault() async {
+    final allOldIds = channels.map((c) => c.id).toList(growable: false);
+    for (final id in allOldIds) {
+      _channelRules.remove(id);
+      _deletedChannelIds.add(id);
+      BiliFeedRequestScheduler.instance.cancelChannel(id);
+      await BiliFeedStorage.deleteChannelData(id);
+    }
+    final freshDefault = BiliFeedChannel(
+      id: BiliFeedStorage.defaultChannelId,
+      name: '选推',
+      enabled: true,
+      order: 0,
+    );
+    await BiliFeedStorage.saveRules(
+      const <BiliFeedRule>[],
+      channelId: freshDefault.id,
+    );
+    channels = [freshDefault];
+    groups = <BiliFeedGroup>[];
+    _expandedGroupIds.clear();
+    _channelRules
+      ..clear()
+      ..[freshDefault.id] = <BiliFeedRule>[];
+    _isBatchMode = false;
+    _selectedBatchChannelIds.clear();
+    await _saveState();
+  }
+
+  Future<void> _batchSetEnabled(bool enabled) async {
+    if (_selectedBatchChannelIds.isEmpty) return;
+    final selectedIds = Set<String>.of(_selectedBatchChannelIds);
+    final topItems = _topLevelItems;
+    final changedCount = BiliFeedGroupOps.setChannelsEnabled(
+      currentTopItems: topItems,
+      selectedChannelIds: selectedIds,
+      enabled: enabled,
+    );
+    await _saveState(topItems: topItems);
+    if (!mounted) return;
+    setState(_selectedBatchChannelIds.clear);
+    final actionText = enabled ? '启用' : '关闭';
+    SmartDialog.showToast(
+      changedCount > 0
+          ? '已$actionText ${selectedIds.length} 个频道'
+          : '所选频道均已处于$actionText状态',
+    );
+  }
+
+  void _batchDeleteSelected() {
+    if (_selectedBatchChannelIds.isEmpty) return;
+    final selectedIds = Set<String>.of(_selectedBatchChannelIds);
+    final deleteAll = selectedIds.length >= channels.length;
+    final preview = BiliFeedGroupOps.removeChannels(
+      currentTopItems: _topLevelItems,
+      channelIdsToRemove: selectedIds,
+    );
+    final removedGroupCount = preview.removedGroupNames.length;
+    bool isSubmitting = false;
+
+    showDialog(
+      context: context,
+      builder: (dialogCtx) {
+        final colorScheme = Theme.of(dialogCtx).colorScheme;
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            final String title = deleteAll
+                ? '清空全部频道并重置'
+                : '批量删除选推频道';
+            final String content = deleteAll
+                ? '已选中全部 ${channels.length} 个频道，确定清空并重置为 1 个默认空白选推吗？全部规则与缓存将被清空。'
+                : removedGroupCount > 0
+                ? '确定删除选中的 ${selectedIds.length} 个频道（含 $removedGroupCount 个整组）吗？规则与缓存将被清空。'
+                : '确定删除选中的 ${selectedIds.length} 个频道吗？规则与缓存将被清空。';
+            return AlertDialog(
+              title: Text(title),
+              content: Text(content),
+              actions: [
+                TextButton(
+                  onPressed: isSubmitting
+                      ? null
+                      : () => Navigator.of(dialogCtx).pop(),
+                  child: const Text('取消'),
+                ),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: colorScheme.error,
+                    foregroundColor: colorScheme.onError,
+                  ),
+                  onPressed: isSubmitting
+                      ? null
+                      : () async {
+                          if (isSubmitting) return;
+                          isSubmitting = true;
+                          setDialogState(() {});
+                          if (dialogCtx.mounted) {
+                            Navigator.of(dialogCtx).pop();
+                          }
+                          if (deleteAll) {
+                            await _resetAllChannelsToBlankDefault();
+                            if (mounted) {
+                              setState(() {});
+                              SmartDialog.showToast('已清空全部频道并重置为默认选推');
+                            }
+                            return;
+                          }
+                          final result = BiliFeedGroupOps.removeChannels(
+                            currentTopItems: _topLevelItems,
+                            channelIdsToRemove: selectedIds,
+                          );
+                          for (final id in result.removedChannelIds) {
+                            _channelRules.remove(id);
+                            _deletedChannelIds.add(id);
+                            BiliFeedRequestScheduler.instance.cancelChannel(id);
+                            await BiliFeedStorage.deleteChannelData(id);
+                          }
+                          _selectedBatchChannelIds.clear();
+                          await _saveState(topItems: result.topItems);
+                          if (mounted) {
+                            setState(() {});
+                            SmartDialog.showToast(
+                              '已删除 ${result.removedChannelIds.length} 个频道',
+                            );
+                          }
+                        },
+                  child: Text(deleteAll ? '清空并重置' : '删除'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _batchMergeToGroup() {
+    if (_selectedBatchChannelIds.isEmpty) return;
+    final selectedIds = Set<String>.of(_selectedBatchChannelIds);
+    final nameController = TextEditingController();
+    String? targetGroupId;
+    bool createNewGroup = true;
+    String? errorText;
+
+    showDialog(
+      context: context,
+      builder: (dialogCtx) {
+        final colorScheme = Theme.of(dialogCtx).colorScheme;
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            return AlertDialog(
+              title: Text('将 ${selectedIds.length} 个频道合并到分组'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (groups.isNotEmpty) ...[
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          ChoiceChip(
+                            label: const Text('新建分组'),
+                            selected: createNewGroup,
+                            onSelected: (_) => setDialogState(() {
+                              createNewGroup = true;
+                              errorText = null;
+                            }),
+                          ),
+                          for (final g in groups)
+                            ChoiceChip(
+                              label: Text(g.name),
+                              selected: !createNewGroup && targetGroupId == g.id,
+                              onSelected: (_) => setDialogState(() {
+                                createNewGroup = false;
+                                targetGroupId = g.id;
+                                errorText = null;
+                              }),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    if (createNewGroup)
+                      TextField(
+                        controller: nameController,
+                        autofocus: true,
+                        inputFormatters: const [_FullWidthNameInputFormatter()],
+                        decoration: InputDecoration(
+                          labelText: '新分组名称（最多 3 个字）',
+                          hintText: '例如：知识、人文、自选',
+                          errorText: errorText,
+                          counterText: _formatNameCounter(nameController.text),
+                          border: const OutlineInputBorder(),
+                        ),
+                        onChanged: (_) => setDialogState(() {
+                          errorText = null;
+                        }),
+                      )
+                    else
+                      Text(
+                        '所选频道将追加并入所选分组，原组成员保持不变。',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialogCtx).pop(),
+                  child: const Text('取消'),
+                ),
+                FilledButton(
+                  onPressed: () async {
+                    if (createNewGroup) {
+                      final trimmed = nameController.text.trim();
+                      if (trimmed.isEmpty) {
+                        setDialogState(() => errorText = '请输入分组名称');
+                        return;
+                      }
+                      Navigator.of(dialogCtx).pop();
+                      final result = BiliFeedGroupOps.applyMultiSelectMerge(
+                        currentTopItems: _topLevelItems,
+                        selectedChannelIds: selectedIds,
+                        newGroupName: trimmed,
+                      );
+                      if (result.targetGroup != null) {
+                        _expandedGroupIds.add(result.targetGroup!.id);
+                      }
+                      _selectedBatchChannelIds.clear();
+                      await _saveState(topItems: result.topItems);
+                      if (mounted) {
+                        setState(() {});
+                        SmartDialog.showToast(
+                          '已合并 ${selectedIds.length} 个频道到新分组「${result.targetGroup?.name ?? trimmed}」',
+                        );
+                      }
+                    } else {
+                      final gid = targetGroupId;
+                      if (gid == null) return;
+                      Navigator.of(dialogCtx).pop();
+                      final currentTop = _topLevelItems;
+                      final mergedIds = Set<String>.of(selectedIds);
+                      for (final item in currentTop) {
+                        if (item is BiliFeedGroupItem && item.group.id == gid) {
+                          mergedIds.addAll(item.channels.map((c) => c.id));
+                          break;
+                        }
+                      }
+                      final result = BiliFeedGroupOps.applyMultiSelectMerge(
+                        currentTopItems: currentTop,
+                        selectedChannelIds: mergedIds,
+                        targetGroupId: gid,
+                      );
+                      _expandedGroupIds.add(gid);
+                      _selectedBatchChannelIds.clear();
+                      await _saveState(topItems: result.topItems);
+                      if (mounted) {
+                        setState(() {});
+                        SmartDialog.showToast(
+                          '已并入分组「${result.targetGroup?.name ?? ''}」',
+                        );
+                      }
+                    }
+                  },
+                  child: const Text('确定'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    ).whenComplete(nameController.dispose);
+  }
+
   void _deleteGroupAndChannels(BiliFeedGroupItem groupItem) {
     final remainingCount = channels.length - groupItem.channels.length;
-    if (remainingCount < 1) {
-      SmartDialog.showToast('至少保留一个选推频道（若不需要可关闭开关或先解散分组）');
-      return;
-    }
+    final deleteAll = remainingCount < 1;
     bool isSubmitting = false;
     showDialog(
       context: context,
@@ -1363,9 +1729,13 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
         return StatefulBuilder(
           builder: (ctx, setDialogState) {
             return AlertDialog(
-              title: const Text('删除分组及全部子频道'),
+              title: Text(
+                deleteAll ? '删除最后一组并重置' : '删除分组及全部子频道',
+              ),
               content: Text(
-                '确定删除「${groupItem.group.name}」及其包含的 ${groupItem.channels.length} 个选推频道吗？规则与缓存将被清空。',
+                deleteAll
+                    ? '「${groupItem.group.name}」包含当前全部 ${groupItem.channels.length} 个频道，确定删除并重置为 1 个默认空白选推吗？规则与缓存将被清空。'
+                    : '确定删除「${groupItem.group.name}」及其包含的 ${groupItem.channels.length} 个选推频道吗？规则与缓存将被清空。',
               ),
               actions: [
                 TextButton(
@@ -1388,6 +1758,16 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                           if (dialogCtx.mounted) {
                             Navigator.of(dialogCtx).pop();
                           }
+                          if (deleteAll) {
+                            await _resetAllChannelsToBlankDefault();
+                            if (mounted) {
+                              setState(() {});
+                              SmartDialog.showToast(
+                                '已删除分组「${groupItem.group.name}」并重置为默认选推',
+                              );
+                            }
+                            return;
+                          }
                           final removeIds = groupItem.channels
                               .map((c) => c.id)
                               .toSet();
@@ -1408,7 +1788,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                             );
                           }
                         },
-                  child: const Text('删除'),
+                  child: Text(deleteAll ? '删除并重置' : '删除'),
                 ),
               ],
             );
@@ -2332,77 +2712,237 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     final colorScheme = ColorScheme.of(context);
     final viewPadding = MediaQuery.viewPaddingOf(context);
     final topItems = _topLevelItems;
+    final selectedCount = _selectedBatchChannelIds.length;
 
-    return SimpleScaffold(
-      appBar: AppBar(
-        title: const Text('选推频道管理'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.home_outlined),
-            tooltip: '返回首页',
-            onPressed: _jumpToHome,
-          ),
-          IconButton(
-            icon: const Icon(Icons.auto_awesome_mosaic_outlined),
-            tooltip: '预设频道模板库',
-            onPressed: _showPresetTemplatesSheet,
-          ),
-          IconButton(
-            icon: const Icon(Icons.import_export_outlined),
-            tooltip: '导入/导出频道文件',
-            onPressed: _showImportExport,
-          ),
-          const SizedBox(width: 4),
-        ],
-      ),
-      fab: Padding(
-        padding: EdgeInsets.only(
-          right: kFloatingActionButtonMargin + viewPadding.right,
-          bottom: kFloatingActionButtonMargin + viewPadding.bottom,
+    return PopScope(
+      canPop: !_isBatchMode,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _isBatchMode) {
+          _exitBatchMode();
+        }
+      },
+      child: SimpleScaffold(
+        appBar: _isBatchMode
+            ? AppBar(
+                leading: IconButton(
+                  icon: const Icon(Icons.close_rounded),
+                  tooltip: '退出批量管理',
+                  onPressed: _exitBatchMode,
+                ),
+                title: Text('已选 $selectedCount / ${channels.length}'),
+                actions: [
+                  if (groups.isNotEmpty)
+                    IconButton(
+                      icon: Icon(
+                        _isAllGroupsExpanded
+                            ? Icons.unfold_less_rounded
+                            : Icons.unfold_more_rounded,
+                      ),
+                      tooltip: _isAllGroupsExpanded ? '收起全部分组' : '展开全部分组',
+                      onPressed: _toggleExpandAllGroups,
+                    ),
+                  TextButton(
+                    onPressed: _toggleSelectAllBatch,
+                    child: Text(_isAllBatchSelected ? '取消全选' : '全选'),
+                  ),
+                  const SizedBox(width: 4),
+                ],
+              )
+            : AppBar(
+                title: const Text('选推频道管理'),
+                actions: [
+                  IconButton(
+                    icon: const Icon(Icons.home_outlined),
+                    tooltip: '返回首页',
+                    onPressed: _jumpToHome,
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.auto_awesome_mosaic_outlined),
+                    tooltip: '预设频道模板库',
+                    onPressed: _showPresetTemplatesSheet,
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.checklist_rounded),
+                    tooltip: '批量管理',
+                    onPressed: channels.isEmpty ? null : _enterBatchMode,
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.import_export_outlined),
+                    tooltip: '导入/导出频道文件',
+                    onPressed: _showImportExport,
+                  ),
+                  const SizedBox(width: 4),
+                ],
+              ),
+        fab: _isBatchMode
+            ? null
+            : Padding(
+                padding: EdgeInsets.only(
+                  right: kFloatingActionButtonMargin + viewPadding.right,
+                  bottom: kFloatingActionButtonMargin + viewPadding.bottom,
+                ),
+                child: FloatingActionButton.extended(
+                  onPressed: _addChannel,
+                  icon: const Icon(Icons.add),
+                  label: const Text('新建选推'),
+                ),
+              ),
+        body: Column(
+          children: [
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final cardWidth = (constraints.maxWidth - 32).clamp(
+                    200.0,
+                    960.0,
+                  );
+                  return ListView(
+                    padding: EdgeInsets.only(
+                      bottom: _isBatchMode ? 16 : 84 + viewPadding.bottom,
+                    ),
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+                        child: Text(
+                          _isBatchMode
+                              ? '点击勾选频道或分组；勾选分组将联动全选组内子频道，点分组标题可展开挑删'
+                              : '1. 纯净无算法，点击频道卡片可配置规则\n'
+                                    '2. 拖到缝隙可排序或移出分组；悬停另一卡片中央松手可合并或跨组迁移',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            height: 1.5,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      if (_isBatchMode)
+                        const SizedBox(height: 6)
+                      else
+                        _buildDropGapSlot(
+                          colorScheme: colorScheme,
+                          insertIndex: 0,
+                        ),
+                      for (int i = 0; i < topItems.length; i++) ...[
+                        _buildDraggableTopItem(
+                          colorScheme: colorScheme,
+                          item: topItems[i],
+                          index: i,
+                          cardWidth: cardWidth,
+                        ),
+                        if (_isBatchMode)
+                          const SizedBox(height: 8)
+                        else
+                          _buildDropGapSlot(
+                            colorScheme: colorScheme,
+                            insertIndex: i + 1,
+                          ),
+                      ],
+                    ],
+                  );
+                },
+              ),
+            ),
+            if (_isBatchMode) _buildBatchBottomBar(colorScheme, viewPadding),
+          ],
         ),
-        child: FloatingActionButton.extended(
-          onPressed: _addChannel,
-          icon: const Icon(Icons.add),
-          label: const Text('新建选推'),
-        ),
       ),
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final cardWidth = (constraints.maxWidth - 32).clamp(200.0, 960.0);
-          return ListView(
-            padding: EdgeInsets.only(bottom: 84 + viewPadding.bottom),
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-                child: Text(
-                  '1. 纯净无算法，点击频道卡片可配置规则\n'
-                  '2. 拖到缝隙可排序或移出分组；悬停另一卡片中央松手可合并或跨组迁移',
+    );
+  }
+
+  Widget _buildBatchBottomBar(ColorScheme colorScheme, EdgeInsets viewPadding) {
+    final selectedCount = _selectedBatchChannelIds.length;
+    final hasSelection = selectedCount > 0;
+    final isDeleteAll = hasSelection && selectedCount >= channels.length;
+
+    Widget buildAction({
+      required IconData icon,
+      required String label,
+      required VoidCallback? onTap,
+      bool isDanger = false,
+    }) {
+      final enabled = onTap != null;
+      final Color fg = !enabled
+          ? colorScheme.onSurface.withValues(alpha: 0.36)
+          : isDanger
+          ? colorScheme.error
+          : colorScheme.onSurface;
+      return Expanded(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(10),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 21, color: fg),
+                const SizedBox(height: 3),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12.5,
-                    height: 1.5,
-                    color: colorScheme.onSurfaceVariant,
+                    fontSize: 11.5,
+                    fontWeight: isDanger && enabled
+                        ? FontWeight.w600
+                        : FontWeight.w500,
+                    color: fg,
                   ),
                 ),
-              ),
-              _buildDropGapSlot(
-                colorScheme: colorScheme,
-                insertIndex: 0,
-              ),
-              for (int i = 0; i < topItems.length; i++) ...[
-                _buildDraggableTopItem(
-                  colorScheme: colorScheme,
-                  item: topItems[i],
-                  index: i,
-                  cardWidth: cardWidth,
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Material(
+      color: colorScheme.surfaceContainerLow,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Divider(
+            height: 1,
+            color: colorScheme.outlineVariant.withValues(alpha: 0.5),
+          ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              8,
+              4,
+              8,
+              6 + viewPadding.bottom,
+            ),
+            child: Row(
+              children: [
+                buildAction(
+                  icon: Icons.visibility_outlined,
+                  label: '启用',
+                  onTap: hasSelection ? () => _batchSetEnabled(true) : null,
                 ),
-                _buildDropGapSlot(
-                  colorScheme: colorScheme,
-                  insertIndex: i + 1,
+                buildAction(
+                  icon: Icons.visibility_off_outlined,
+                  label: '关闭',
+                  onTap: hasSelection ? () => _batchSetEnabled(false) : null,
+                ),
+                buildAction(
+                  icon: Icons.create_new_folder_outlined,
+                  label: '合并分组',
+                  onTap: hasSelection ? _batchMergeToGroup : null,
+                ),
+                buildAction(
+                  icon: Icons.delete_outline_rounded,
+                  label: isDeleteAll
+                      ? '清空重置'
+                      : hasSelection
+                      ? '删除($selectedCount)'
+                      : '删除',
+                  onTap: hasSelection ? _batchDeleteSelected : null,
+                  isDanger: true,
                 ),
               ],
-            ],
-          );
-        },
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -2596,6 +3136,30 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
           ),
         ),
       );
+    }
+
+    if (_isBatchMode) {
+      switch (item) {
+        case BiliFeedGroupItem():
+          return _buildGroupFolderCard(
+            colorScheme: colorScheme,
+            groupItem: item,
+            topIndex: index,
+            cardWidth: cardWidth,
+            dragData: dragData,
+            dragHandle: const SizedBox.shrink(),
+            isMergeHighlighted: false,
+          );
+        case BiliFeedStandaloneItem(:final channel):
+          return _buildChannelCard(
+            colorScheme: colorScheme,
+            channel: channel,
+            rules: _channelRules[channel.id] ?? const <BiliFeedRule>[],
+            dragHandle: const SizedBox.shrink(),
+            isMergeHighlighted: false,
+            mergePromptText: '',
+          );
+      }
     }
 
     switch (item) {
@@ -2882,6 +3446,15 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     final members = groupItem.channels;
     final enabledCount = groupItem.enabledChannels.length;
     final isExpanded = _expandedGroupIds.contains(group.id);
+    final batchCheckState = _isBatchMode
+        ? _groupBatchCheckState(groupItem)
+        : false;
+    final batchSelectedCount = _isBatchMode
+        ? members
+              .where((c) => _selectedBatchChannelIds.contains(c.id))
+              .length
+        : 0;
+    final isBatchAnySelected = _isBatchMode && batchSelectedCount > 0;
 
     final Widget headerContent = InkWell(
       onTap: () {
@@ -2900,7 +3473,16 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
           children: [
             Row(
               children: [
-                dragHandle,
+                if (_isBatchMode)
+                  Checkbox(
+                    tristate: true,
+                    value: batchCheckState,
+                    visualDensity: VisualDensity.compact,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    onChanged: (_) => _toggleBatchGroup(groupItem),
+                  )
+                else
+                  dragHandle,
                 const SizedBox(width: 4),
                 Icon(
                   isExpanded
@@ -2936,6 +3518,12 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                             label: '一级分组',
                             highlight: group.enabled,
                           ),
+                          if (isBatchAnySelected)
+                            _buildMetaBadge(
+                              colorScheme,
+                              label: '已选 $batchSelectedCount/${members.length}',
+                              highlight: true,
+                            ),
                           if (isMergeHighlighted)
                             _buildMergeHintBadge(
                               colorScheme,
@@ -2956,86 +3544,88 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                     ],
                   ),
                 ),
-                Transform.scale(
-                  scale: 0.85,
-                  child: Switch(
-                    value: group.enabled,
-                    onChanged: (val) {
-                      group.enabled = val;
-                      _saveState();
-                      setState(() {});
+                if (!_isBatchMode) ...[
+                  Transform.scale(
+                    scale: 0.85,
+                    child: Switch(
+                      value: group.enabled,
+                      onChanged: (val) {
+                        group.enabled = val;
+                        _saveState();
+                        setState(() {});
+                      },
+                    ),
+                  ),
+                  PopupMenuButton<String>(
+                    tooltip: '分组操作',
+                    icon: Icon(
+                      Icons.more_vert_rounded,
+                      size: 20,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                    onSelected: (action) {
+                      switch (action) {
+                        case 'members':
+                          _showManageGroupMembersDialog(group);
+                        case 'rename':
+                          _renameGroup(group);
+                        case 'dissolve':
+                          _dissolveGroup(group);
+                        case 'delete':
+                          _deleteGroupAndChannels(groupItem);
+                      }
                     },
+                    itemBuilder: (context) => [
+                      const PopupMenuItem(
+                        value: 'members',
+                        child: Row(
+                          spacing: 8,
+                          children: [
+                            Icon(Icons.checklist_rounded, size: 18),
+                            Text('管理成员（多选）'),
+                          ],
+                        ),
+                      ),
+                      const PopupMenuItem(
+                        value: 'rename',
+                        child: Row(
+                          spacing: 8,
+                          children: [
+                            Icon(Icons.edit_outlined, size: 18),
+                            Text('重命名分组'),
+                          ],
+                        ),
+                      ),
+                      const PopupMenuItem(
+                        value: 'dissolve',
+                        child: Row(
+                          spacing: 8,
+                          children: [
+                            Icon(Icons.folder_off_outlined, size: 18),
+                            Text('解散分组'),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: 'delete',
+                        child: Row(
+                          spacing: 8,
+                          children: [
+                            Icon(
+                              Icons.delete_outline,
+                              size: 18,
+                              color: colorScheme.error,
+                            ),
+                            Text(
+                              '删除分组及频道',
+                              style: TextStyle(color: colorScheme.error),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                PopupMenuButton<String>(
-                  tooltip: '分组操作',
-                  icon: Icon(
-                    Icons.more_vert_rounded,
-                    size: 20,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                  onSelected: (action) {
-                    switch (action) {
-                      case 'members':
-                        _showManageGroupMembersDialog(group);
-                      case 'rename':
-                        _renameGroup(group);
-                      case 'dissolve':
-                        _dissolveGroup(group);
-                      case 'delete':
-                        _deleteGroupAndChannels(groupItem);
-                    }
-                  },
-                  itemBuilder: (context) => [
-                    const PopupMenuItem(
-                      value: 'members',
-                      child: Row(
-                        spacing: 8,
-                        children: [
-                          Icon(Icons.checklist_rounded, size: 18),
-                          Text('管理成员（多选）'),
-                        ],
-                      ),
-                    ),
-                    const PopupMenuItem(
-                      value: 'rename',
-                      child: Row(
-                        spacing: 8,
-                        children: [
-                          Icon(Icons.edit_outlined, size: 18),
-                          Text('重命名分组'),
-                        ],
-                      ),
-                    ),
-                    const PopupMenuItem(
-                      value: 'dissolve',
-                      child: Row(
-                        spacing: 8,
-                        children: [
-                          Icon(Icons.folder_off_outlined, size: 18),
-                          Text('解散分组'),
-                        ],
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: 'delete',
-                      child: Row(
-                        spacing: 8,
-                        children: [
-                          Icon(
-                            Icons.delete_outline,
-                            size: 18,
-                            color: colorScheme.error,
-                          ),
-                          Text(
-                            '删除分组及频道',
-                            style: TextStyle(color: colorScheme.error),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+                ],
                 Icon(
                   isExpanded
                       ? Icons.keyboard_arrow_up_rounded
@@ -3059,6 +3649,9 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                         colorScheme,
                         label: ch.name,
                         dimmed: !group.enabled || !ch.enabled,
+                        selected:
+                            _isBatchMode &&
+                            _selectedBatchChannelIds.contains(ch.id),
                       ),
                   ],
                 ),
@@ -3204,6 +3797,11 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
         borderRadius: BorderRadius.circular(12),
         side: isMergeHighlighted
             ? BorderSide(color: colorScheme.primary, width: 2)
+            : isBatchAnySelected
+            ? BorderSide(
+                color: colorScheme.primary.withValues(alpha: 0.7),
+                width: 1.2,
+              )
             : BorderSide(
                 color: colorScheme.outlineVariant.withValues(alpha: 0.45),
                 width: 0.8,
@@ -3211,17 +3809,47 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
       ),
       color: isMergeHighlighted
           ? colorScheme.primaryContainer.withValues(alpha: 0.35)
+          : isBatchAnySelected
+          ? colorScheme.primaryContainer.withValues(alpha: 0.14)
           : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          interactiveHeader,
+          if (_isBatchMode) headerContent else interactiveHeader,
           if (isExpanded) ...[
             Divider(
               height: 1,
               color: colorScheme.outlineVariant.withValues(alpha: 0.35),
             ),
-            Builder(
+            if (_isBatchMode)
+              Container(
+                color: colorScheme.surfaceContainerHighest.withValues(
+                  alpha: 0.22,
+                ),
+                padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (int subIdx = 0; subIdx < members.length; subIdx++) ...[
+                      if (subIdx > 0) const SizedBox(height: 6),
+                      _buildSubChannelTile(
+                        key: ValueKey('sub_ch_${members[subIdx].id}'),
+                        colorScheme: colorScheme,
+                        groupId: group.id,
+                        channel: members[subIdx],
+                        groupEnabled: group.enabled,
+                        rules:
+                            _channelRules[members[subIdx].id] ??
+                            const <BiliFeedRule>[],
+                        subIndex: subIdx,
+                        cardWidth: (cardWidth - 16).clamp(180.0, 944.0),
+                      ),
+                    ],
+                  ],
+                ),
+              )
+            else
+              Builder(
               builder: (bodyCtx) => DragTarget<_DragPayload>(
                 // 仅在拖着另一个一级分组跨过展开区域时接管顶层排序，不干扰组内子频道拖拽
                 onWillAcceptWithDetails: (details) {
@@ -3358,18 +3986,42 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
       );
     }
 
+    final isBatchSelected =
+        _isBatchMode && _selectedBatchChannelIds.contains(channel.id);
+
     final tileCard = Card(
       elevation: 0,
       margin: EdgeInsets.zero,
-      color: colorScheme.surface.withValues(alpha: 0.92),
+      color: isBatchSelected
+          ? colorScheme.primaryContainer.withValues(alpha: 0.28)
+          : colorScheme.surface.withValues(alpha: 0.92),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: isBatchSelected
+            ? BorderSide(
+                color: colorScheme.primary.withValues(alpha: 0.65),
+                width: 1,
+              )
+            : BorderSide.none,
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => _openChannelRules(channel),
+        onTap: _isBatchMode
+            ? () => _toggleBatchChannel(channel.id)
+            : () => _openChannelRules(channel),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(6, 8, 2, 8),
           child: Row(
             children: [
-              buildSubDragHandle(),
+              if (_isBatchMode)
+                Checkbox(
+                  value: isBatchSelected,
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  onChanged: (_) => _toggleBatchChannel(channel.id),
+                )
+              else
+                buildSubDragHandle(),
               const SizedBox(width: 4),
               Expanded(
                 child: Column(
@@ -3440,28 +4092,35 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                   ],
                 ),
               ),
-              Transform.scale(
-                scale: 0.78,
-                child: Switch(
-                  value: channel.enabled,
-                  onChanged: (val) {
-                    channel.enabled = val;
-                    _saveState();
-                    setState(() {});
-                  },
+              if (!_isBatchMode) ...[
+                Transform.scale(
+                  scale: 0.78,
+                  child: Switch(
+                    value: channel.enabled,
+                    onChanged: (val) {
+                      channel.enabled = val;
+                      _saveState();
+                      setState(() {});
+                    },
+                  ),
                 ),
-              ),
-              _buildChannelPopupMenu(
-                colorScheme: colorScheme,
-                channel: channel,
-                qualityEnabled: qualityEnabled,
-                isInGroup: true,
-              ),
+                _buildChannelPopupMenu(
+                  colorScheme: colorScheme,
+                  channel: channel,
+                  qualityEnabled: qualityEnabled,
+                  isInGroup: true,
+                ),
+              ] else
+                const SizedBox(width: 8),
             ],
           ),
         ),
       ),
     );
+
+    if (_isBatchMode) {
+      return KeyedSubtree(key: key, child: tileCard);
+    }
 
     return Builder(
       key: key,
@@ -3710,6 +4369,9 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     final previewRules = previewSource.take(3).toList();
     final overflowCount = rules.length - previewRules.length;
 
+    final isBatchSelected =
+        _isBatchMode && _selectedBatchChannelIds.contains(channel.id);
+
     return Card(
       key: ValueKey(channel.id),
       margin: const EdgeInsets.symmetric(horizontal: 16),
@@ -3718,13 +4380,22 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
         borderRadius: BorderRadius.circular(12),
         side: isMergeHighlighted
             ? BorderSide(color: colorScheme.primary, width: 2)
+            : isBatchSelected
+            ? BorderSide(
+                color: colorScheme.primary.withValues(alpha: 0.75),
+                width: 1.2,
+              )
             : BorderSide.none,
       ),
       color: isMergeHighlighted
           ? colorScheme.primaryContainer.withValues(alpha: 0.35)
+          : isBatchSelected
+          ? colorScheme.primaryContainer.withValues(alpha: 0.18)
           : null,
       child: InkWell(
-        onTap: () => _openChannelRules(channel),
+        onTap: _isBatchMode
+            ? () => _toggleBatchChannel(channel.id)
+            : () => _openChannelRules(channel),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(10, 10, 4, 12),
           child: Column(
@@ -3732,7 +4403,15 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
             children: [
               Row(
                 children: [
-                  dragHandle,
+                  if (_isBatchMode)
+                    Checkbox(
+                      value: isBatchSelected,
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      onChanged: (_) => _toggleBatchChannel(channel.id),
+                    )
+                  else
+                    dragHandle,
                   const SizedBox(width: 6),
                   Expanded(
                     child: Column(
@@ -3814,23 +4493,26 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                       ],
                     ),
                   ),
-                  Transform.scale(
-                    scale: 0.85,
-                    child: Switch(
-                      value: channel.enabled,
-                      onChanged: (val) {
-                        channel.enabled = val;
-                        _saveState();
-                        setState(() {});
-                      },
+                  if (!_isBatchMode) ...[
+                    Transform.scale(
+                      scale: 0.85,
+                      child: Switch(
+                        value: channel.enabled,
+                        onChanged: (val) {
+                          channel.enabled = val;
+                          _saveState();
+                          setState(() {});
+                        },
+                      ),
                     ),
-                  ),
-                  _buildChannelPopupMenu(
-                    colorScheme: colorScheme,
-                    channel: channel,
-                    qualityEnabled: qualityEnabled,
-                    isInGroup: false,
-                  ),
+                    _buildChannelPopupMenu(
+                      colorScheme: colorScheme,
+                      channel: channel,
+                      qualityEnabled: qualityEnabled,
+                      isInGroup: false,
+                    ),
+                  ] else
+                    const SizedBox(width: 10),
                 ],
               ),
               if (previewRules.isNotEmpty) ...[
@@ -3911,14 +4593,17 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     ColorScheme colorScheme, {
     required String label,
     bool dimmed = false,
+    bool selected = false,
   }) {
     return Container(
       constraints: const BoxConstraints(maxWidth: 160),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHighest.withValues(
-          alpha: dimmed ? 0.35 : 0.65,
-        ),
+        color: selected
+            ? colorScheme.primaryContainer
+            : colorScheme.surfaceContainerHighest.withValues(
+                alpha: dimmed ? 0.35 : 0.65,
+              ),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
@@ -3927,7 +4612,12 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
           fontSize: 11.5,
-          color: dimmed ? colorScheme.outline : colorScheme.onSurfaceVariant,
+          fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+          color: selected
+              ? colorScheme.onPrimaryContainer
+              : dimmed
+              ? colorScheme.outline
+              : colorScheme.onSurfaceVariant,
         ),
       ),
     );
