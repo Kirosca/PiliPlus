@@ -557,6 +557,10 @@
       .table-compare td:nth-child(2)::before { content: "加固前："; font-weight: 700; color: var(--text); }
       .table-compare td:nth-child(3)::before { content: "加固后："; font-weight: 700; color: var(--text); }
 
+      .table-compare-2027 td:nth-child(2)::before { content: "之前（旧基线）："; font-weight: 700; color: var(--text); }
+      .table-compare-2027 td:nth-child(3)::before { content: "现在（均衡加固）："; font-weight: 700; color: var(--text); }
+      .table-compare-2027 td:nth-child(4)::before { content: "预想（偏激进）："; font-weight: 700; color: var(--text); }
+
       .table-latency td:nth-child(2)::before { content: "之前："; font-weight: 700; color: var(--text); }
       .table-latency td:nth-child(3)::before { content: "现在："; font-weight: 700; color: var(--text); }
       .table-latency td:nth-child(4)::before { content: "差距："; font-weight: 700; color: var(--text); }
@@ -965,8 +969,120 @@
       </div>
     </section>
 
+    <!-- 七、2027-01-02 增补：多分组 23 模板场景均衡再加固 -->
+    <section>
+      <h2><span class="num">7</span>2027-01-02 增补：多分组场景（5 类 23 模板）均衡再加固</h2>
+      <p>
+        在一二级分组 Tab 与「全部分类一键分组添加」（5 大类共 23 套预设模板）上线后，针对更密集的多频道切换与严格筛选场景，
+        在不踩风控红线的前提下完成了 <strong>5 项架构与节流曲线再加固</strong>：
+      </p>
+
+      <div class="card-grid">
+        <div class="card">
+          <div class="card-title">① 首屏够屏即出 <span class="pill ok">请求砍半</span></div>
+          <p>空关键词频道首次加载时，拉完第 1 条规则即按当前「仅精选 / 最低时长」实时校验可见卡片数；若已达 <strong>≥ 8 条</strong>（填满手机双列首屏），立即中止多余规则补仓并上屏，首屏耗时与请求量直接砍半。</p>
+        </div>
+        <div class="card">
+          <div class="card-title">② 触底深扫共享总预算 <span class="pill ok">防脉冲</span></div>
+          <p><code>onLoadMore</code> 跨最多 3 轮深扫统一共享 <code>_maxNetworkRequestsPerLoadMore = 6</code> 总网络预算（不再每轮各自算 8 次）；预算耗尽时温和暂停自动深扫并保留 <code>hasMore</code>，彻底避免严苛词条一次触底打穿 60 秒窗口。</p>
+        </div>
+        <div class="card">
+          <div class="card-title">③ 风控阶梯退避 <span class="pill warn">防连续顶雷</span></div>
+          <p>同一接口域连续撞风控时，冷却时长按 <code>1x → 2x → 4x</code>（<strong>30s → 60s → 120s</strong> 封顶）阶梯退避；只要该域恢复后任意一次网络请求成功（<code>markNetworkRequestSucceeded</code>），连续计数立即归零重置。</p>
+        </div>
+        <div class="card">
+          <div class="card-title">④ 搜索 WBI 与 UP 空间 gRPC 独立分桶 <span class="pill ok">互不连坐</span></div>
+          <p>引入 <code>BiliFeedRequestDomain.search</code> 与 <code>BiliFeedRequestDomain.upSpace</code> 双域隔离：60 秒滑动窗口、静默间隔补差、风控冷却与排队取消均按域独立统计；搜索域撞风控不再误伤 UP 主空间频道。</p>
+        </div>
+      </div>
+
+      <h3>节流曲线与机制全维度对比（之前 vs 现在 · 已落地 vs 预想激进方案）</h3>
+      <div tabindex="0" role="region" aria-labelledby="cap-2027-compare" class="table-wrapper">
+        <table class="table-compare-2027">
+          <caption id="cap-2027-compare">2027-01-02 均衡加固版与旧基线、激进预想方案对比</caption>
+          <thead>
+            <tr>
+              <th>维度</th>
+              <th>之前（旧基线）</th>
+              <th>现在（均衡加固版 · 已落地）</th>
+              <th>预想方案（偏激进）</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th>冷态 1~4 次 / 60s</th>
+              <td><code>350 ~ 500 ms</code></td>
+              <td><strong><code>260 ~ 380 ms</code></strong></td>
+              <td><code>180 ~ 280 ms</code></td>
+            </tr>
+            <tr>
+              <th>常规 5~8 次 / 60s</th>
+              <td><code>350 ~ 500 ms</code></td>
+              <td><strong><code>400 ~ 550 ms</code></strong></td>
+              <td><code>400 ~ 600 ms</code></td>
+            </tr>
+            <tr>
+              <th>过渡 9~12 次 / 60s</th>
+              <td><code>1000 ~ 1600 ms</code>（第 9 次陡降）</td>
+              <td><strong><code>750 ~ 1100 ms</code></strong>（平滑过渡）</td>
+              <td><code>600 ~ 900 ms</code>（9~10 次）</td>
+            </tr>
+            <tr>
+              <th>高频 13~18 次 / 60s</th>
+              <td><code>1000 ~ 1600 ms</code></td>
+              <td><strong><code>1100 ~ 1600 ms</code></strong></td>
+              <td><code>1100 ~ 1600 ms</code>（11~18 次）</td>
+            </tr>
+            <tr>
+              <th>高压 &gt; 18 次 / 60s</th>
+              <td><code>1800 ~ 2800 ms</code></td>
+              <td><strong><code>1900 ~ 2900 ms</code></strong></td>
+              <td><code>2000 ~ 3000 ms</code></td>
+            </tr>
+            <tr>
+              <th>跨频道最小间隔</th>
+              <td><code>400 ms</code></td>
+              <td><strong><code>320 ms</code></strong></td>
+              <td><code>250 ms</code></td>
+            </tr>
+            <tr>
+              <th>首屏补仓策略</th>
+              <td>固定串行拉完 2 条规则才渲染</td>
+              <td><strong>首条够 8 条可见卡片直接出图</strong></td>
+              <td>同左</td>
+            </tr>
+            <tr>
+              <th>触底深扫预算</th>
+              <td>最多 3 轮 × 单轮 8 次（无跨轮上限）</td>
+              <td><strong>整次触底共享总预算 ≤ 6 次</strong></td>
+              <td>同左</td>
+            </tr>
+            <tr>
+              <th>风控冷却机制</th>
+              <td>固定 <code>30s</code></td>
+              <td><strong>阶梯退避 <code>30s → 60s → 120s</code></strong>，成功归零</td>
+              <td>同左</td>
+            </tr>
+            <tr>
+              <th>接口域隔离</th>
+              <td>搜索 WBI 与 UP 空间 gRPC 共用计数与熔断</td>
+              <td><strong>按 <code>search</code> / <code>upSpace</code> 独立分桶</strong></td>
+              <td>同左</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout ok">
+        <strong>增补验证记录（2027-01-02）：</strong>
+        变更文件 <code>lib/bili_feed/core/bili_feed_request_scheduler.dart</code>、<code>lib/bili_feed/page/bili_feed_controller.dart</code>
+        与 <code>test/bili_feed/bili_feed_request_scheduler_test.dart</code> 已通过 <code>dart analyze</code>（<code>No issues found!</code>），
+        调度器单元测试新增平滑五档节流、阶梯退避归零与双域独立分桶用例，<strong>16/16 全部通过</strong>。
+      </div>
+    </section>
+
     <footer>
-      PiliPlus Custom · 选推多频道防风控加固与切频道提速说明 · 2026-12-31
+      PiliPlus Custom · 选推多频道防风控加固与切频道提速说明 · 2026-12-31（2027-01-02 增补）
     </footer>
   </main>
 </body>

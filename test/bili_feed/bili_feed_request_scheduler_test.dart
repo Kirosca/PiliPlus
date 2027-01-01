@@ -326,41 +326,57 @@ void main() {
       expect(fRecovered, 'recovered');
     });
 
-    test('滑动窗口自适应节流按 60 秒内累计请求次数三档降速并在过期后回落', () {
+    test('滑动窗口自适应节流按 60 秒内累计请求次数平滑五档降速并在过期后回落', () {
       DateTime fakeNow = DateTime(2026, 12, 31, 0, 0, 0);
       final scheduler = BiliFeedRequestScheduler.forTest(
         enableAdaptiveThrottle: true,
         nowProvider: () => fakeNow,
       );
 
-      // 1~8 次：350~500ms
+      // 1~4 次：260~380ms
+      for (int i = 0; i < 3; i++) {
+        scheduler.recordNetworkRequest();
+      }
+      final coldDelay = scheduler.nextAdaptiveRequestDelay();
+      expect(coldDelay.inMilliseconds, inInclusiveRange(260, 380));
+
+      // 5~8 次：400~550ms
+      for (int i = 0; i < 3; i++) {
+        scheduler.recordNetworkRequest();
+      }
+      expect(scheduler.recentRequestCount, 6);
+      final lowDelay = scheduler.nextAdaptiveRequestDelay();
+      expect(lowDelay.inMilliseconds, inInclusiveRange(400, 550));
+
+      // 9~12 次：750~1100ms
+      for (int i = 0; i < 4; i++) {
+        scheduler.recordNetworkRequest();
+      }
+      expect(scheduler.recentRequestCount, 10);
+      final transitionDelay = scheduler.nextAdaptiveRequestDelay();
+      expect(transitionDelay.inMilliseconds, inInclusiveRange(750, 1100));
+
+      // 13~18 次：1100~1600ms
       for (int i = 0; i < 5; i++) {
         scheduler.recordNetworkRequest();
       }
-      final lowDelay = scheduler.nextAdaptiveRequestDelay();
-      expect(lowDelay.inMilliseconds, inInclusiveRange(350, 500));
-
-      // 9~18 次：1000~1600ms
-      for (int i = 0; i < 8; i++) {
-        scheduler.recordNetworkRequest();
-      }
-      expect(scheduler.recentRequestCount, 13);
+      expect(scheduler.recentRequestCount, 15);
       final midDelay = scheduler.nextAdaptiveRequestDelay();
-      expect(midDelay.inMilliseconds, inInclusiveRange(1000, 1600));
+      expect(midDelay.inMilliseconds, inInclusiveRange(1100, 1600));
 
-      // > 18 次：1800~2800ms
-      for (int i = 0; i < 10; i++) {
+      // > 18 次：1900~2900ms
+      for (int i = 0; i < 8; i++) {
         scheduler.recordNetworkRequest();
       }
       expect(scheduler.recentRequestCount, 23);
       final highDelay = scheduler.nextAdaptiveRequestDelay();
-      expect(highDelay.inMilliseconds, inInclusiveRange(1800, 2800));
+      expect(highDelay.inMilliseconds, inInclusiveRange(1900, 2900));
 
-      // 超过 60 秒后窗口清空，自动回落至快档
+      // 超过 60 秒后窗口清空，自动回落至冷态快档
       fakeNow = fakeNow.add(const Duration(seconds: 61));
       expect(scheduler.recentRequestCount, 0);
       final recoveredDelay = scheduler.nextAdaptiveRequestDelay();
-      expect(recoveredDelay.inMilliseconds, inInclusiveRange(350, 500));
+      expect(recoveredDelay.inMilliseconds, inInclusiveRange(260, 380));
     });
 
     test('前台可见频道在多频道排队时优先于 order 更靠前的后台频道出队', () async {
@@ -568,6 +584,122 @@ void main() {
       gate.complete();
       expect(await fActive, 'partial_batch');
       expect(activeSawCancelled, isFalse);
+    });
+
+    test('连续风控触发按 30s -> 60s -> 120s 阶梯退避，任意一次成功请求后归零', () {
+      DateTime fakeNow = DateTime(2026, 12, 31, 0, 0, 0);
+      // 第 1 次风控：1x = 30s
+      final scheduler = BiliFeedRequestScheduler.forTest(
+        riskControlCooldown: const Duration(seconds: 30),
+        nowProvider: () => fakeNow,
+      )..tripRiskControlCooldown();
+      expect(scheduler.remainingCooldown.inSeconds, 30);
+      expect(
+        scheduler.consecutiveRiskControlTripsFor(BiliFeedRequestDomain.search),
+        1,
+      );
+
+      // 冷却结束后再次立即撞风控：2x = 60s
+      fakeNow = fakeNow.add(const Duration(seconds: 31));
+      scheduler.tripRiskControlCooldown();
+      expect(scheduler.remainingCooldown.inSeconds, 60);
+      expect(
+        scheduler.consecutiveRiskControlTripsFor(BiliFeedRequestDomain.search),
+        2,
+      );
+
+      // 第 3 次连续撞风控：4x = 120s（封顶）
+      fakeNow = fakeNow.add(const Duration(seconds: 61));
+      scheduler.tripRiskControlCooldown();
+      expect(scheduler.remainingCooldown.inSeconds, 120);
+
+      // 第 4 次仍封顶 4x = 120s
+      fakeNow = fakeNow.add(const Duration(seconds: 121));
+      scheduler.tripRiskControlCooldown();
+      expect(scheduler.remainingCooldown.inSeconds, 120);
+
+      // 冷却恢复且完成 1 次成功请求后，再次撞风控回到 1x = 30s
+      fakeNow = fakeNow.add(const Duration(seconds: 121));
+      scheduler.markNetworkRequestSucceeded(
+        domain: BiliFeedRequestDomain.search,
+      );
+      expect(
+        scheduler.consecutiveRiskControlTripsFor(BiliFeedRequestDomain.search),
+        0,
+      );
+      scheduler.tripRiskControlCooldown();
+      expect(scheduler.remainingCooldown.inSeconds, 30);
+    });
+
+    test('搜索域与 UP 主空间域独立分桶：滑动窗口计数与风控冷却互不连坐', () async {
+      DateTime fakeNow = DateTime(2026, 12, 31, 0, 0, 0);
+      final scheduler = BiliFeedRequestScheduler.forTest(
+        riskControlCooldown: const Duration(seconds: 30),
+        enableAdaptiveThrottle: true,
+        nowProvider: () => fakeNow,
+      );
+
+      // 搜索域刷满 20 次进入高档降速，不应影响 UP 空间域
+      for (int i = 0; i < 20; i++) {
+        scheduler.recordNetworkRequest(domain: BiliFeedRequestDomain.search);
+      }
+      expect(scheduler.recentRequestCountFor(BiliFeedRequestDomain.search), 20);
+      expect(scheduler.recentRequestCountFor(BiliFeedRequestDomain.upSpace), 0);
+      expect(
+        scheduler
+            .nextAdaptiveRequestDelay(domain: BiliFeedRequestDomain.search)
+            .inMilliseconds,
+        inInclusiveRange(1900, 2900),
+      );
+      expect(
+        scheduler
+            .nextAdaptiveRequestDelay(domain: BiliFeedRequestDomain.upSpace)
+            .inMilliseconds,
+        inInclusiveRange(260, 380),
+      );
+
+      // 搜索域熔断时仅取消搜索排队任务，UP 空间排队任务正常执行
+      final gate = Completer<void>();
+      final fActive = scheduler.schedule<String>(
+        channelId: 'ch_search_active',
+        channelOrder: 0,
+        type: BiliFeedRequestType.loadMore,
+        domain: BiliFeedRequestDomain.search,
+        task: (_) async {
+          await gate.future;
+          scheduler.tripRiskControlCooldown(
+            domain: BiliFeedRequestDomain.search,
+          );
+          return 'tripped';
+        },
+      );
+      final fQueuedSearch = scheduler.schedule<String>(
+        channelId: 'ch_search_queued',
+        channelOrder: 1,
+        type: BiliFeedRequestType.loadMore,
+        domain: BiliFeedRequestDomain.search,
+        task: (_) async => 'should_not_run',
+      );
+      final fQueuedUp = scheduler.schedule<String>(
+        channelId: 'ch_up_queued',
+        channelOrder: 2,
+        type: BiliFeedRequestType.loadMore,
+        domain: BiliFeedRequestDomain.upSpace,
+        task: (_) async => 'up_ok',
+      );
+
+      gate.complete();
+      expect(await fActive, 'tripped');
+      expect(await fQueuedSearch, isNull);
+      expect(await fQueuedUp, 'up_ok');
+      expect(
+        scheduler.isDomainInRiskControlCooldown(BiliFeedRequestDomain.search),
+        isTrue,
+      );
+      expect(
+        scheduler.isDomainInRiskControlCooldown(BiliFeedRequestDomain.upSpace),
+        isFalse,
+      );
     });
   });
 }
