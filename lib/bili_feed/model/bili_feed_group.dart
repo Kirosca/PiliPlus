@@ -201,22 +201,34 @@ abstract final class BiliFeedGroupOps {
     final nextTop = <BiliFeedTopLevelItem>[];
 
     for (final item in currentTopItems) {
-      if (item is BiliFeedStandaloneItem) {
-        if (item.channel.id == draggedChannelId) {
-          dragged = item.channel;
-          continue;
-        }
-        if (item.channel.id == targetChannelId) {
-          target = item.channel;
-          targetPos = nextTop.length;
-          continue;
-        }
+      switch (item) {
+        case BiliFeedStandaloneItem(:final channel):
+          if (channel.id == draggedChannelId) {
+            dragged = channel;
+            continue;
+          }
+          if (channel.id == targetChannelId) {
+            target = channel;
+            targetPos = nextTop.length;
+            continue;
+          }
+          nextTop.add(item);
+        case BiliFeedGroupItem(:final group, :final channels):
+          final idx = channels.indexWhere((c) => c.id == draggedChannelId);
+          if (idx >= 0) {
+            final remaining = List<BiliFeedChannel>.from(channels);
+            dragged = remaining.removeAt(idx);
+            if (remaining.isNotEmpty) {
+              nextTop.add(BiliFeedGroupItem(group: group, channels: remaining));
+            }
+          } else {
+            nextTop.add(item);
+          }
       }
-      nextTop.add(item);
     }
 
     if (dragged == null || target == null || targetPos < 0) {
-      throw StateError('仅支持合并两个有效的独立频道');
+      throw StateError('仅支持将有效频道合并到目标独立频道');
     }
 
     final group = BiliFeedGroup(
@@ -237,6 +249,127 @@ abstract final class BiliFeedGroupOps {
       BiliFeedGroupItem(group: group, channels: [target, dragged]),
     );
     return (group: group, topItems: nextTop);
+  }
+
+  /// 将任意频道（通常为组内子频道）移出原分组并精确插入到顶层 [insertIndex] 位置成为独立一级 Tab；
+  /// 若原分组剩余 0 个频道则自动解散，并相应修正插入下标。
+  static ({List<BiliFeedTopLevelItem> topItems, String? dissolvedGroupName})
+  extractChannelToTopLevelAt({
+    required List<BiliFeedTopLevelItem> currentTopItems,
+    required String channelId,
+    required int insertIndex,
+  }) {
+    BiliFeedChannel? extracted;
+    String? dissolvedGroupName;
+    int adjustedInsert = insertIndex;
+    final nextTop = <BiliFeedTopLevelItem>[];
+
+    for (int i = 0; i < currentTopItems.length; i++) {
+      final item = currentTopItems[i];
+      switch (item) {
+        case BiliFeedStandaloneItem(:final channel):
+          if (channel.id == channelId) {
+            extracted = channel;
+            if (i < insertIndex) {
+              adjustedInsert -= 1;
+            }
+          } else {
+            nextTop.add(item);
+          }
+        case BiliFeedGroupItem(:final group, :final channels):
+          final idx = channels.indexWhere((c) => c.id == channelId);
+          if (idx >= 0) {
+            final remaining = List<BiliFeedChannel>.from(channels);
+            extracted = remaining.removeAt(idx);
+            if (remaining.isNotEmpty) {
+              nextTop.add(BiliFeedGroupItem(group: group, channels: remaining));
+            } else {
+              dissolvedGroupName = group.name;
+              if (i < insertIndex) {
+                adjustedInsert -= 1;
+              }
+            }
+          } else {
+            nextTop.add(item);
+          }
+      }
+    }
+
+    if (extracted == null) {
+      return (topItems: currentTopItems, dissolvedGroupName: null);
+    }
+
+    extracted.groupId = null;
+    final clampedInsert = adjustedInsert.clamp(0, nextTop.length);
+    nextTop.insert(clampedInsert, BiliFeedStandaloneItem(extracted));
+    return (topItems: nextTop, dissolvedGroupName: dissolvedGroupName);
+  }
+
+  /// 将任意频道（独立频道或另一分组子频道）移入 [targetGroupId] 指定子位置（[insertSubIndex] 为 null 时追加至末尾）；
+  /// 若原本就在 [targetGroupId] 内则执行组内重排；若原所属分组被掏空则自动解散。
+  static ({List<BiliFeedTopLevelItem> topItems, String? dissolvedGroupName})
+  moveChannelIntoGroupAt({
+    required List<BiliFeedTopLevelItem> currentTopItems,
+    required String channelId,
+    required String targetGroupId,
+    int? insertSubIndex,
+  }) {
+    BiliFeedChannel? moved;
+    String? dissolvedGroupName;
+    int? sameGroupOldIdx;
+    final nextTop = <BiliFeedTopLevelItem>[];
+
+    for (final item in currentTopItems) {
+      switch (item) {
+        case BiliFeedStandaloneItem(:final channel):
+          if (channel.id == channelId) {
+            moved = channel;
+          } else {
+            nextTop.add(item);
+          }
+        case BiliFeedGroupItem(:final group, :final channels):
+          final idx = channels.indexWhere((c) => c.id == channelId);
+          if (idx >= 0) {
+            final remaining = List<BiliFeedChannel>.from(channels);
+            moved = remaining.removeAt(idx);
+            if (group.id == targetGroupId) {
+              sameGroupOldIdx = idx;
+              nextTop.add(BiliFeedGroupItem(group: group, channels: remaining));
+            } else if (remaining.isNotEmpty) {
+              nextTop.add(BiliFeedGroupItem(group: group, channels: remaining));
+            } else {
+              dissolvedGroupName = group.name;
+            }
+          } else {
+            nextTop.add(item);
+          }
+      }
+    }
+
+    if (moved == null) {
+      return (topItems: currentTopItems, dissolvedGroupName: null);
+    }
+
+    for (int i = 0; i < nextTop.length; i++) {
+      final item = nextTop[i];
+      if (item is BiliFeedGroupItem && item.group.id == targetGroupId) {
+        final members = List<BiliFeedChannel>.from(item.channels);
+        int targetIdx = insertSubIndex ?? members.length;
+        if (sameGroupOldIdx != null && sameGroupOldIdx < targetIdx) {
+          targetIdx -= 1;
+        }
+        targetIdx = targetIdx.clamp(0, members.length);
+        moved.groupId = item.group.id;
+        members.insert(targetIdx, moved);
+        for (int j = 0; j < members.length; j++) {
+          members[j].order = j;
+        }
+        nextTop[i] = BiliFeedGroupItem(group: item.group, channels: members);
+        return (topItems: nextTop, dissolvedGroupName: dissolvedGroupName);
+      }
+    }
+
+    return (topItems: currentTopItems, dissolvedGroupName: null);
   }
 
   /// 将一个独立频道追加进已有分组末尾

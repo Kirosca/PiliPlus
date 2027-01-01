@@ -21,8 +21,15 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// 统一拖拽载荷：支持顶层独立频道、一级分组父卡以及组内子频道（组内排序 / 拖出到外面 / 跨组迁移 / 合并新组）
+sealed class _DragPayload {
+  String get dragKey;
+
+  const _DragPayload();
+}
+
 /// 顶层拖拽载荷（独立频道或一级分组父卡）
-class _DraggedTopItem {
+class _DraggedTopItem extends _DragPayload {
   final BiliFeedTopLevelItem item;
   final int fromIndex;
 
@@ -30,6 +37,25 @@ class _DraggedTopItem {
     required this.item,
     required this.fromIndex,
   });
+
+  @override
+  String get dragKey => item.stableKey;
+}
+
+/// 分组内子频道拖拽载荷
+class _DraggedSubChannel extends _DragPayload {
+  final BiliFeedChannel channel;
+  final String fromGroupId;
+  final int fromSubIndex;
+
+  const _DraggedSubChannel({
+    required this.channel,
+    required this.fromGroupId,
+    required this.fromSubIndex,
+  });
+
+  @override
+  String get dragKey => 'sub_${channel.id}';
 }
 
 /// 选推频道管理页：支持新建、重命名、启停、可视化文件夹分组、拖拽排序/悬停合并、多选合并、删除及进入规则设置
@@ -50,9 +76,12 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
   final Set<String> _expandedGroupIds = {};
   bool _hasChanged = false;
 
-  // 顶层拖拽排序 + 悬停合并状态
+  // 统一拖拽排序 + 跨组迁移 + 悬停合并状态
   String? _draggingKey;
+  bool _draggingIsSubChannel = false;
   int? _hoverInsertIndex;
+  String? _hoverSubGroupId;
+  int? _hoverSubInsertIndex;
   String? _pendingMergeKey;
   String? _activeMergeTargetKey;
   Timer? _mergeHoverTimer;
@@ -105,12 +134,18 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     _mergeHoverTimer?.cancel();
     _mergeHoverTimer = null;
     if (_draggingKey != null ||
+        _draggingIsSubChannel ||
         _hoverInsertIndex != null ||
+        _hoverSubGroupId != null ||
+        _hoverSubInsertIndex != null ||
         _pendingMergeKey != null ||
         _activeMergeTargetKey != null) {
       setState(() {
         _draggingKey = null;
+        _draggingIsSubChannel = false;
         _hoverInsertIndex = null;
+        _hoverSubGroupId = null;
+        _hoverSubInsertIndex = null;
         _pendingMergeKey = null;
         _activeMergeTargetKey = null;
       });
@@ -128,6 +163,32 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     }
   }
 
+  void _setTopHoverInsert(int insertIndex) {
+    _cancelPendingMerge();
+    if (_hoverInsertIndex != insertIndex ||
+        _hoverSubGroupId != null ||
+        _hoverSubInsertIndex != null) {
+      setState(() {
+        _hoverInsertIndex = insertIndex;
+        _hoverSubGroupId = null;
+        _hoverSubInsertIndex = null;
+      });
+    }
+  }
+
+  void _setSubHoverInsert(String groupId, int subInsertIndex) {
+    _cancelPendingMerge();
+    if (_hoverSubGroupId != groupId ||
+        _hoverSubInsertIndex != subInsertIndex ||
+        _hoverInsertIndex != null) {
+      setState(() {
+        _hoverSubGroupId = groupId;
+        _hoverSubInsertIndex = subInsertIndex;
+        _hoverInsertIndex = null;
+      });
+    }
+  }
+
   void _scheduleMergeHover(String targetKey) {
     if (_activeMergeTargetKey == targetKey) return;
     if (_pendingMergeKey == targetKey && _mergeHoverTimer?.isActive == true) {
@@ -135,9 +196,13 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     }
     _mergeHoverTimer?.cancel();
     _pendingMergeKey = targetKey;
-    if (_hoverInsertIndex != null) {
+    if (_hoverInsertIndex != null ||
+        _hoverSubGroupId != null ||
+        _hoverSubInsertIndex != null) {
       setState(() {
         _hoverInsertIndex = null;
+        _hoverSubGroupId = null;
+        _hoverSubInsertIndex = null;
       });
     }
     _mergeHoverTimer = Timer(_kMergeHoverDelay, () {
@@ -148,6 +213,8 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
       setState(() {
         _activeMergeTargetKey = targetKey;
         _hoverInsertIndex = null;
+        _hoverSubGroupId = null;
+        _hoverSubInsertIndex = null;
       });
     });
   }
@@ -1100,23 +1167,6 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     );
   }
 
-  Future<void> _addStandaloneToExistingGroup({
-    required BiliFeedChannel dragged,
-    required BiliFeedGroup targetGroup,
-  }) async {
-    final nextTop = BiliFeedGroupOps.addStandaloneToGroup(
-      currentTopItems: _topLevelItems,
-      draggedChannelId: dragged.id,
-      targetGroupId: targetGroup.id,
-    );
-    _expandedGroupIds.add(targetGroup.id);
-    await _saveState(topItems: nextTop);
-    if (mounted) {
-      setState(() {});
-      SmartDialog.showToast('已将「${dragged.name}」加入「${targetGroup.name}」');
-    }
-  }
-
   Future<void> _removeChannelFromGroup(BiliFeedChannel channel) async {
     final nextTop = BiliFeedGroupOps.removeChannelFromGroup(
       currentTopItems: _topLevelItems,
@@ -2045,6 +2095,62 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     );
   }
 
+  Future<void> _moveChannelToTopLevelAt({
+    required BiliFeedChannel channel,
+    required int insertIndex,
+  }) async {
+    final result = BiliFeedGroupOps.extractChannelToTopLevelAt(
+      currentTopItems: _topLevelItems,
+      channelId: channel.id,
+      insertIndex: insertIndex,
+    );
+    final normalized = BiliFeedStorage.normalizeTopLevelItems(result.topItems);
+    setState(() {
+      channels = normalized.channels;
+      groups = normalized.groups;
+    });
+    await _saveState(topItems: result.topItems);
+    if (mounted) {
+      final extra = result.dissolvedGroupName != null
+          ? '（「${result.dissolvedGroupName}」已自动解散）'
+          : '';
+      SmartDialog.showToast('已将「${channel.name}」移出为独立一级 Tab$extra');
+    }
+  }
+
+  Future<void> _moveChannelIntoGroupAt({
+    required BiliFeedChannel channel,
+    required String targetGroupId,
+    int? insertSubIndex,
+  }) async {
+    final fromGroupId = channel.groupId;
+    final targetGroup = groups
+        .where((g) => g.id == targetGroupId)
+        .firstOrNull;
+    if (targetGroup == null) return;
+    final result = BiliFeedGroupOps.moveChannelIntoGroupAt(
+      currentTopItems: _topLevelItems,
+      channelId: channel.id,
+      targetGroupId: targetGroupId,
+      insertSubIndex: insertSubIndex,
+    );
+    _expandedGroupIds.add(targetGroupId);
+    final normalized = BiliFeedStorage.normalizeTopLevelItems(result.topItems);
+    setState(() {
+      channels = normalized.channels;
+      groups = normalized.groups;
+    });
+    await _saveState(topItems: result.topItems);
+    if (mounted && fromGroupId != targetGroupId) {
+      final extra = result.dissolvedGroupName != null
+          ? '（「${result.dissolvedGroupName}」已自动解散）'
+          : '';
+      SmartDialog.showToast(
+        '已将「${channel.name}」加入「${targetGroup.name}」$extra',
+      );
+    }
+  }
+
   Future<void> _reorderTopLevel(int fromIndex, int insertIndex) async {
     final items = List<BiliFeedTopLevelItem>.from(_topLevelItems);
     if (fromIndex < 0 || fromIndex >= items.length) return;
@@ -2056,44 +2162,6 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     }
     items.insert(target, moved);
     // 先同步更新内存态并刷新 UI，避免等待磁盘落盘期间拖拽项回弹闪烁
-    final normalized = BiliFeedStorage.normalizeTopLevelItems(items);
-    setState(() {
-      channels = normalized.channels;
-      groups = normalized.groups;
-    });
-    await _saveState(topItems: items);
-  }
-
-  Future<void> _reorderWithinGroup(
-    String groupId,
-    int oldIndex,
-    int newIndex,
-  ) async {
-    final items = List<BiliFeedTopLevelItem>.from(_topLevelItems);
-    final groupIdx = items.indexWhere(
-      (e) => e is BiliFeedGroupItem && e.group.id == groupId,
-    );
-    if (groupIdx < 0) return;
-    final groupItem = items[groupIdx] as BiliFeedGroupItem;
-    final members = List<BiliFeedChannel>.from(groupItem.channels);
-    var targetIdx = newIndex;
-    if (oldIndex < targetIdx) {
-      targetIdx -= 1;
-    }
-    if (oldIndex < 0 ||
-        oldIndex >= members.length ||
-        targetIdx < 0 ||
-        targetIdx >= members.length ||
-        oldIndex == targetIdx) {
-      return;
-    }
-    final moved = members.removeAt(oldIndex);
-    members.insert(targetIdx, moved);
-    items[groupIdx] = BiliFeedGroupItem(
-      group: groupItem.group,
-      channels: members,
-    );
-    // ReorderableListView 要求 onReorder 同帧同步更新数据并 setState，避免落手后先闪回原位再跳到新位
     final normalized = BiliFeedStorage.normalizeTopLevelItems(items);
     setState(() {
       channels = normalized.channels;
@@ -2151,7 +2219,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
                 child: Text(
                   '1. 纯净无算法，点击频道卡片可配置规则\n'
-                  '2. 拖到卡片缝隙可排序；将独立频道悬停在另一卡片中央松手可合并为一级分组',
+                  '2. 拖到缝隙可排序或移出分组；悬停另一卡片中央松手可合并或跨组迁移',
                   style: TextStyle(
                     fontSize: 12.5,
                     height: 1.5,
@@ -2188,19 +2256,18 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
   }) {
     final isDraggingAny = _draggingKey != null;
     final isHighlighted = _hoverInsertIndex == insertIndex;
-    return DragTarget<_DraggedTopItem>(
+    final showExtractBadge = isHighlighted && _draggingIsSubChannel;
+    return DragTarget<_DragPayload>(
       onWillAcceptWithDetails: (details) {
-        final from = details.data.fromIndex;
-        return from != insertIndex && from + 1 != insertIndex;
-      },
-      onMove: (_) {
-        _cancelPendingMerge();
-        if (_hoverInsertIndex != insertIndex) {
-          setState(() {
-            _hoverInsertIndex = insertIndex;
-          });
+        final data = details.data;
+        if (data is _DraggedTopItem) {
+          return data.fromIndex != insertIndex &&
+              data.fromIndex + 1 != insertIndex;
         }
+        // 子频道可以拖到任意顶层缝隙移出为独立一级 Tab
+        return true;
       },
+      onMove: (_) => _setTopHoverInsert(insertIndex),
       onLeave: (_) {
         if (_hoverInsertIndex == insertIndex) {
           setState(() {
@@ -2209,15 +2276,130 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
         }
       },
       onAcceptWithDetails: (details) {
-        final from = details.data.fromIndex;
+        final data = details.data;
         _clearDragState();
-        _reorderTopLevel(from, insertIndex);
+        switch (data) {
+          case _DraggedTopItem(:final fromIndex):
+            _reorderTopLevel(fromIndex, insertIndex);
+          case _DraggedSubChannel(:final channel):
+            _moveChannelToTopLevelAt(
+              channel: channel,
+              insertIndex: insertIndex,
+            );
+        }
       },
       builder: (context, candidateData, rejectedData) {
         return AnimatedContainer(
           duration: const Duration(milliseconds: 120),
-          height: isHighlighted ? 14 : (isDraggingAny ? 10 : 8),
+          height: showExtractBadge
+              ? 24
+              : (isHighlighted
+                    ? 14
+                    : (isDraggingAny
+                          ? (_draggingIsSubChannel ? 14 : 10)
+                          : 8)),
           margin: const EdgeInsets.symmetric(horizontal: 20),
+          alignment: Alignment.center,
+          child: showExtractBadge
+              ? Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        height: 2.5,
+                        decoration: BoxDecoration(
+                          color: colorScheme.primary,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: _buildMergeHintBadge(
+                        colorScheme,
+                        '松手移出为独立一级 Tab',
+                      ),
+                    ),
+                    Expanded(
+                      child: Container(
+                        height: 2.5,
+                        decoration: BoxDecoration(
+                          color: colorScheme.primary,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              : isHighlighted
+              ? Container(
+                  height: 3,
+                  decoration: BoxDecoration(
+                    color: colorScheme.primary,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                )
+              : null,
+        );
+      },
+    );
+  }
+
+  Widget _buildSubDropGapSlot({
+    required ColorScheme colorScheme,
+    required String groupId,
+    required int subInsertIndex,
+  }) {
+    final isDraggingChannel =
+        _draggingKey != null &&
+        (_draggingIsSubChannel || _draggingKey!.startsWith('ch_'));
+    final isHighlighted =
+        _hoverSubGroupId == groupId && _hoverSubInsertIndex == subInsertIndex;
+    return DragTarget<_DragPayload>(
+      onWillAcceptWithDetails: (details) {
+        final data = details.data;
+        switch (data) {
+          case _DraggedSubChannel(:final fromGroupId, :final fromSubIndex):
+            if (fromGroupId == groupId) {
+              return fromSubIndex != subInsertIndex &&
+                  fromSubIndex + 1 != subInsertIndex;
+            }
+            return true;
+          case _DraggedTopItem(:final item):
+            return item is BiliFeedStandaloneItem;
+        }
+      },
+      onMove: (_) => _setSubHoverInsert(groupId, subInsertIndex),
+      onLeave: (_) {
+        if (_hoverSubGroupId == groupId &&
+            _hoverSubInsertIndex == subInsertIndex) {
+          setState(() {
+            _hoverSubGroupId = null;
+            _hoverSubInsertIndex = null;
+          });
+        }
+      },
+      onAcceptWithDetails: (details) {
+        final data = details.data;
+        _clearDragState();
+        final BiliFeedChannel? ch = switch (data) {
+          _DraggedSubChannel(:final channel) => channel,
+          _DraggedTopItem(item: BiliFeedStandaloneItem(:final channel)) =>
+            channel,
+          _ => null,
+        };
+        if (ch != null) {
+          _moveChannelIntoGroupAt(
+            channel: ch,
+            targetGroupId: groupId,
+            insertSubIndex: subInsertIndex,
+          );
+        }
+      },
+      builder: (context, candidateData, rejectedData) {
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 110),
+          height: isHighlighted ? 12 : (isDraggingChannel ? 8 : 5),
+          margin: const EdgeInsets.symmetric(horizontal: 6),
           alignment: Alignment.center,
           child: isHighlighted
               ? Container(
@@ -2244,7 +2426,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     final isMergeHighlighted = _activeMergeTargetKey == item.stableKey;
 
     Widget buildDragHandle() {
-      return Draggable<_DraggedTopItem>(
+      return Draggable<_DragPayload>(
         data: dragData,
         feedback: _buildDragFeedback(
           colorScheme: colorScheme,
@@ -2255,6 +2437,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
           HapticFeedback.lightImpact();
           setState(() {
             _draggingKey = item.stableKey;
+            _draggingIsSubChannel = false;
           });
         },
         onDragEnd: (_) => _clearDragState(),
@@ -2270,130 +2453,190 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
       );
     }
 
-    final Widget coreCard = switch (item) {
-      BiliFeedStandaloneItem(:final channel) => _buildChannelCard(
-        colorScheme: colorScheme,
-        channel: channel,
-        rules: _channelRules[channel.id] ?? const <BiliFeedRule>[],
-        dragHandle: buildDragHandle(),
-        isMergeHighlighted: isMergeHighlighted,
-        mergePromptText: '松手合并为一级分组',
-      ),
-      BiliFeedGroupItem() => _buildGroupFolderCard(
-        colorScheme: colorScheme,
-        groupItem: item,
-        dragHandle: buildDragHandle(),
-        isMergeHighlighted: isMergeHighlighted,
-      ),
-    };
+    switch (item) {
+      case BiliFeedGroupItem():
+        // 分组卡片将 LongPressDraggable 与合并 DragTarget 限定在头部，避免与展开态子频道拖拽抢手势
+        return AnimatedOpacity(
+          duration: const Duration(milliseconds: 140),
+          opacity: isSelfDragging ? 0.32 : 1.0,
+          child: _buildGroupFolderCard(
+            colorScheme: colorScheme,
+            groupItem: item,
+            topIndex: index,
+            cardWidth: cardWidth,
+            dragData: dragData,
+            dragHandle: buildDragHandle(),
+            isMergeHighlighted: isMergeHighlighted,
+          ),
+        );
+      case BiliFeedStandaloneItem(:final channel):
+        final coreCard = _buildChannelCard(
+          colorScheme: colorScheme,
+          channel: channel,
+          rules: _channelRules[channel.id] ?? const <BiliFeedRule>[],
+          dragHandle: buildDragHandle(),
+          isMergeHighlighted: isMergeHighlighted,
+          mergePromptText: '松手合并为一级分组',
+        );
+        return Builder(
+          builder: (targetContext) => DragTarget<_DragPayload>(
+            onWillAcceptWithDetails: (details) =>
+                details.data.dragKey != item.stableKey,
+            onMove: (details) {
+              final renderBox = targetContext.findRenderObject() as RenderBox?;
+              final dragged = details.data;
+              final canMerge =
+                  dragged is _DraggedSubChannel ||
+                  (dragged is _DraggedTopItem &&
+                      dragged.item is BiliFeedStandaloneItem);
 
-    return Builder(
-      builder: (targetContext) => DragTarget<_DraggedTopItem>(
-        onWillAcceptWithDetails: (details) =>
-            details.data.item.stableKey != item.stableKey,
-        onMove: (details) {
-          final renderBox = targetContext.findRenderObject() as RenderBox?;
-          final draggedIsStandalone =
-              details.data.item is BiliFeedStandaloneItem;
-          final canMerge = draggedIsStandalone;
+              if (renderBox != null &&
+                  renderBox.hasSize &&
+                  renderBox.size.height > 0) {
+                final localDy = renderBox
+                    .globalToLocal(details.offset + const Offset(0, 28))
+                    .dy;
+                final ratio = localDy / renderBox.size.height;
+                if (!canMerge) {
+                  _setTopHoverInsert(ratio < 0.5 ? index : index + 1);
+                  return;
+                }
+                if (ratio < 0.22) {
+                  _setTopHoverInsert(index);
+                } else if (ratio > 0.78) {
+                  _setTopHoverInsert(index + 1);
+                } else {
+                  _scheduleMergeHover(item.stableKey);
+                }
+              } else if (canMerge) {
+                _scheduleMergeHover(item.stableKey);
+              }
+            },
+            onLeave: (_) {
+              if (_pendingMergeKey == item.stableKey ||
+                  _activeMergeTargetKey == item.stableKey) {
+                _cancelPendingMerge();
+              }
+            },
+            onAcceptWithDetails: (details) {
+              final dragged = details.data;
+              final draggedCh = switch (dragged) {
+                _DraggedSubChannel(:final channel) => channel,
+                _DraggedTopItem(
+                  item: BiliFeedStandaloneItem(:final channel),
+                ) =>
+                  channel,
+                _ => null,
+              };
+              final shouldMerge =
+                  _activeMergeTargetKey == item.stableKey && draggedCh != null;
+              final fallbackInsert = _hoverInsertIndex;
+              _clearDragState();
 
-          if (renderBox != null &&
-              renderBox.hasSize &&
-              renderBox.size.height > 0) {
-            final localDy = renderBox
-                .globalToLocal(details.offset + const Offset(0, 28))
-                .dy;
-            final ratio = localDy / renderBox.size.height;
-            if (!canMerge) {
-              _cancelPendingMerge();
-              final nextInsert = ratio < 0.5 ? index : index + 1;
-              if (_hoverInsertIndex != nextInsert) {
-                setState(() {
-                  _hoverInsertIndex = nextInsert;
-                });
-              }
-              return;
-            }
-            if (ratio < 0.22) {
-              _cancelPendingMerge();
-              if (_hoverInsertIndex != index) {
-                setState(() {
-                  _hoverInsertIndex = index;
-                });
-              }
-            } else if (ratio > 0.78) {
-              _cancelPendingMerge();
-              if (_hoverInsertIndex != index + 1) {
-                setState(() {
-                  _hoverInsertIndex = index + 1;
-                });
-              }
-            } else {
-              _scheduleMergeHover(item.stableKey);
-            }
-          } else if (canMerge) {
-            _scheduleMergeHover(item.stableKey);
-          }
-        },
-        onLeave: (_) {
-          if (_pendingMergeKey == item.stableKey ||
-              _activeMergeTargetKey == item.stableKey) {
-            _cancelPendingMerge();
-          }
-        },
-        onAcceptWithDetails: (details) {
-          final dragged = details.data;
-          final shouldMerge =
-              _activeMergeTargetKey == item.stableKey &&
-              dragged.item is BiliFeedStandaloneItem;
-          final fallbackInsert = _hoverInsertIndex;
-          _clearDragState();
-
-          if (shouldMerge) {
-            final draggedCh = (dragged.item as BiliFeedStandaloneItem).channel;
-            switch (item) {
-              case BiliFeedStandaloneItem(:final channel):
+              if (shouldMerge) {
                 _promptCreateGroupFromMerge(
                   dragged: draggedCh,
                   target: channel,
                 );
-              case BiliFeedGroupItem(:final group):
-                _addStandaloneToExistingGroup(
-                  dragged: draggedCh,
-                  targetGroup: group,
-                );
-            }
-            return;
-          }
+                return;
+              }
 
-          final targetInsert =
-              fallbackInsert ?? (dragged.fromIndex < index ? index + 1 : index);
-          _reorderTopLevel(dragged.fromIndex, targetInsert);
-        },
-        builder: (context, candidateData, rejectedData) {
-          return LongPressDraggable<_DraggedTopItem>(
-            data: dragData,
-            delay: const Duration(milliseconds: 220),
-            feedback: _buildDragFeedback(
-              colorScheme: colorScheme,
-              item: item,
-              width: cardWidth,
-            ),
-            onDragStarted: () {
-              HapticFeedback.lightImpact();
-              setState(() {
-                _draggingKey = item.stableKey;
-              });
+              switch (dragged) {
+                case _DraggedTopItem(:final fromIndex):
+                  final targetInsert =
+                      fallbackInsert ??
+                      (fromIndex < index ? index + 1 : index);
+                  _reorderTopLevel(fromIndex, targetInsert);
+                case _DraggedSubChannel(channel: final subCh):
+                  _moveChannelToTopLevelAt(
+                    channel: subCh,
+                    insertIndex: fallbackInsert ?? index + 1,
+                  );
+              }
             },
-            onDragEnd: (_) => _clearDragState(),
-            onDraggableCanceled: (_, _) => _clearDragState(),
-            child: AnimatedOpacity(
-              duration: const Duration(milliseconds: 140),
-              opacity: isSelfDragging ? 0.32 : 1.0,
-              child: coreCard,
-            ),
-          );
-        },
+            builder: (context, candidateData, rejectedData) {
+              return LongPressDraggable<_DragPayload>(
+                data: dragData,
+                delay: const Duration(milliseconds: 220),
+                feedback: _buildDragFeedback(
+                  colorScheme: colorScheme,
+                  item: item,
+                  width: cardWidth,
+                ),
+                onDragStarted: () {
+                  HapticFeedback.lightImpact();
+                  setState(() {
+                    _draggingKey = item.stableKey;
+                    _draggingIsSubChannel = false;
+                  });
+                },
+                onDragEnd: (_) => _clearDragState(),
+                onDraggableCanceled: (_, _) => _clearDragState(),
+                child: AnimatedOpacity(
+                  duration: const Duration(milliseconds: 140),
+                  opacity: isSelfDragging ? 0.32 : 1.0,
+                  child: coreCard,
+                ),
+              );
+            },
+          ),
+        );
+    }
+  }
+
+  Widget _buildSubDragFeedback({
+    required ColorScheme colorScheme,
+    required BiliFeedChannel channel,
+    required double width,
+  }) {
+    final count = (_channelRules[channel.id] ?? const []).length;
+    final subtitle = channel.isUpSpaceChannel ? '$count 位UP主' : '$count 条规则';
+    final icon = channel.isUpSpaceChannel
+        ? Icons.people_outline_rounded
+        : Icons.tune_rounded;
+
+    return Material(
+      elevation: 6,
+      borderRadius: BorderRadius.circular(12),
+      color: colorScheme.surfaceContainerHigh,
+      child: SizedBox(
+        width: width,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Row(
+            children: [
+              Icon(icon, size: 18, color: colorScheme.primary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      channel.name,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.drag_handle_rounded,
+                size: 18,
+                color: colorScheme.primary,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -2469,6 +2712,9 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
   Widget _buildGroupFolderCard({
     required ColorScheme colorScheme,
     required BiliFeedGroupItem groupItem,
+    required int topIndex,
+    required double cardWidth,
+    required _DraggedTopItem dragData,
     required Widget dragHandle,
     required bool isMergeHighlighted,
   }) {
@@ -2476,6 +2722,298 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     final members = groupItem.channels;
     final enabledCount = groupItem.enabledChannels.length;
     final isExpanded = _expandedGroupIds.contains(group.id);
+
+    final Widget headerContent = InkWell(
+      onTap: () {
+        setState(() {
+          if (isExpanded) {
+            _expandedGroupIds.remove(group.id);
+          } else {
+            _expandedGroupIds.add(group.id);
+          }
+        });
+      },
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 10, 4, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                dragHandle,
+                const SizedBox(width: 4),
+                Icon(
+                  isExpanded
+                      ? Icons.folder_open_rounded
+                      : Icons.folder_rounded,
+                  size: 20,
+                  color: group.enabled
+                      ? colorScheme.primary
+                      : colorScheme.outline,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            group.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: group.enabled ? null : colorScheme.outline,
+                            ),
+                          ),
+                          _buildMetaBadge(
+                            colorScheme,
+                            label: '一级分组',
+                            highlight: group.enabled,
+                          ),
+                          if (isMergeHighlighted)
+                            _buildMergeHintBadge(
+                              colorScheme,
+                              '松手加入「${group.name}」',
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        enabledCount == members.length
+                            ? '${members.length} 个子频道'
+                            : '$enabledCount/${members.length} 个子频道启用',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Transform.scale(
+                  scale: 0.85,
+                  child: Switch(
+                    value: group.enabled,
+                    onChanged: (val) {
+                      group.enabled = val;
+                      _saveState();
+                      setState(() {});
+                    },
+                  ),
+                ),
+                PopupMenuButton<String>(
+                  tooltip: '分组操作',
+                  icon: Icon(
+                    Icons.more_vert_rounded,
+                    size: 20,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                  onSelected: (action) {
+                    switch (action) {
+                      case 'members':
+                        _showManageGroupMembersDialog(group);
+                      case 'rename':
+                        _renameGroup(group);
+                      case 'dissolve':
+                        _dissolveGroup(group);
+                      case 'delete':
+                        _deleteGroupAndChannels(groupItem);
+                    }
+                  },
+                  itemBuilder: (context) => [
+                    const PopupMenuItem(
+                      value: 'members',
+                      child: Row(
+                        spacing: 8,
+                        children: [
+                          Icon(Icons.checklist_rounded, size: 18),
+                          Text('管理成员（多选）'),
+                        ],
+                      ),
+                    ),
+                    const PopupMenuItem(
+                      value: 'rename',
+                      child: Row(
+                        spacing: 8,
+                        children: [
+                          Icon(Icons.edit_outlined, size: 18),
+                          Text('重命名分组'),
+                        ],
+                      ),
+                    ),
+                    const PopupMenuItem(
+                      value: 'dissolve',
+                      child: Row(
+                        spacing: 8,
+                        children: [
+                          Icon(Icons.folder_off_outlined, size: 18),
+                          Text('解散分组'),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: 'delete',
+                      child: Row(
+                        spacing: 8,
+                        children: [
+                          Icon(
+                            Icons.delete_outline,
+                            size: 18,
+                            color: colorScheme.error,
+                          ),
+                          Text(
+                            '删除分组及频道',
+                            style: TextStyle(color: colorScheme.error),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                Icon(
+                  isExpanded
+                      ? Icons.keyboard_arrow_up_rounded
+                      : Icons.keyboard_arrow_down_rounded,
+                  size: 20,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 4),
+              ],
+            ),
+            if (!isExpanded && members.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.only(left: 34, right: 12),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final ch in members)
+                      _buildRuleChip(
+                        colorScheme,
+                        label: ch.name,
+                        dimmed: !group.enabled || !ch.enabled,
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+
+    final Widget interactiveHeader = Builder(
+      builder: (headerCtx) => DragTarget<_DragPayload>(
+        onWillAcceptWithDetails: (details) {
+          final dragged = details.data;
+          if (dragged.dragKey == groupItem.stableKey) return false;
+          // 自己组内的子频道拖到自己头部不触发「加入本组」
+          if (dragged is _DraggedSubChannel &&
+              dragged.fromGroupId == group.id) {
+            return false;
+          }
+          return true;
+        },
+        onMove: (details) {
+          final renderBox = headerCtx.findRenderObject() as RenderBox?;
+          final dragged = details.data;
+          final canMerge =
+              dragged is _DraggedSubChannel ||
+              (dragged is _DraggedTopItem &&
+                  dragged.item is BiliFeedStandaloneItem);
+
+          if (renderBox != null &&
+              renderBox.hasSize &&
+              renderBox.size.height > 0) {
+            final localDy = renderBox
+                .globalToLocal(details.offset + const Offset(0, 28))
+                .dy;
+            final ratio = localDy / renderBox.size.height;
+            if (!canMerge) {
+              _setTopHoverInsert(ratio < 0.5 ? topIndex : topIndex + 1);
+              return;
+            }
+            if (ratio < 0.22) {
+              _setTopHoverInsert(topIndex);
+            } else if (!isExpanded && ratio > 0.78) {
+              _setTopHoverInsert(topIndex + 1);
+            } else {
+              _scheduleMergeHover(groupItem.stableKey);
+            }
+          } else if (canMerge) {
+            _scheduleMergeHover(groupItem.stableKey);
+          }
+        },
+        onLeave: (_) {
+          if (_pendingMergeKey == groupItem.stableKey ||
+              _activeMergeTargetKey == groupItem.stableKey) {
+            _cancelPendingMerge();
+          }
+        },
+        onAcceptWithDetails: (details) {
+          final dragged = details.data;
+          final draggedCh = switch (dragged) {
+            _DraggedSubChannel(:final channel) => channel,
+            _DraggedTopItem(item: BiliFeedStandaloneItem(:final channel)) =>
+              channel,
+            _ => null,
+          };
+          final shouldJoin =
+              _activeMergeTargetKey == groupItem.stableKey && draggedCh != null;
+          final fallbackInsert = _hoverInsertIndex;
+          _clearDragState();
+
+          if (shouldJoin) {
+            _moveChannelIntoGroupAt(
+              channel: draggedCh,
+              targetGroupId: group.id,
+            );
+            return;
+          }
+
+          switch (dragged) {
+            case _DraggedTopItem(:final fromIndex):
+              final targetInsert =
+                  fallbackInsert ??
+                  (fromIndex < topIndex ? topIndex + 1 : topIndex);
+              _reorderTopLevel(fromIndex, targetInsert);
+            case _DraggedSubChannel(channel: final subCh):
+              _moveChannelToTopLevelAt(
+                channel: subCh,
+                insertIndex: fallbackInsert ?? topIndex,
+              );
+          }
+        },
+        builder: (context, candidateData, rejectedData) {
+          return LongPressDraggable<_DragPayload>(
+            data: dragData,
+            delay: const Duration(milliseconds: 220),
+            feedback: _buildDragFeedback(
+              colorScheme: colorScheme,
+              item: groupItem,
+              width: cardWidth,
+            ),
+            onDragStarted: () {
+              HapticFeedback.lightImpact();
+              setState(() {
+                _draggingKey = groupItem.stableKey;
+                _draggingIsSubChannel = false;
+              });
+            },
+            onDragEnd: (_) => _clearDragState(),
+            onDraggableCanceled: (_, _) => _clearDragState(),
+            child: headerContent,
+          );
+        },
+      ),
+    );
 
     return Card(
       key: ValueKey('group_card_${group.id}'),
@@ -2496,221 +3034,80 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          InkWell(
-            onTap: () {
-              setState(() {
-                if (isExpanded) {
-                  _expandedGroupIds.remove(group.id);
-                } else {
-                  _expandedGroupIds.add(group.id);
-                }
-              });
-            },
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 10, 4, 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      dragHandle,
-                      const SizedBox(width: 4),
-                      Icon(
-                        isExpanded
-                            ? Icons.folder_open_rounded
-                            : Icons.folder_rounded,
-                        size: 20,
-                        color: group.enabled
-                            ? colorScheme.primary
-                            : colorScheme.outline,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 4,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                Text(
-                                  group.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w600,
-                                    color: group.enabled
-                                        ? null
-                                        : colorScheme.outline,
-                                  ),
-                                ),
-                                _buildMetaBadge(
-                                  colorScheme,
-                                  label: '一级分组',
-                                  highlight: group.enabled,
-                                ),
-                                if (isMergeHighlighted)
-                                  _buildMergeHintBadge(
-                                    colorScheme,
-                                    '松手加入「${group.name}」',
-                                  ),
-                              ],
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              enabledCount == members.length
-                                  ? '${members.length} 个子频道'
-                                  : '$enabledCount/${members.length} 个子频道启用',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Transform.scale(
-                        scale: 0.85,
-                        child: Switch(
-                          value: group.enabled,
-                          onChanged: (val) {
-                            group.enabled = val;
-                            _saveState();
-                            setState(() {});
-                          },
-                        ),
-                      ),
-                      PopupMenuButton<String>(
-                        tooltip: '分组操作',
-                        icon: Icon(
-                          Icons.more_vert_rounded,
-                          size: 20,
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                        onSelected: (action) {
-                          switch (action) {
-                            case 'members':
-                              _showManageGroupMembersDialog(group);
-                            case 'rename':
-                              _renameGroup(group);
-                            case 'dissolve':
-                              _dissolveGroup(group);
-                            case 'delete':
-                              _deleteGroupAndChannels(groupItem);
-                          }
-                        },
-                        itemBuilder: (context) => [
-                          const PopupMenuItem(
-                            value: 'members',
-                            child: Row(
-                              spacing: 8,
-                              children: [
-                                Icon(Icons.checklist_rounded, size: 18),
-                                Text('管理成员（多选）'),
-                              ],
-                            ),
-                          ),
-                          const PopupMenuItem(
-                            value: 'rename',
-                            child: Row(
-                              spacing: 8,
-                              children: [
-                                Icon(Icons.edit_outlined, size: 18),
-                                Text('重命名分组'),
-                              ],
-                            ),
-                          ),
-                          const PopupMenuItem(
-                            value: 'dissolve',
-                            child: Row(
-                              spacing: 8,
-                              children: [
-                                Icon(Icons.folder_off_outlined, size: 18),
-                                Text('解散分组'),
-                              ],
-                            ),
-                          ),
-                          PopupMenuItem(
-                            value: 'delete',
-                            child: Row(
-                              spacing: 8,
-                              children: [
-                                Icon(
-                                  Icons.delete_outline,
-                                  size: 18,
-                                  color: colorScheme.error,
-                                ),
-                                Text(
-                                  '删除分组及频道',
-                                  style: TextStyle(color: colorScheme.error),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      Icon(
-                        isExpanded
-                            ? Icons.keyboard_arrow_up_rounded
-                            : Icons.keyboard_arrow_down_rounded,
-                        size: 20,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: 4),
-                    ],
-                  ),
-                  if (!isExpanded && members.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Padding(
-                      padding: const EdgeInsets.only(left: 34, right: 12),
-                      child: Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          for (final ch in members)
-                            _buildRuleChip(
-                              colorScheme,
-                              label: ch.name,
-                              dimmed: !group.enabled || !ch.enabled,
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
+          interactiveHeader,
           if (isExpanded) ...[
             Divider(
               height: 1,
               color: colorScheme.outlineVariant.withValues(alpha: 0.35),
             ),
-            Container(
-              color: colorScheme.surfaceContainerHighest.withValues(
-                alpha: 0.22,
-              ),
-              padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
-              child: ReorderableListView.builder(
-                shrinkWrap: true,
-                buildDefaultDragHandles: false,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: members.length,
-                onReorder: (oldIdx, newIdx) =>
-                    _reorderWithinGroup(group.id, oldIdx, newIdx),
-                itemBuilder: (context, subIdx) {
-                  final subCh = members[subIdx];
-                  return _buildSubChannelTile(
-                    key: ValueKey('sub_ch_${subCh.id}'),
-                    colorScheme: colorScheme,
-                    channel: subCh,
-                    groupEnabled: group.enabled,
-                    rules: _channelRules[subCh.id] ?? const <BiliFeedRule>[],
-                    subIndex: subIdx,
-                  );
+            Builder(
+              builder: (bodyCtx) => DragTarget<_DragPayload>(
+                // 仅在拖着另一个一级分组跨过展开区域时接管顶层排序，不干扰组内子频道拖拽
+                onWillAcceptWithDetails: (details) {
+                  final d = details.data;
+                  return d is _DraggedTopItem &&
+                      d.item is BiliFeedGroupItem &&
+                      d.dragKey != groupItem.stableKey;
                 },
+                onMove: (details) {
+                  final renderBox = bodyCtx.findRenderObject() as RenderBox?;
+                  if (renderBox != null &&
+                      renderBox.hasSize &&
+                      renderBox.size.height > 0) {
+                    final localDy = renderBox
+                        .globalToLocal(details.offset + const Offset(0, 28))
+                        .dy;
+                    _setTopHoverInsert(
+                      localDy < renderBox.size.height * 0.5
+                          ? topIndex
+                          : topIndex + 1,
+                    );
+                  }
+                },
+                onAcceptWithDetails: (details) {
+                  final dragged = details.data as _DraggedTopItem;
+                  final fallbackInsert = _hoverInsertIndex;
+                  _clearDragState();
+                  final targetInsert =
+                      fallbackInsert ??
+                      (dragged.fromIndex < topIndex ? topIndex + 1 : topIndex);
+                  _reorderTopLevel(dragged.fromIndex, targetInsert);
+                },
+                builder: (context, _, _) => Container(
+                  color: colorScheme.surfaceContainerHighest.withValues(
+                    alpha: 0.22,
+                  ),
+                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildSubDropGapSlot(
+                        colorScheme: colorScheme,
+                        groupId: group.id,
+                        subInsertIndex: 0,
+                      ),
+                      for (int subIdx = 0; subIdx < members.length; subIdx++) ...[
+                        _buildSubChannelTile(
+                          key: ValueKey('sub_ch_${members[subIdx].id}'),
+                          colorScheme: colorScheme,
+                          groupId: group.id,
+                          channel: members[subIdx],
+                          groupEnabled: group.enabled,
+                          rules:
+                              _channelRules[members[subIdx].id] ??
+                              const <BiliFeedRule>[],
+                          subIndex: subIdx,
+                          cardWidth: (cardWidth - 16).clamp(180.0, 944.0),
+                        ),
+                        _buildSubDropGapSlot(
+                          colorScheme: colorScheme,
+                          groupId: group.id,
+                          subInsertIndex: subIdx + 1,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
               ),
             ),
           ],
@@ -2722,19 +3119,54 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
   Widget _buildSubChannelTile({
     required Key key,
     required ColorScheme colorScheme,
+    required String groupId,
     required BiliFeedChannel channel,
     required bool groupEnabled,
     required List<BiliFeedRule> rules,
     required int subIndex,
+    required double cardWidth,
   }) {
     final qualityEnabled = Pref.qualityBadgeEnabled;
     final enabledRules = rules.where((r) => r.enabled).toList();
     final effectiveEnabled = groupEnabled && channel.enabled;
+    final subDragData = _DraggedSubChannel(
+      channel: channel,
+      fromGroupId: groupId,
+      fromSubIndex: subIndex,
+    );
+    final isSelfDragging = _draggingKey == subDragData.dragKey;
 
-    return Card(
-      key: key,
+    Widget buildSubDragHandle() {
+      return Draggable<_DragPayload>(
+        data: subDragData,
+        feedback: _buildSubDragFeedback(
+          colorScheme: colorScheme,
+          channel: channel,
+          width: cardWidth,
+        ),
+        onDragStarted: () {
+          HapticFeedback.lightImpact();
+          setState(() {
+            _draggingKey = subDragData.dragKey;
+            _draggingIsSubChannel = true;
+          });
+        },
+        onDragEnd: (_) => _clearDragState(),
+        onDraggableCanceled: (_, _) => _clearDragState(),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+          child: Icon(
+            Icons.drag_handle_rounded,
+            size: 18,
+            color: colorScheme.onSurfaceVariant,
+          ),
+        ),
+      );
+    }
+
+    final tileCard = Card(
       elevation: 0,
-      margin: const EdgeInsets.symmetric(vertical: 3),
+      margin: EdgeInsets.zero,
       color: colorScheme.surface.withValues(alpha: 0.92),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -2743,20 +3175,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
           padding: const EdgeInsets.fromLTRB(6, 8, 2, 8),
           child: Row(
             children: [
-              ReorderableDragStartListener(
-                index: subIndex,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 4,
-                  ),
-                  child: Icon(
-                    Icons.drag_handle_rounded,
-                    size: 18,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
+              buildSubDragHandle(),
               const SizedBox(width: 4),
               Expanded(
                 child: Column(
@@ -2845,6 +3264,96 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                 isInGroup: true,
               ),
             ],
+          ),
+        ),
+      ),
+    );
+
+    return Builder(
+      key: key,
+      builder: (tileCtx) => DragTarget<_DragPayload>(
+        onWillAcceptWithDetails: (details) {
+          final data = details.data;
+          switch (data) {
+            case _DraggedSubChannel(channel: final draggedCh):
+              return draggedCh.id != channel.id;
+            case _DraggedTopItem(:final item):
+              return item is BiliFeedStandaloneItem;
+          }
+        },
+        onMove: (details) {
+          final renderBox = tileCtx.findRenderObject() as RenderBox?;
+          if (renderBox != null &&
+              renderBox.hasSize &&
+              renderBox.size.height > 0) {
+            final localDy = renderBox
+                .globalToLocal(details.offset + const Offset(0, 24))
+                .dy;
+            final targetSubInsert =
+                localDy < renderBox.size.height * 0.5 ? subIndex : subIndex + 1;
+            _setSubHoverInsert(groupId, targetSubInsert);
+          }
+        },
+        onLeave: (_) {
+          if (_hoverSubGroupId == groupId &&
+              (_hoverSubInsertIndex == subIndex ||
+                  _hoverSubInsertIndex == subIndex + 1)) {
+            setState(() {
+              _hoverSubGroupId = null;
+              _hoverSubInsertIndex = null;
+            });
+          }
+        },
+        onAcceptWithDetails: (details) {
+          final data = details.data;
+          final fallbackSubInsert = _hoverSubGroupId == groupId
+              ? _hoverSubInsertIndex
+              : null;
+          _clearDragState();
+          final BiliFeedChannel? draggedCh = switch (data) {
+            _DraggedSubChannel(:final channel) => channel,
+            _DraggedTopItem(item: BiliFeedStandaloneItem(:final channel)) =>
+              channel,
+            _ => null,
+          };
+          if (draggedCh == null) return;
+          final int targetSubInsert;
+          if (fallbackSubInsert != null) {
+            targetSubInsert = fallbackSubInsert;
+          } else if (data is _DraggedSubChannel &&
+              data.fromGroupId == groupId) {
+            targetSubInsert =
+                data.fromSubIndex < subIndex ? subIndex + 1 : subIndex;
+          } else {
+            targetSubInsert = subIndex + 1;
+          }
+          _moveChannelIntoGroupAt(
+            channel: draggedCh,
+            targetGroupId: groupId,
+            insertSubIndex: targetSubInsert,
+          );
+        },
+        builder: (context, _, _) => LongPressDraggable<_DragPayload>(
+          data: subDragData,
+          delay: const Duration(milliseconds: 220),
+          feedback: _buildSubDragFeedback(
+            colorScheme: colorScheme,
+            channel: channel,
+            width: cardWidth,
+          ),
+          onDragStarted: () {
+            HapticFeedback.lightImpact();
+            setState(() {
+              _draggingKey = subDragData.dragKey;
+              _draggingIsSubChannel = true;
+            });
+          },
+          onDragEnd: (_) => _clearDragState(),
+          onDraggableCanceled: (_, _) => _clearDragState(),
+          child: AnimatedOpacity(
+            duration: const Duration(milliseconds: 140),
+            opacity: isSelfDragging ? 0.32 : 1.0,
+            child: tileCard,
           ),
         ),
       ),

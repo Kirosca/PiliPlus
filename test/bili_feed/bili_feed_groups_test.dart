@@ -256,6 +256,66 @@ void main() {
       expect(BiliFeedStorage.getChannel('c1')!.enabled, isTrue);
       expect(BiliFeedStorage.getChannel('c2')!.enabled, isFalse);
     });
+
+    test('组内子频道支持拖出到顶层指定位置、跨组拖入指定位置，以及与独立频道合并', () async {
+      final g1 = BiliFeedGroup(id: 'g1', name: '国风', order: 0);
+      final g2 = BiliFeedGroup(id: 'g2', name: '知识', order: 1);
+      final a1 = BiliFeedChannel(id: 'a1', name: '国学', order: 0, groupId: 'g1');
+      final a2 = BiliFeedChannel(id: 'a2', name: '非遗', order: 1, groupId: 'g1');
+      final b1 = BiliFeedChannel(id: 'b1', name: '科普', order: 0, groupId: 'g2');
+      final s1 = BiliFeedChannel(id: 's1', name: '选推', order: 2);
+      await BiliFeedStorage.saveChannelsAndGroups(
+        channels: [a1, a2, b1, s1],
+        groups: [g1, g2],
+      );
+
+      // 1. 跨组拖入：把 a1 拖进 g2 第 0 位
+      final crossMoved = BiliFeedGroupOps.moveChannelIntoGroupAt(
+        currentTopItems: BiliFeedStorage.getTopLevelEntries(),
+        channelId: 'a1',
+        targetGroupId: 'g2',
+        insertSubIndex: 0,
+      );
+      expect(crossMoved.dissolvedGroupName, isNull);
+      await BiliFeedStorage.saveTopLevelItems(crossMoved.topItems);
+      final g2Members =
+          (BiliFeedStorage.getTopLevelEntries()[1] as BiliFeedGroupItem)
+              .channels;
+      expect(g2Members.map((c) => c.id).toList(), ['a1', 'b1']);
+
+      // 2. 拖出到顶层最后位置：把 g1 剩余最后一个成员 a2 拖到末尾 -> g1 自动解散并修正插入下标
+      final extracted = BiliFeedGroupOps.extractChannelToTopLevelAt(
+        currentTopItems: BiliFeedStorage.getTopLevelEntries(),
+        channelId: 'a2',
+        insertIndex: 3,
+      );
+      expect(extracted.dissolvedGroupName, '国风');
+      await BiliFeedStorage.saveTopLevelItems(extracted.topItems);
+      final afterExtract = BiliFeedStorage.getTopLevelEntries();
+      expect(afterExtract.length, 3);
+      expect((afterExtract[0] as BiliFeedGroupItem).group.id, 'g2');
+      expect((afterExtract[1] as BiliFeedStandaloneItem).channel.id, 's1');
+      expect((afterExtract[2] as BiliFeedStandaloneItem).channel.id, 'a2');
+
+      // 3. 把组内子频道 b1 直接拖到独立频道 s1 合并为新组
+      final merged = BiliFeedGroupOps.mergeTwoStandalone(
+        currentTopItems: BiliFeedStorage.getTopLevelEntries(),
+        draggedChannelId: 'b1',
+        targetChannelId: 's1',
+        groupName: '精选',
+      );
+      await BiliFeedStorage.saveTopLevelItems(merged.topItems);
+      final finalTop = BiliFeedStorage.getTopLevelEntries();
+      expect(finalTop.length, 3);
+      expect(
+        (finalTop[0] as BiliFeedGroupItem).channels.map((c) => c.id).toList(),
+        ['a1'],
+      );
+      expect(
+        (finalTop[1] as BiliFeedGroupItem).channels.map((c) => c.id).toList(),
+        ['s1', 'b1'],
+      );
+    });
   });
 
   group('全频道含分组导出/导入往返与向下兼容', () {
