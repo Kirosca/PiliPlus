@@ -325,9 +325,9 @@ class BiliFeedStorage {
     return maxOrder + 1;
   }
 
-  /// 按顶层有序条目统一重排顶层与组内 `order`，自动清理空分组与悬空 `groupId` 并原子落盘
-  static Future<({List<BiliFeedChannel> channels, List<BiliFeedGroup> groups})>
-  saveTopLevelItems(List<BiliFeedTopLevelItem> items) async {
+  /// 同步规范化顶层与组内 `order`，自动清理空分组与悬空 `groupId`（供 UI 拖拽松手同帧更新，避免回弹闪烁）
+  static ({List<BiliFeedChannel> channels, List<BiliFeedGroup> groups})
+  normalizeTopLevelItems(List<BiliFeedTopLevelItem> items) {
     final normalizedChannels = <BiliFeedChannel>[];
     final normalizedGroups = <BiliFeedGroup>[];
 
@@ -352,9 +352,16 @@ class BiliFeedStorage {
       }
     }
 
-    await saveGroups(normalizedGroups);
-    await saveChannels(normalizedChannels);
     return (channels: normalizedChannels, groups: normalizedGroups);
+  }
+
+  /// 按顶层有序条目统一重排顶层与组内 `order`，自动清理空分组与悬空 `groupId` 并原子落盘
+  static Future<({List<BiliFeedChannel> channels, List<BiliFeedGroup> groups})>
+  saveTopLevelItems(List<BiliFeedTopLevelItem> items) async {
+    final normalized = normalizeTopLevelItems(items);
+    await saveGroups(normalized.groups);
+    await saveChannels(normalized.channels);
+    return normalized;
   }
 
   /// 规范化保存全量频道与分组（清理 0 成员空组与悬空 `groupId` 并重排顶层及组内 `order`）

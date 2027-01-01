@@ -1212,26 +1212,190 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
   }
 
   /// 一屏多选合并弹窗（支持新建分组或并入已有分组，并允许从其他分组直接迁入）
-  void _showMergeToGroupDialog({
-    BiliFeedChannel? initialChannel,
-    BiliFeedGroup? initialGroup,
-  }) {
-    final groupNameById = <String, String>{
-      for (final g in groups) g.id: g.name,
-    };
-    String? selectedGroupId = initialGroup?.id;
-    final nameController = TextEditingController();
-    final selectedChannelIds = <String>{};
-    if (initialGroup != null) {
-      for (final ch in channels) {
-        if (ch.groupId == initialGroup.id) {
-          selectedChannelIds.add(ch.id);
-        }
+  /// 管理单个分组的成员（仅展示「本组已有成员」+「未分组的独立选推」，不展示其他分组成员，避免误拆别的组）
+  void _showManageGroupMembersDialog(BiliFeedGroup group) {
+    final groupMembers = <BiliFeedChannel>[];
+    final standaloneChannels = <BiliFeedChannel>[];
+    for (final ch in channels) {
+      if (ch.groupId == group.id) {
+        groupMembers.add(ch);
+      } else if (ch.groupId == null) {
+        standaloneChannels.add(ch);
       }
-    } else if (initialChannel != null) {
-      selectedChannelIds.add(initialChannel.id);
     }
+    final candidateChannels = <BiliFeedChannel>[
+      ...groupMembers,
+      ...standaloneChannels,
+    ];
+    final selectedChannelIds = <String>{
+      for (final ch in groupMembers) ch.id,
+    };
+    bool isSubmitting = false;
 
+    showDialog(
+      context: context,
+      builder: (dialogCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            final colorScheme = ColorScheme.of(ctx);
+
+            Future<void> submit() async {
+              if (isSubmitting) return;
+              isSubmitting = true;
+              setDialogState(() {});
+              try {
+                final result = BiliFeedGroupOps.applyMultiSelectMerge(
+                  currentTopItems: _topLevelItems,
+                  selectedChannelIds: selectedChannelIds,
+                  targetGroupId: group.id,
+                );
+                if (result.targetGroup != null) {
+                  _expandedGroupIds.add(result.targetGroup!.id);
+                }
+                await _saveState(topItems: result.topItems);
+                if (dialogCtx.mounted) {
+                  Navigator.of(dialogCtx).pop();
+                }
+                if (!mounted) return;
+                setState(() {});
+                if (result.targetGroup != null) {
+                  SmartDialog.showToast(
+                    '已更新「${result.targetGroup!.name}」（${selectedChannelIds.length} 个频道）',
+                  );
+                } else {
+                  SmartDialog.showToast('「${group.name}」已清空并自动解散');
+                }
+              } catch (_) {
+                isSubmitting = false;
+                if (ctx.mounted) {
+                  setDialogState(() {});
+                }
+                rethrow;
+              }
+            }
+
+            return AlertDialog(
+              title: Text('管理「${group.name}」成员'),
+              content: SizedBox(
+                width: 360,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.sizeOf(ctx).height * 0.62,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        '勾选加入「${group.name}」，取消勾选将移出为独立一级 Tab（仅显示本组成员与未分组选推）',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Text(
+                            '可选频道（可多选）',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const Spacer(),
+                          Text(
+                            '已选 ${selectedChannelIds.length}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: colorScheme.primary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Flexible(
+                        child: ListView.builder(
+                          shrinkWrap: true,
+                          itemCount: candidateChannels.length,
+                          itemBuilder: (context, idx) {
+                            final ch = candidateChannels[idx];
+                            final checked = selectedChannelIds.contains(ch.id);
+                            final isCurrentMember = ch.groupId == group.id;
+                            return CheckboxListTile(
+                              value: checked,
+                              dense: true,
+                              controlAffinity: ListTileControlAffinity.leading,
+                              contentPadding: EdgeInsets.zero,
+                              visualDensity: VisualDensity.compact,
+                              title: Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      ch.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 14),
+                                    ),
+                                  ),
+                                  if (isCurrentMember) ...[
+                                    const SizedBox(width: 6),
+                                    _buildMetaBadge(
+                                      colorScheme,
+                                      label: '本组',
+                                      highlight: true,
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              onChanged: isSubmitting
+                                  ? null
+                                  : (val) {
+                                      setDialogState(() {
+                                        if (val == true) {
+                                          selectedChannelIds.add(ch.id);
+                                        } else {
+                                          selectedChannelIds.remove(ch.id);
+                                        }
+                                      });
+                                    },
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isSubmitting
+                      ? null
+                      : () => Navigator.of(dialogCtx).pop(),
+                  child: const Text('取消'),
+                ),
+                FilledButton(
+                  onPressed: isSubmitting ? null : submit,
+                  child: const Text('确定'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  /// 独立选推多选合并弹窗（仅展示未分组的独立选推，支持合并为新建一级分组或直接并入已有分组）
+  void _showMergeStandaloneToGroupDialog(BiliFeedChannel initialChannel) {
+    final standaloneChannels = channels
+        .where((ch) => ch.groupId == null)
+        .toList(growable: false);
+    String? selectedGroupId;
+    final nameController = TextEditingController();
+    final selectedChannelIds = <String>{initialChannel.id};
     bool isSubmitting = false;
 
     showDialog(
@@ -1241,26 +1405,19 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
           builder: (ctx, setDialogState) {
             final colorScheme = ColorScheme.of(ctx);
             final isCreatingNew = selectedGroupId == null;
-
-            void selectTargetGroup(String? gid) {
-              if (selectedGroupId == gid) return;
-              selectedGroupId = gid;
-              if (gid != null) {
-                // 切到已有分组时自动把该组原有成员一并勾选，避免误把原成员移出
-                for (final ch in channels) {
-                  if (ch.groupId == gid) {
-                    selectedChannelIds.add(ch.id);
-                  }
-                }
-                if (initialChannel != null) {
-                  selectedChannelIds.add(initialChannel.id);
-                }
-              }
-              setDialogState(() {});
-            }
+            final targetGroupName = selectedGroupId != null
+                ? groups
+                      .where((g) => g.id == selectedGroupId)
+                      .map((g) => g.name)
+                      .firstOrNull
+                : null;
 
             Future<void> submit() async {
               if (isSubmitting) return;
+              if (selectedChannelIds.isEmpty) {
+                SmartDialog.showToast('请至少选择一个选推频道');
+                return;
+              }
               if (isCreatingNew) {
                 final newName = nameController.text.trim();
                 if (newName.isEmpty) {
@@ -1273,17 +1430,22 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                   );
                   return;
                 }
-                if (selectedChannelIds.isEmpty) {
-                  SmartDialog.showToast('请至少选择一个选推频道');
-                  return;
-                }
               }
               isSubmitting = true;
               setDialogState(() {});
               try {
+                // 并入已有分组时保留该组原有成员，仅把勾选的独立选推追加进去
+                final finalSelectedIds = <String>{...selectedChannelIds};
+                if (selectedGroupId != null) {
+                  for (final ch in channels) {
+                    if (ch.groupId == selectedGroupId) {
+                      finalSelectedIds.add(ch.id);
+                    }
+                  }
+                }
                 final result = BiliFeedGroupOps.applyMultiSelectMerge(
                   currentTopItems: _topLevelItems,
-                  selectedChannelIds: selectedChannelIds,
+                  selectedChannelIds: finalSelectedIds,
                   targetGroupId: selectedGroupId,
                   newGroupName: isCreatingNew
                       ? nameController.text.trim()
@@ -1300,10 +1462,10 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                 setState(() {});
                 if (result.targetGroup != null) {
                   SmartDialog.showToast(
-                    '已更新一级分组「${result.targetGroup!.name}」（${selectedChannelIds.length} 个频道）',
+                    isCreatingNew
+                        ? '已合并到一级分组「${result.targetGroup!.name}」（${selectedChannelIds.length} 个频道）'
+                        : '已将 ${selectedChannelIds.length} 个频道并入「${result.targetGroup!.name}」',
                   );
-                } else {
-                  SmartDialog.showToast('该分组已清空并自动解散');
                 }
               } catch (_) {
                 isSubmitting = false;
@@ -1315,7 +1477,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
             }
 
             return AlertDialog(
-              title: Text(initialGroup != null ? '管理分组成员' : '合并到一级分组'),
+              title: const Text('合并到一级分组'),
               content: SizedBox(
                 width: 360,
                 child: ConstrainedBox(
@@ -1344,7 +1506,9 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                             selected: isCreatingNew,
                             onSelected: isSubmitting
                                 ? null
-                                : (_) => selectTargetGroup(null),
+                                : (_) => setDialogState(
+                                    () => selectedGroupId = null,
+                                  ),
                             visualDensity: VisualDensity.compact,
                             materialTapTargetSize:
                                 MaterialTapTargetSize.shrinkWrap,
@@ -1355,7 +1519,9 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                               selected: selectedGroupId == g.id,
                               onSelected: isSubmitting
                                   ? null
-                                  : (_) => selectTargetGroup(g.id),
+                                  : (_) => setDialogState(
+                                      () => selectedGroupId = g.id,
+                                    ),
                               visualDensity: VisualDensity.compact,
                               materialTapTargetSize:
                                   MaterialTapTargetSize.shrinkWrap,
@@ -1368,7 +1534,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                           valueListenable: nameController,
                           builder: (_, value, _) => TextField(
                             controller: nameController,
-                            autofocus: initialGroup == null && groups.isEmpty,
+                            autofocus: groups.isEmpty,
                             inputFormatters: const [
                               _FullWidthNameInputFormatter(),
                             ],
@@ -1386,15 +1552,19 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                       const SizedBox(height: 12),
                       Row(
                         children: [
-                          Text(
-                            '选择要合在一起的频道（可多选）',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: colorScheme.onSurfaceVariant,
+                          Expanded(
+                            child: Text(
+                              targetGroupName != null
+                                  ? '选择要并入「$targetGroupName」的独立选推（可多选）'
+                                  : '选择要合在一起的独立选推（可多选）',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
                             ),
                           ),
-                          const Spacer(),
+                          const SizedBox(width: 8),
                           Text(
                             '已选 ${selectedChannelIds.length}',
                             style: TextStyle(
@@ -1409,40 +1579,21 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                       Flexible(
                         child: ListView.builder(
                           shrinkWrap: true,
-                          itemCount: channels.length,
+                          itemCount: standaloneChannels.length,
                           itemBuilder: (context, idx) {
-                            final ch = channels[idx];
+                            final ch = standaloneChannels[idx];
                             final checked = selectedChannelIds.contains(ch.id);
-                            final currentGroupName = ch.groupId != null
-                                ? groupNameById[ch.groupId!]
-                                : null;
-                            final isFromOtherGroup =
-                                currentGroupName != null &&
-                                ch.groupId != selectedGroupId;
                             return CheckboxListTile(
                               value: checked,
                               dense: true,
                               controlAffinity: ListTileControlAffinity.leading,
                               contentPadding: EdgeInsets.zero,
                               visualDensity: VisualDensity.compact,
-                              title: Row(
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      ch.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontSize: 14),
-                                    ),
-                                  ),
-                                  if (isFromOtherGroup) ...[
-                                    const SizedBox(width: 6),
-                                    _buildMetaBadge(
-                                      colorScheme,
-                                      label: '当前：$currentGroupName',
-                                    ),
-                                  ],
-                                ],
+                              title: Text(
+                                ch.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 14),
                               ),
                               onChanged: isSubmitting
                                   ? null
@@ -1461,6 +1612,177 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                       ),
                     ],
                   ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isSubmitting
+                      ? null
+                      : () => Navigator.of(dialogCtx).pop(),
+                  child: const Text('取消'),
+                ),
+                FilledButton(
+                  onPressed: isSubmitting ? null : submit,
+                  child: const Text('确定'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    ).whenComplete(
+      () => Future<void>.delayed(
+        const Duration(milliseconds: 300),
+        nameController.dispose,
+      ),
+    );
+  }
+
+  /// 将单个组内子频道移到其他已有分组或新建分组（只迁移当前这 1 个子频道，不误伤其他组）
+  void _showMoveSubChannelToGroupDialog(BiliFeedChannel channel) {
+    final otherGroups = groups
+        .where((g) => g.id != channel.groupId)
+        .toList(growable: false);
+    String? selectedGroupId = otherGroups.isNotEmpty
+        ? otherGroups.first.id
+        : null;
+    final nameController = TextEditingController();
+    bool isSubmitting = false;
+
+    showDialog(
+      context: context,
+      builder: (dialogCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            final colorScheme = ColorScheme.of(ctx);
+            final isCreatingNew = selectedGroupId == null;
+
+            Future<void> submit() async {
+              if (isSubmitting) return;
+              if (isCreatingNew) {
+                final newName = nameController.text.trim();
+                if (newName.isEmpty) {
+                  SmartDialog.showToast('请输入一级分组名称');
+                  return;
+                }
+                if (!BiliFeedChannel.isNameWithinLimit(newName)) {
+                  SmartDialog.showToast(
+                    '分组名称最多 ${BiliFeedChannel.maxNameFullWidth} 个汉字（英文/数字 2 个计 1 字）',
+                  );
+                  return;
+                }
+              }
+              isSubmitting = true;
+              setDialogState(() {});
+              try {
+                final finalSelectedIds = <String>{channel.id};
+                if (selectedGroupId != null) {
+                  for (final ch in channels) {
+                    if (ch.groupId == selectedGroupId) {
+                      finalSelectedIds.add(ch.id);
+                    }
+                  }
+                }
+                final result = BiliFeedGroupOps.applyMultiSelectMerge(
+                  currentTopItems: _topLevelItems,
+                  selectedChannelIds: finalSelectedIds,
+                  targetGroupId: selectedGroupId,
+                  newGroupName: isCreatingNew
+                      ? nameController.text.trim()
+                      : null,
+                );
+                if (result.targetGroup != null) {
+                  _expandedGroupIds.add(result.targetGroup!.id);
+                }
+                await _saveState(topItems: result.topItems);
+                if (dialogCtx.mounted) {
+                  Navigator.of(dialogCtx).pop();
+                }
+                if (!mounted) return;
+                setState(() {});
+                if (result.targetGroup != null) {
+                  SmartDialog.showToast(
+                    '已将「${channel.name}」移入「${result.targetGroup!.name}」',
+                  );
+                }
+              } catch (_) {
+                isSubmitting = false;
+                if (ctx.mounted) {
+                  setDialogState(() {});
+                }
+                rethrow;
+              }
+            }
+
+            return AlertDialog(
+              title: const Text('移到其他分组'),
+              content: SizedBox(
+                width: 340,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      '将「${channel.name}」移动到：',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        ChoiceChip(
+                          label: const Text('+ 新建分组'),
+                          selected: isCreatingNew,
+                          onSelected: isSubmitting
+                              ? null
+                              : (_) => setDialogState(
+                                  () => selectedGroupId = null,
+                                ),
+                          visualDensity: VisualDensity.compact,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        for (final g in otherGroups)
+                          ChoiceChip(
+                            label: Text(g.name),
+                            selected: selectedGroupId == g.id,
+                            onSelected: isSubmitting
+                                ? null
+                                : (_) => setDialogState(
+                                    () => selectedGroupId = g.id,
+                                  ),
+                            visualDensity: VisualDensity.compact,
+                            materialTapTargetSize:
+                                MaterialTapTargetSize.shrinkWrap,
+                          ),
+                      ],
+                    ),
+                    if (isCreatingNew) ...[
+                      const SizedBox(height: 10),
+                      ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: nameController,
+                        builder: (_, value, _) => TextField(
+                          controller: nameController,
+                          autofocus: otherGroups.isEmpty,
+                          inputFormatters: const [
+                            _FullWidthNameInputFormatter(),
+                          ],
+                          textInputAction: TextInputAction.done,
+                          decoration: InputDecoration(
+                            isDense: true,
+                            labelText: '新一级 Tab 名称',
+                            hintText: '例如：知识、国风',
+                            counterText: _formatNameCounter(value.text),
+                            border: const OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
               actions: [
@@ -1733,10 +2055,13 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
       target -= 1;
     }
     items.insert(target, moved);
+    // 先同步更新内存态并刷新 UI，避免等待磁盘落盘期间拖拽项回弹闪烁
+    final normalized = BiliFeedStorage.normalizeTopLevelItems(items);
+    setState(() {
+      channels = normalized.channels;
+      groups = normalized.groups;
+    });
     await _saveState(topItems: items);
-    if (mounted) {
-      setState(() {});
-    }
   }
 
   Future<void> _reorderWithinGroup(
@@ -1768,10 +2093,13 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
       group: groupItem.group,
       channels: members,
     );
+    // ReorderableListView 要求 onReorder 同帧同步更新数据并 setState，避免落手后先闪回原位再跳到新位
+    final normalized = BiliFeedStorage.normalizeTopLevelItems(items);
+    setState(() {
+      channels = normalized.channels;
+      groups = normalized.groups;
+    });
     await _saveState(topItems: items);
-    if (mounted) {
-      setState(() {});
-    }
   }
 
   @override
@@ -2264,7 +2592,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                         onSelected: (action) {
                           switch (action) {
                             case 'members':
-                              _showMergeToGroupDialog(initialGroup: group);
+                              _showManageGroupMembersDialog(group);
                             case 'rename':
                               _renameGroup(group);
                             case 'dissolve':
@@ -2554,7 +2882,11 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
           case 'rules':
             _openChannelRules(channel);
           case 'merge':
-            _showMergeToGroupDialog(initialChannel: channel);
+            if (isInGroup) {
+              _showMoveSubChannelToGroupDialog(channel);
+            } else {
+              _showMergeStandaloneToGroupDialog(channel);
+            }
           case 'ungroup':
             _removeChannelFromGroup(channel);
           case 'curated':
@@ -2589,7 +2921,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
             spacing: 8,
             children: [
               const Icon(Icons.create_new_folder_outlined, size: 18),
-              Text(isInGroup ? '合并到其他分组' : '合并为一级分组'),
+              Text(isInGroup ? '移到其他分组' : '合并为一级分组'),
             ],
           ),
         ),
