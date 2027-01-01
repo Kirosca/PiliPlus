@@ -252,11 +252,6 @@ class VideoCardV extends StatelessWidget {
   static final shortFormat = DateFormat('M-d');
   static final longFormat = DateFormat('yy-M-d');
 
-  // 竖版卡片底栏微调：直接写像素数 Offset(左右, 上下)，负值=左/上，正值=右/下（底层自动按字体与缩放自适应）
-  static const Offset _danmakuIconOffset = Offset.zero;
-  static const Offset _danmakuTextOffset = Offset.zero;
-  static const Offset _pubdateOffset = Offset(1, 0);
-
   Widget videoStat(ThemeData theme) {
     final statWidgets = <Widget>[
       StatWidget(
@@ -268,22 +263,18 @@ class VideoCardV extends StatelessWidget {
         StatWidget(
           type: .danmaku,
           value: videoItem.stat.danmu,
-          iconOffset: _danmakuIconOffset,
-          textOffset: _danmakuTextOffset,
         ),
       ],
     ];
     if (videoItem is RcmdVideoItemModel ||
         (videoItem.pubdate != null && videoItem.pubdate != 0)) {
-      final dateText = OpticallyCenteredText(
+      final dateText = Text(
         DateFormatUtils.dateFormat(
           videoItem.pubdate,
           short: shortFormat,
           long: longFormat,
         ),
         maxLines: 1,
-        offset: _pubdateOffset,
-        alignBaselineToIconSize: StatWidget.defaultIconSize,
         style: TextStyle(
           fontSize: theme.textTheme.labelSmall!.fontSize,
           color: theme.colorScheme.outline.withValues(alpha: 0.8),
