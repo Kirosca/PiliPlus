@@ -7,6 +7,7 @@ import 'package:PiliPlus/pages/search_panel/video/widgets/video_search_filter_sh
 enum BiliFeedPresetCategory {
   knowledgeVision('知识视野'),
   deepHumanities('深度人文'),
+  guofeng('国风雅韵'),
   lifeHealing('生活治愈');
 
   final String label;
@@ -90,7 +91,7 @@ class BiliFeedPresetTemplate {
   }
 }
 
-/// 内置 11 套开箱即用的高质量选推预设频道模板
+/// 内置 17 套开箱即用的高质量选推预设频道模板
 const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
   // 一、知识视野（4 套）
   BiliFeedPresetTemplate(
@@ -147,7 +148,7 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     zoneType: VideoZoneType.knowledge,
   ),
 
-  // 二、深度人文（3 套）
+  // 二、深度人文（5 套）
   BiliFeedPresetTemplate(
     id: 'speech_talk',
     name: '演讲',
@@ -188,8 +189,87 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     ],
     minDurationMinutes: 15,
   ),
+  BiliFeedPresetTemplate(
+    id: 'film_critique',
+    name: '影评',
+    description: '深度电影解析、专业拉片与导演风格赏析',
+    category: BiliFeedPresetCategory.deepHumanities,
+    keywords: [
+      '影评 | #影评 -解说 -几分钟 -速看 -盘点',
+      '电影 解析 | #电影解析 -解说 -几分钟 -速看',
+      '拉片 | #拉片 -解说',
+    ],
+    minDurationMinutes: 8,
+    zoneType: VideoZoneType.cinephile,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'history_depth',
+    name: '历史',
+    description: '中国史、世界史与严肃历史深度讲述',
+    category: BiliFeedPresetCategory.deepHumanities,
+    keywords: [
+      '历史科普 | #历史科普 -野史 -盘点 -戏说 -速看 -考研',
+      '中国史 | #中国历史 -野史 -盘点 -考研 -动画 -初中',
+      '世界史 | #世界史 -野史 -盘点 -考研',
+    ],
+    minDurationMinutes: 10,
+    zoneType: VideoZoneType.knowledge,
+  ),
 
-  // 三、生活治愈（4 套）
+  // 三、国风雅韵（4 套）
+  BiliFeedPresetTemplate(
+    id: 'chinese_classics',
+    name: '国学',
+    description: '庄子、道德经、论语等中华典籍与思想精读',
+    category: BiliFeedPresetCategory.guofeng,
+    keywords: [
+      '国学 | #国学 -鸡汤 -卖课 -算命 -占卜 -玄学 -幼儿 -启蒙',
+      '庄子 | #庄子 -朗读 -背诵 -诵读 -卖课',
+      '道德经 | #道德经 -朗读 -背诵 -诵读 -卖课 -玄学',
+      '论语 | #论语 -朗读 -背诵 -诵读 -卖课',
+    ],
+    minDurationMinutes: 8,
+    zoneType: VideoZoneType.knowledge,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'intangible_heritage',
+    name: '非遗',
+    description: '中国传统手工艺与非遗传承人匠心实录',
+    category: BiliFeedPresetCategory.guofeng,
+    keywords: [
+      '非遗 | #非遗 -广告 -带货',
+      '传统工艺 | #传统手工艺 -广告',
+      '非遗传承 | #非遗传承',
+    ],
+    minDurationMinutes: 3,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'heritage_museum',
+    name: '文博',
+    description: '中国古建筑、传世文物与博物馆珍品导览',
+    category: BiliFeedPresetCategory.guofeng,
+    keywords: [
+      '古建筑 | #中国古建筑',
+      '文物 | #文物 -鉴定 -鉴宝 -事件 -后续 -回应 -曝光 -争议 -#奇闻 -#悬疑 -#未解之谜',
+      '博物馆 | #博物馆 -事件 -后续 -回应 -曝光 -争议 -#奇闻 -#悬疑 -#都市传说 -#未解之谜',
+    ],
+    minDurationMinutes: 3,
+    zoneType: VideoZoneType.knowledge,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'traditional_music',
+    name: '国乐',
+    description: '古琴雅韵、中国民乐演奏与经典戏曲舞台',
+    category: BiliFeedPresetCategory.guofeng,
+    keywords: [
+      '民乐 | #民乐',
+      '古琴 | #古琴',
+      '戏曲 | #戏曲',
+    ],
+    zoneType: VideoZoneType.music,
+  ),
+
+  // 四、生活治愈（4 套）
   BiliFeedPresetTemplate(
     id: 'authentic_food',
     name: '美食',

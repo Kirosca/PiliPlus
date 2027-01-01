@@ -42,7 +42,7 @@ void main() {
 
   group('选推预设频道模板库校验与持久化', () {
     test('全部预设模板 ID 唯一、分类完整、名称 2~3 字且规则均非空', () {
-      expect(biliFeedPresetTemplates.length, 11);
+      expect(biliFeedPresetTemplates.length, 17);
       final ids = <String>{};
       final names = <String>{};
       final categoryCounts = <BiliFeedPresetCategory, int>{};
@@ -77,7 +77,8 @@ void main() {
       }
 
       expect(categoryCounts[BiliFeedPresetCategory.knowledgeVision], 4);
-      expect(categoryCounts[BiliFeedPresetCategory.deepHumanities], 3);
+      expect(categoryCounts[BiliFeedPresetCategory.deepHumanities], 5);
+      expect(categoryCounts[BiliFeedPresetCategory.guofeng], 4);
       expect(categoryCounts[BiliFeedPresetCategory.lifeHealing], 4);
 
       final masterTpl = biliFeedPresetTemplates.firstWhere(
