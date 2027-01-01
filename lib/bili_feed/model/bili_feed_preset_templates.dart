@@ -188,6 +188,35 @@ addPresetCategoriesAsGroups(List<BiliFeedPresetCategory> categories) async {
   return (groups: createdGroups, addedChannels: addedChannels);
 }
 
+/// 按分类与搜索词（支持空格分词 AND 匹配名称、分类、简介与规则词）筛选预设模板列表
+List<BiliFeedPresetTemplate> filterPresetTemplates({
+  BiliFeedPresetCategory? category,
+  String query = '',
+}) {
+  final base = category == null
+      ? biliFeedPresetTemplates
+      : biliFeedPresetTemplates
+            .where((t) => t.category == category)
+            .toList(growable: false);
+  final trimmed = query.trim().toLowerCase();
+  if (trimmed.isEmpty) return base;
+
+  final tokens = trimmed
+      .split(RegExp(r'\s+'))
+      .where((e) => e.isNotEmpty)
+      .toList(growable: false);
+  if (tokens.isEmpty) return base;
+
+  return base
+      .where((tpl) {
+        final searchable =
+            '${tpl.name} ${tpl.category.label} ${tpl.description} ${tpl.keywords.join(' ')}'
+                .toLowerCase();
+        return tokens.every(searchable.contains);
+      })
+      .toList(growable: false);
+}
+
 /// 内置 47 套开箱即用的高质量选推预设频道模板
 const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
   // 一、知识视野（6 套）

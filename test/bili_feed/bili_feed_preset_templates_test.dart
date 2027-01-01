@@ -382,5 +382,31 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
       await tester.pumpAndSettle();
     });
+
+    test('filterPresetTemplates 支持按分类、名称、简介与规则词实时筛选', () {
+      expect(filterPresetTemplates().length, biliFeedPresetTemplates.length);
+      expect(
+        filterPresetTemplates(query: '光刻机').map((t) => t.id).toList(),
+        ['engineering_principles'],
+      );
+      expect(
+        filterPresetTemplates(query: 'ai 大模型').map((t) => t.id).toList(),
+        ['ai_frontier'],
+      );
+      expect(
+        filterPresetTemplates(
+          category: BiliFeedPresetCategory.safetyGuard,
+          query: '急救',
+        ).map((t) => t.id).toList(),
+        ['first_aid_safety'],
+      );
+      expect(
+        filterPresetTemplates(
+          category: BiliFeedPresetCategory.lifeHealing,
+          query: '光刻机',
+        ),
+        isEmpty,
+      );
+    });
   });
 }

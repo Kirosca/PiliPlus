@@ -458,6 +458,8 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     final addingIds = <String>{};
     bool isAddingCategory = false;
     BiliFeedPresetCategory? selectedCategory;
+    String searchQuery = '';
+    final searchController = TextEditingController();
     final listController = ScrollController();
     showModalBottomSheet(
       context: context,
@@ -472,15 +474,55 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
           builder: (context, setSheetState) {
             final colorScheme = ColorScheme.of(context);
             final viewPadding = MediaQuery.viewPaddingOf(context);
-            final visibleTemplates = selectedCategory == null
+            final trimmedQuery = searchQuery.trim();
+            final isSearching = trimmedQuery.isNotEmpty;
+            final categoryTemplates = selectedCategory == null
                 ? biliFeedPresetTemplates
                 : biliFeedPresetTemplates
                       .where((t) => t.category == selectedCategory)
                       .toList(growable: false);
+            final visibleTemplates = filterPresetTemplates(
+              category: selectedCategory,
+              query: searchQuery,
+            );
+
+            // 按当前列数将模板分组为「分类小标题」或「每行 N 列卡片」
+            List<Object> buildRows(int columns) {
+              final rows = <Object>[];
+              void appendChunked(List<BiliFeedPresetTemplate> items) {
+                for (int i = 0; i < items.length; i += columns) {
+                  final end = (i + columns).clamp(0, items.length);
+                  rows.add(items.sublist(i, end));
+                }
+              }
+
+              if (selectedCategory == null) {
+                for (final cat in BiliFeedPresetCategory.values) {
+                  final items = visibleTemplates
+                      .where((t) => t.category == cat)
+                      .toList(growable: false);
+                  if (items.isEmpty) continue;
+                  rows.add((category: cat, count: items.length));
+                  appendChunked(items);
+                }
+              } else {
+                appendChunked(visibleTemplates);
+              }
+              return rows;
+            }
 
             void selectCategory(BiliFeedPresetCategory? category) {
               if (selectedCategory == category) return;
               selectedCategory = category;
+              setSheetState(() {});
+              if (listController.hasClients) {
+                listController.jumpTo(0);
+              }
+            }
+
+            void updateSearchQuery(String value) {
+              if (searchQuery == value) return;
+              searchQuery = value;
               setSheetState(() {});
               if (listController.hasClients) {
                 listController.jumpTo(0);
@@ -540,7 +582,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                   builder: (dialogCtx) => AlertDialog(
                     title: const Text('重复添加分类分组'),
                     content: Text(
-                      '当前已有「$baseGroupName」一级分组，再添加将命名为「$nextName」（共 ${visibleTemplates.length} 套模板副本），确定继续吗？',
+                      '当前已有「$baseGroupName」一级分组，再添加将命名为「$nextName」（共 ${categoryTemplates.length} 套模板副本），确定继续吗？',
                     ),
                     actions: [
                       TextButton(
@@ -655,6 +697,306 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
               }
             }
 
+            void showTemplatePreview(BiliFeedPresetTemplate tpl) {
+              final matchedChannel = _findLatestMatchedChannel(tpl);
+              final isAdded = matchedChannel != null;
+              final badges = tpl.filterBadges;
+              showDialog<void>(
+                context: context,
+                builder: (dialogCtx) {
+                  final dlgScheme = ColorScheme.of(dialogCtx);
+                  return AlertDialog(
+                    title: Row(
+                      children: [
+                        Expanded(
+                          child: Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                tpl.name,
+                                style: const TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              _buildMetaBadge(
+                                dlgScheme,
+                                label: tpl.category.label,
+                              ),
+                              if (isAdded)
+                                _buildMetaBadge(
+                                  dlgScheme,
+                                  label: '已添加',
+                                  highlight: true,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    content: SizedBox(
+                      width: double.maxFinite,
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              tpl.description,
+                              style: TextStyle(
+                                fontSize: 13,
+                                height: 1.45,
+                                color: dlgScheme.onSurfaceVariant,
+                              ),
+                            ),
+                            if (badges.isNotEmpty) ...[
+                              const SizedBox(height: 10),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
+                                children: [
+                                  for (final b in badges)
+                                    _buildMetaBadge(
+                                      dlgScheme,
+                                      label: b,
+                                      highlight: b == '仅精选',
+                                    ),
+                                ],
+                              ),
+                            ],
+                            const SizedBox(height: 12),
+                            Text(
+                              '包含规则（${tpl.keywords.length} 条）',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: dlgScheme.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            for (int i = 0; i < tpl.keywords.length; i++) ...[
+                              if (i > 0) const SizedBox(height: 6),
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 7,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: dlgScheme.surfaceContainerHighest
+                                      .withValues(alpha: 0.45),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  tpl.keywords[i],
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    height: 1.4,
+                                    color: dlgScheme.onSurface,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.of(dialogCtx).pop(),
+                        child: const Text('关闭'),
+                      ),
+                      if (isAdded) ...[
+                        TextButton(
+                          onPressed: () {
+                            Navigator.of(dialogCtx).pop();
+                            Navigator.of(sheetCtx).pop();
+                            _openChannelRules(matchedChannel);
+                          },
+                          child: const Text('去编辑'),
+                        ),
+                        FilledButton.tonal(
+                          onPressed: () {
+                            Navigator.of(dialogCtx).pop();
+                            triggerAdd(tpl, needConfirm: true);
+                          },
+                          child: const Text('再添加'),
+                        ),
+                      ] else
+                        FilledButton(
+                          onPressed: () {
+                            Navigator.of(dialogCtx).pop();
+                            triggerAdd(tpl, needConfirm: false);
+                          },
+                          child: const Text('添加'),
+                        ),
+                    ],
+                  );
+                },
+              );
+            }
+
+            Widget buildCompactTemplateCard(BiliFeedPresetTemplate tpl) {
+              final matchedChannel = _findLatestMatchedChannel(tpl);
+              final isAdded = matchedChannel != null;
+              final isAdding = addingIds.contains(tpl.id);
+              final badges = tpl.filterBadges;
+              return Material(
+                color: colorScheme.surfaceContainerHighest.withValues(
+                  alpha: 0.35,
+                ),
+                borderRadius: BorderRadius.circular(12),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => showTemplatePreview(tpl),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(11, 10, 11, 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Expanded(
+                              child: Wrap(
+                                spacing: 5,
+                                runSpacing: 3,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(
+                                    tpl.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  if (isAdded)
+                                    _buildMetaBadge(
+                                      colorScheme,
+                                      label: '已添加',
+                                      highlight: true,
+                                    ),
+                                ],
+                              ),
+                            ),
+                            Icon(
+                              Icons.info_outline_rounded,
+                              size: 14,
+                              color: colorScheme.outline.withValues(
+                                alpha: 0.65,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          tpl.description,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            height: 1.35,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 7),
+                        Wrap(
+                          spacing: 4,
+                          runSpacing: 4,
+                          children: [
+                            if (badges.isNotEmpty)
+                              for (final b in badges)
+                                _buildMetaBadge(
+                                  colorScheme,
+                                  label: b,
+                                  highlight: b == '仅精选',
+                                )
+                            else
+                              _buildMetaBadge(
+                                colorScheme,
+                                label: '${tpl.keywords.length}条规则',
+                              ),
+                          ],
+                        ),
+                        const Spacer(),
+                        const SizedBox(height: 9),
+                        if (isAdded)
+                          Row(
+                            spacing: 6,
+                            children: [
+                              Expanded(
+                                child: SizedBox(
+                                  height: 30,
+                                  child: TextButton(
+                                    onPressed: isAdding || isAddingCategory
+                                        ? null
+                                        : () {
+                                            final target = matchedChannel;
+                                            Navigator.of(sheetCtx).pop();
+                                            _openChannelRules(target);
+                                          },
+                                    style: TextButton.styleFrom(
+                                      padding: EdgeInsets.zero,
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                      textStyle: const TextStyle(fontSize: 12),
+                                    ),
+                                    child: const Text('去编辑'),
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                child: SizedBox(
+                                  height: 30,
+                                  child: OutlinedButton(
+                                    onPressed: isAdding || isAddingCategory
+                                        ? null
+                                        : () => triggerAdd(
+                                            tpl,
+                                            needConfirm: true,
+                                          ),
+                                    style: OutlinedButton.styleFrom(
+                                      padding: EdgeInsets.zero,
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                      textStyle: const TextStyle(fontSize: 12),
+                                    ),
+                                    child: Text(isAdding ? '添加中' : '再添加'),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          )
+                        else
+                          SizedBox(
+                            width: double.infinity,
+                            height: 30,
+                            child: FilledButton.tonal(
+                              onPressed: isAdding || isAddingCategory
+                                  ? null
+                                  : () => triggerAdd(
+                                      tpl,
+                                      needConfirm: false,
+                                    ),
+                              style: FilledButton.styleFrom(
+                                padding: EdgeInsets.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                textStyle: const TextStyle(fontSize: 12.5),
+                              ),
+                              child: Text(isAdding ? '添加中…' : '添加'),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }
+
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -672,13 +1014,61 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '一键添加开箱即用的精选选推频道，添加后可随时自由编辑规则或删除。',
+                        '一键添加开箱即用的精选选推频道，点击卡片可预览完整规则。',
                         style: TextStyle(
                           fontSize: 12,
                           color: colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                  child: TextField(
+                    controller: searchController,
+                    onChanged: updateSearchQuery,
+                    textInputAction: TextInputAction.search,
+                    decoration: InputDecoration(
+                      isDense: true,
+                      hintText: '搜索模板名称、简介或关键词',
+                      hintStyle: TextStyle(
+                        fontSize: 13,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                      prefixIcon: const Icon(Icons.search_rounded, size: 19),
+                      prefixIconConstraints: const BoxConstraints(
+                        minWidth: 38,
+                        minHeight: 36,
+                      ),
+                      suffixIcon: isSearching
+                          ? IconButton(
+                              tooltip: '清空搜索',
+                              icon: const Icon(Icons.close_rounded, size: 18),
+                              onPressed: () {
+                                searchController.clear();
+                                updateSearchQuery('');
+                              },
+                            )
+                          : null,
+                      suffixIconConstraints: const BoxConstraints(
+                        minWidth: 36,
+                        minHeight: 36,
+                      ),
+                      filled: true,
+                      fillColor: colorScheme.surfaceContainerHighest.withValues(
+                        alpha: 0.45,
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                    style: const TextStyle(fontSize: 13.5),
                   ),
                 ),
                 SingleChildScrollView(
@@ -706,213 +1096,215 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                     ],
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colorScheme.primaryContainer.withValues(
-                        alpha: 0.45,
+                if (!isSearching)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
                       ),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          selectedCategory == null
-                              ? Icons.library_add_outlined
-                              : Icons.create_new_folder_outlined,
-                          size: 18,
-                          color: colorScheme.primary,
+                      decoration: BoxDecoration(
+                        color: colorScheme.primaryContainer.withValues(
+                          alpha: 0.45,
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
                             selectedCategory == null
-                                ? '按 ${BiliFeedPresetCategory.values.length} 个分类打包为一级分组（共 ${biliFeedPresetTemplates.length} 套）'
-                                : '打包为一级分组「${selectedCategory!.shortGroupName}」（共 ${visibleTemplates.length} 套）',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: colorScheme.onSurface,
+                                ? Icons.library_add_outlined
+                                : Icons.create_new_folder_outlined,
+                            size: 18,
+                            color: colorScheme.primary,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              selectedCategory == null
+                                  ? '按 ${BiliFeedPresetCategory.values.length} 个分类打包为一级分组（共 ${biliFeedPresetTemplates.length} 套）'
+                                  : '打包为一级分组「${selectedCategory!.shortGroupName}」（共 ${categoryTemplates.length} 套）',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: colorScheme.onSurface,
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        FilledButton.tonal(
-                          key: ValueKey(
-                            selectedCategory == null
-                                ? 'preset_batch_add_all'
-                                : 'preset_batch_add_${selectedCategory!.name}',
-                          ),
-                          onPressed: isAddingCategory
-                              ? null
-                              : (selectedCategory == null
-                                    ? triggerAddAllCategories
-                                    : triggerAddCategory),
-                          style: FilledButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
+                          const SizedBox(width: 8),
+                          FilledButton.tonal(
+                            key: ValueKey(
+                              selectedCategory == null
+                                  ? 'preset_batch_add_all'
+                                  : 'preset_batch_add_${selectedCategory!.name}',
                             ),
-                          ),
-                          child: Text(
-                            isAddingCategory
-                                ? '添加中…'
+                            onPressed: isAddingCategory
+                                ? null
                                 : (selectedCategory == null
-                                      ? '一键分组添加'
-                                      : '一键添加'),
+                                      ? triggerAddAllCategories
+                                      : triggerAddCategory),
+                            style: FilledButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                              ),
+                            ),
+                            child: Text(
+                              isAddingCategory
+                                  ? '添加中…'
+                                  : (selectedCategory == null
+                                        ? '一键分组添加'
+                                        : '一键添加'),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
                 const Divider(height: 1),
                 Expanded(
-                  child: ListView.separated(
-                    controller: listController,
-                    padding: EdgeInsets.fromLTRB(
-                      16,
-                      12,
-                      16,
-                      16 + viewPadding.bottom,
-                    ),
-                    itemCount: visibleTemplates.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 10),
-                    itemBuilder: (context, index) {
-                      final tpl = visibleTemplates[index];
-                      final matchedChannel = _findLatestMatchedChannel(tpl);
-                      final isAdded = matchedChannel != null;
-                      final isAdding = addingIds.contains(tpl.id);
-                      final badges = tpl.filterBadges;
-                      return Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: colorScheme.surfaceContainerHighest.withValues(
-                            alpha: 0.35,
-                          ),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
+                  child: visibleTemplates.isEmpty
+                      ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
                               children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Wrap(
-                                        spacing: 6,
-                                        runSpacing: 4,
-                                        crossAxisAlignment:
-                                            WrapCrossAlignment.center,
-                                        children: [
-                                          Text(
-                                            tpl.name,
-                                            style: const TextStyle(
-                                              fontSize: 14.5,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                          if (isAdded)
-                                            _buildMetaBadge(
-                                              colorScheme,
-                                              label: '已添加',
-                                              highlight: true,
-                                            ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        tpl.description,
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: colorScheme.onSurfaceVariant,
-                                        ),
-                                      ),
-                                    ],
+                                Icon(
+                                  Icons.search_off_rounded,
+                                  size: 36,
+                                  color: colorScheme.outline,
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  selectedCategory == null
+                                      ? '未找到匹配「$trimmedQuery」的模板'
+                                      : '「${selectedCategory!.label}」中未找到匹配「$trimmedQuery」的模板',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: colorScheme.onSurfaceVariant,
                                   ),
                                 ),
-                                const SizedBox(width: 8),
-                                if (isAdded) ...[
-                                  TextButton(
-                                    onPressed: isAdding || isAddingCategory
-                                        ? null
-                                        : () {
-                                            final target = matchedChannel;
-                                            Navigator.of(sheetCtx).pop();
-                                            _openChannelRules(target);
-                                          },
-                                    style: TextButton.styleFrom(
-                                      visualDensity: VisualDensity.compact,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
+                                const SizedBox(height: 10),
+                                Wrap(
+                                  spacing: 8,
+                                  children: [
+                                    if (selectedCategory != null)
+                                      FilledButton.tonal(
+                                        onPressed: () => selectCategory(null),
+                                        style: FilledButton.styleFrom(
+                                          visualDensity: VisualDensity.compact,
+                                        ),
+                                        child: const Text('在全部中搜索'),
                                       ),
+                                    TextButton(
+                                      onPressed: () {
+                                        searchController.clear();
+                                        updateSearchQuery('');
+                                      },
+                                      style: TextButton.styleFrom(
+                                        visualDensity: VisualDensity.compact,
+                                      ),
+                                      child: const Text('清空搜索'),
                                     ),
-                                    child: const Text('去编辑'),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  OutlinedButton(
-                                    onPressed: isAdding || isAddingCategory
-                                        ? null
-                                        : () => triggerAdd(
-                                            tpl,
-                                            needConfirm: true,
-                                          ),
-                                    style: OutlinedButton.styleFrom(
-                                      visualDensity: VisualDensity.compact,
-                                    ),
-                                    child: const Text('再添加'),
-                                  ),
-                                ] else
-                                  FilledButton.tonal(
-                                    onPressed: isAdding || isAddingCategory
-                                        ? null
-                                        : () => triggerAdd(
-                                            tpl,
-                                            needConfirm: false,
-                                          ),
-                                    style: FilledButton.styleFrom(
-                                      visualDensity: VisualDensity.compact,
-                                    ),
-                                    child: const Text('添加'),
-                                  ),
+                                  ],
+                                ),
                               ],
                             ),
-                            if (badges.isNotEmpty) ...[
-                              const SizedBox(height: 8),
-                              Wrap(
-                                spacing: 6,
-                                runSpacing: 4,
-                                children: [
-                                  for (final b in badges)
-                                    _buildMetaBadge(
-                                      colorScheme,
-                                      label: b,
-                                      highlight: b == '仅精选',
-                                    ),
-                                ],
+                          ),
+                        )
+                      : LayoutBuilder(
+                          builder: (context, constraints) {
+                            final columns = constraints.maxWidth >= 640 ? 3 : 2;
+                            final rows = buildRows(columns);
+                            return ListView.builder(
+                              controller: listController,
+                              keyboardDismissBehavior:
+                                  ScrollViewKeyboardDismissBehavior.onDrag,
+                              padding: EdgeInsets.fromLTRB(
+                                16,
+                                12,
+                                16,
+                                16 + viewPadding.bottom,
                               ),
-                            ],
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: [
-                                for (final kw in tpl.keywords)
-                                  _buildRuleChip(colorScheme, label: kw),
-                              ],
-                            ),
-                          ],
+                              itemCount: rows.length,
+                              itemBuilder: (context, index) {
+                                final entry = rows[index];
+                                if (entry
+                                    is ({
+                                      BiliFeedPresetCategory category,
+                                      int count,
+                                    })) {
+                                  return Padding(
+                                    padding: EdgeInsets.only(
+                                      top: index == 0 ? 0 : 14,
+                                      bottom: 8,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          width: 3,
+                                          height: 13,
+                                          decoration: BoxDecoration(
+                                            color: colorScheme.primary,
+                                            borderRadius: BorderRadius.circular(
+                                              2,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 7),
+                                        Text(
+                                          '${entry.category.label}（${entry.count}）',
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
+                                            color: colorScheme.onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                }
+
+                                final rowItems =
+                                    entry as List<BiliFeedPresetTemplate>;
+                                final isNextRow =
+                                    index + 1 < rows.length &&
+                                    rows[index + 1]
+                                        is List<BiliFeedPresetTemplate>;
+                                return Padding(
+                                  padding: EdgeInsets.only(
+                                    bottom: isNextRow ? 10 : 0,
+                                  ),
+                                  child: IntrinsicHeight(
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      spacing: 10,
+                                      children: [
+                                        for (final tpl in rowItems)
+                                          Expanded(
+                                            child: buildCompactTemplateCard(
+                                              tpl,
+                                            ),
+                                          ),
+                                        for (
+                                          int i = rowItems.length;
+                                          i < columns;
+                                          i++
+                                        )
+                                          const Expanded(
+                                            child: SizedBox.shrink(),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            );
+                          },
                         ),
-                      );
-                    },
-                  ),
                 ),
               ],
             );
@@ -922,7 +1314,10 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     ).whenComplete(
       () => Future<void>.delayed(
         const Duration(milliseconds: 300),
-        listController.dispose,
+        () {
+          searchController.dispose();
+          listController.dispose();
+        },
       ),
     );
   }
