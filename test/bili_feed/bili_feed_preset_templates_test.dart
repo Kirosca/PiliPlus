@@ -42,7 +42,7 @@ void main() {
 
   group('选推预设频道模板库校验与持久化', () {
     test('全部预设模板 ID 唯一、分类完整、名称 2~3 字且规则均非空', () {
-      expect(biliFeedPresetTemplates.length, 10);
+      expect(biliFeedPresetTemplates.length, 11);
       final ids = <String>{};
       final names = <String>{};
       final categoryCounts = <BiliFeedPresetCategory, int>{};
@@ -76,8 +76,22 @@ void main() {
         categoryCounts[tpl.category] = (categoryCounts[tpl.category] ?? 0) + 1;
       }
 
-      expect(categoryCounts[BiliFeedPresetCategory.knowledgeVision], 5);
+      expect(categoryCounts[BiliFeedPresetCategory.knowledgeVision], 6);
       expect(categoryCounts[BiliFeedPresetCategory.lifeHealing], 5);
+
+      final masterTpl = biliFeedPresetTemplates.firstWhere(
+        (t) => t.id == 'master_class',
+      );
+      expect(masterTpl.name, '大师课');
+      expect(masterTpl.minDurationMinutes, 20);
+      expect(masterTpl.filterBadges, contains('≥20分钟'));
+
+      final speechTpl = biliFeedPresetTemplates.firstWhere(
+        (t) => t.id == 'speech_talk',
+      );
+      expect(speechTpl.name, '演讲');
+      expect(speechTpl.minDurationMinutes, 8);
+      expect(speechTpl.filterBadges, contains('≥8分钟'));
 
       final podcastTpl = biliFeedPresetTemplates.firstWhere(
         (t) => t.id == 'video_podcast',
@@ -193,6 +207,12 @@ void main() {
       expect(find.text('科普'), findsOneWidget);
       expect(find.text('大师课'), findsOneWidget);
       expect(find.text('美食'), findsNothing);
+      await tester.scrollUntilVisible(
+        find.text('演讲'),
+        120,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(find.text('演讲'), findsOneWidget);
 
       await tester.tap(find.text('全部'));
       await tester.pumpAndSettle();

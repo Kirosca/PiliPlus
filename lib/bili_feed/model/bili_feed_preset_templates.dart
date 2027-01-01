@@ -89,9 +89,9 @@ class BiliFeedPresetTemplate {
   }
 }
 
-/// 内置 10 套开箱即用的高质量选推预设频道模板
+/// 内置 11 套开箱即用的高质量选推预设频道模板
 const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
-  // 一、知识视野（5 套）
+  // 一、知识视野（6 套）
   BiliFeedPresetTemplate(
     id: 'hardcore_science',
     name: '科普',
@@ -123,14 +123,28 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
   BiliFeedPresetTemplate(
     id: 'master_class',
     name: '大师课',
-    description: 'TED 演讲、名校公开课与高质量思想演讲',
+    description: '名校公开课、大师课与深度学术讲座',
+    category: BiliFeedPresetCategory.knowledgeVision,
+    keywords: [
+      '公开课 | #公开课 -考研 -考公 -卖课',
+      '大师课 | #大师课 -卖课',
+      '名校 公开课 -考研 -考公 -卖课',
+      '讲座 | #讲座 -卖课 -鸡汤',
+    ],
+    minDurationMinutes: 20,
+    zoneType: VideoZoneType.knowledge,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'speech_talk',
+    name: '演讲',
+    description: 'TED、一席与高质量思想演讲精选',
     category: BiliFeedPresetCategory.knowledgeVision,
     keywords: [
       'TED 演讲 | #TED',
-      '公开课 | #公开课',
-      '大师课 | #大师课',
-      '演讲 | #演讲 -卖课 -鸡汤',
+      '一席 演讲 | #一席',
+      '演讲 | #演讲 -卖课 -鸡汤 -情感',
     ],
+    minDurationMinutes: 8,
     zoneType: VideoZoneType.knowledge,
   ),
   BiliFeedPresetTemplate(

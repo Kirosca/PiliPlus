@@ -116,8 +116,8 @@ class BiliFeedStorage {
   /// 首次使用或重置时的默认推荐词条
   static const List<String> defaultKeywords = [
     '@影视飓风',
-    'TED 演讲',
-    '斯坦福',
+    '影评 | #影评 -解说 -几分钟',
+    '历史 深度 -盘点 -野史',
   ];
 
   static String _rulesKey(String channelId) => channelId == defaultChannelId

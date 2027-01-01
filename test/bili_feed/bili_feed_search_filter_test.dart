@@ -923,10 +923,10 @@ void main() {
     });
 
     test('选推本地最低时长固定 0~60 刻度、各档位区间锁定、合并文案与持久化导入导出往返一致', () async {
-      // 1. 固定 0~60 总刻度表：14 档（13 格）
+      // 1. 固定 0~60 总刻度表：15 档（14 格）
       expect(
         VideoSearchFilterHelper.customMinDurationStops,
-        [0, 3, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60],
+        [0, 3, 5, 8, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60],
       );
       expect(VideoSearchFilterHelper.normalizeMinDurationMinutes(null), isNull);
       expect(VideoSearchFilterHelper.normalizeMinDurationMinutes(0), isNull);
@@ -935,47 +935,48 @@ void main() {
       expect(VideoSearchFilterHelper.normalizeMinDurationMinutes(90), 60);
       expect(VideoSearchFilterHelper.minDurationStopIndex(null), 0);
       expect(VideoSearchFilterHelper.minDurationStopIndex(3), 1);
-      expect(VideoSearchFilterHelper.minDurationStopIndex(10), 3);
-      expect(VideoSearchFilterHelper.minDurationStopIndex(30), 7);
-      expect(VideoSearchFilterHelper.minDurationStopIndex(60), 13);
+      expect(VideoSearchFilterHelper.minDurationStopIndex(8), 3);
+      expect(VideoSearchFilterHelper.minDurationStopIndex(10), 4);
+      expect(VideoSearchFilterHelper.minDurationStopIndex(30), 8);
+      expect(VideoSearchFilterHelper.minDurationStopIndex(60), 14);
 
       // 各原生档位允许拖动的区间边界
       expect(
         VideoSearchFilterHelper.minDurationStopBounds(
           durationType: VideoDurationType.all,
         ),
-        (minIndex: 0, maxIndex: 5),
+        (minIndex: 0, maxIndex: 6),
       );
       expect(
         VideoSearchFilterHelper.minDurationStopBounds(
           durationType: VideoDurationType.tenMins,
         ),
-        (minIndex: 0, maxIndex: 2),
+        (minIndex: 0, maxIndex: 3),
       );
       expect(
         VideoSearchFilterHelper.minDurationStopBounds(
           durationType: VideoDurationType.halfHour,
         ),
-        (minIndex: 3, maxIndex: 6),
+        (minIndex: 4, maxIndex: 7),
       );
       expect(
         VideoSearchFilterHelper.minDurationStopBounds(
           durationType: VideoDurationType.hour,
         ),
-        (minIndex: 7, maxIndex: 12),
+        (minIndex: 8, maxIndex: 13),
       );
       expect(
         VideoSearchFilterHelper.minDurationStopBounds(
           durationType: VideoDurationType.hourPlus,
         ),
-        (minIndex: 13, maxIndex: 13),
+        (minIndex: 14, maxIndex: 14),
       );
       expect(
         VideoSearchFilterHelper.minDurationStopBounds(
           durationType: VideoDurationType.all,
           upSpaceFreeRange: true,
         ),
-        (minIndex: 0, maxIndex: 13),
+        (minIndex: 0, maxIndex: 14),
       );
 
       // 2. matchesDurationFilter：支持原生档位叠加本地最低时长
@@ -1045,6 +1046,13 @@ void main() {
           minDurationMinutes: 3,
         ),
         '3-10分钟',
+      );
+      expect(
+        VideoSearchFilterHelper.formatDurationTag(
+          durationType: VideoDurationType.tenMins,
+          minDurationMinutes: 8,
+        ),
+        '8-10分钟',
       );
       expect(
         VideoSearchFilterHelper.formatDurationTag(

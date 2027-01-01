@@ -367,11 +367,12 @@ abstract final class VideoSearchFilterHelper {
     return (pubBegin: beginSec, pubEnd: endSec);
   }
 
-  /// 选推专属本地最低时长固定总刻度尺（0~60 分钟共 14 档，13 格）
+  /// 选推专属本地最低时长固定总刻度尺（0~60 分钟共 15 档，14 格）
   static const List<int> customMinDurationStops = [
     0,
     3,
     5,
+    8,
     10,
     15,
     20,
@@ -393,7 +394,7 @@ abstract final class VideoSearchFilterHelper {
   }
 
   /// 返回指定时长档位在 [customMinDurationStops] 中允许拖动的 `[minIndex, maxIndex]` 闭区间；
-  /// [upSpaceFreeRange] 为 `true`（UP 主频道无 5 档）时全区间 `0..13`（0~60 分钟）自由拖动。
+  /// [upSpaceFreeRange] 为 `true`（UP 主频道无 5 档）时全区间 `0..14`（0~60 分钟）自由拖动。
   static ({int minIndex, int maxIndex}) minDurationStopBounds({
     required VideoDurationType durationType,
     bool upSpaceFreeRange = false,
@@ -402,11 +403,11 @@ abstract final class VideoSearchFilterHelper {
       return (minIndex: 0, maxIndex: customMinDurationStops.length - 1);
     }
     return switch (durationType) {
-      VideoDurationType.all => (minIndex: 0, maxIndex: 5), // 0~20 分钟
-      VideoDurationType.tenMins => (minIndex: 0, maxIndex: 2), // 0, 3, 5 分钟
-      VideoDurationType.halfHour => (minIndex: 3, maxIndex: 6), // 10, 15, 20, 25 分钟
-      VideoDurationType.hour => (minIndex: 7, maxIndex: 12), // 30~55 分钟
-      VideoDurationType.hourPlus => (minIndex: 13, maxIndex: 13), // 锁定 60 分钟
+      VideoDurationType.all => (minIndex: 0, maxIndex: 6), // 0~20 分钟
+      VideoDurationType.tenMins => (minIndex: 0, maxIndex: 3), // 0, 3, 5, 8 分钟
+      VideoDurationType.halfHour => (minIndex: 4, maxIndex: 7), // 10, 15, 20, 25 分钟
+      VideoDurationType.hour => (minIndex: 8, maxIndex: 13), // 30~55 分钟
+      VideoDurationType.hourPlus => (minIndex: 14, maxIndex: 14), // 锁定 60 分钟
     };
   }
 
@@ -1276,12 +1277,13 @@ class _RangedSliderTrackShape extends RoundedRectSliderTrackShape {
   }
 }
 
-/// 选推最低时长滑块底部的固定 0~60 细竖线刻度尺（区间外置灰，精准对齐 14 个吸附点）
+/// 选推最低时长滑块底部的固定 0~60 细竖线刻度尺（区间外置灰，精准对齐 15 个吸附点）
 class _MinDurationRulerPainter extends CustomPainter {
   static const Map<int, String> _tickLabels = {
     0: '不限',
     3: '3',
     5: '5',
+    8: '8',
     10: '10',
     20: '20',
     30: '30',
