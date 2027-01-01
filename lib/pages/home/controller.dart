@@ -40,6 +40,9 @@ class HomeController extends GetxController
   List<HomeTabType> get tabs => tabEntries.map((e) => e.type).toList();
   final RxInt tabsRevision = 0.obs;
   final RxInt activeTabIndex = 0.obs;
+
+  /// 记录各一级分组当前激活的二级子频道 ID（key = groupId, value = channelId）
+  final RxMap<String, String> activeSubChannelByGroupId = <String, String>{}.obs;
   late TabController tabController;
 
   RxBool? showTopBar;
@@ -120,28 +123,60 @@ class HomeController extends GetxController
     final entries = <HomeTabEntry>[];
     for (final type in baseTypes) {
       if (type == HomeTabType.curated) {
-        final channels =
-            BiliFeedStorage.getChannels().where((c) => c.enabled).toList();
-        for (final channel in channels) {
-          final chId = channel.id;
-          entries.add(
-            HomeTabEntry(
-              type: HomeTabType.curated,
-              label: channel.name,
-              channelId: chId,
-              ctr: () => Get.putOrFind<BiliFeedController>(
-                () => BiliFeedController(
+        final topItems = BiliFeedStorage.getTopLevelEntries();
+        for (final item in topItems) {
+          switch (item) {
+            case BiliFeedStandaloneItem(:final channel):
+              if (!channel.enabled) continue;
+              final chId = channel.id;
+              entries.add(
+                HomeTabEntry(
+                  type: HomeTabType.curated,
+                  label: channel.name,
                   channelId: chId,
-                  deferInitialLoadUntilActive: true,
+                  ctr: () => _putOrFindCuratedController(chId),
+                  pageBuilder: () => CuratedFeedPage(
+                    key: ValueKey('curated_$chId'),
+                    channelId: chId,
+                  ),
                 ),
-                tag: 'curated_$chId',
-              ),
-              pageBuilder: () => CuratedFeedPage(
-                key: ValueKey('curated_$chId'),
-                channelId: chId,
-              ),
-            ),
-          );
+              );
+            case BiliFeedGroupItem(:final group, :final channels):
+              if (!group.enabled) continue;
+              final enabledSubs = channels
+                  .where((c) => c.enabled)
+                  .toList(growable: false);
+              if (enabledSubs.isEmpty) continue;
+              final gid = group.id;
+              final subIds = enabledSubs
+                  .map((c) => c.id)
+                  .toList(growable: false);
+              final currentSub = activeSubChannelByGroupId[gid];
+              if (currentSub == null || !subIds.contains(currentSub)) {
+                activeSubChannelByGroupId[gid] = subIds.first;
+              }
+              entries.add(
+                HomeTabEntry(
+                  type: HomeTabType.curated,
+                  label: group.name,
+                  groupId: gid,
+                  subChannelIds: subIds,
+                  ctr: () {
+                    final activeSubId = activeSubChannelByGroupId[gid];
+                    final resolvedId =
+                        (activeSubId != null && subIds.contains(activeSubId))
+                        ? activeSubId
+                        : subIds.first;
+                    return _putOrFindCuratedController(resolvedId);
+                  },
+                  pageBuilder: () => BiliFeedGroupPage(
+                    key: ValueKey('curated_group_$gid'),
+                    groupId: gid,
+                    channels: enabledSubs,
+                  ),
+                ),
+              );
+          }
         }
       } else {
         entries.add(
@@ -158,14 +193,57 @@ class HomeController extends GetxController
     return entries;
   }
 
+  BiliFeedController _putOrFindCuratedController(String chId) =>
+      Get.putOrFind<BiliFeedController>(
+        () => BiliFeedController(
+          channelId: chId,
+          deferInitialLoadUntilActive: true,
+        ),
+        tag: 'curated_$chId',
+      );
+
+  /// 切换指定一级分组当前激活的二级子频道，并同步前台调度器优先级
+  void setActiveSubChannel(String groupId, String channelId) {
+    if (activeSubChannelByGroupId[groupId] != channelId) {
+      activeSubChannelByGroupId[groupId] = channelId;
+    }
+    final activeIdx = activeTabIndex.value;
+    if (activeIdx >= 0 &&
+        activeIdx < tabEntries.length &&
+        tabEntries[activeIdx].groupId == groupId) {
+      BiliFeedRequestScheduler.instance.setForegroundChannel(channelId);
+    }
+  }
+
+  String? _resolveForegroundChannelId(int index) {
+    if (index < 0 || index >= tabEntries.length) return null;
+    final entry = tabEntries[index];
+    if (entry.type != HomeTabType.curated) return null;
+    if (entry.isCuratedGroup) {
+      final gid = entry.groupId!;
+      final activeSub = activeSubChannelByGroupId[gid];
+      if (activeSub != null && entry.subChannelIds.contains(activeSub)) {
+        return activeSub;
+      }
+      return entry.subChannelIds.isNotEmpty ? entry.subChannelIds.first : null;
+    }
+    return entry.channelId;
+  }
+
   void _syncForegroundCuratedChannel(int index) {
-    final String? channelId =
-        (index >= 0 &&
-            index < tabEntries.length &&
-            tabEntries[index].type == HomeTabType.curated)
-        ? tabEntries[index].channelId
-        : null;
-    BiliFeedRequestScheduler.instance.setForegroundChannel(channelId);
+    BiliFeedRequestScheduler.instance.setForegroundChannel(
+      _resolveForegroundChannelId(index),
+    );
+  }
+
+  Set<String> _collectCuratedChannelIds(List<HomeTabEntry> entries) {
+    final ids = <String>{};
+    for (final e in entries) {
+      if (e.type != HomeTabType.curated) continue;
+      if (e.channelId != null) ids.add(e.channelId!);
+      ids.addAll(e.subChannelIds);
+    }
+    return ids;
   }
 
   void _onTabChanged() {
@@ -237,14 +315,13 @@ class HomeController extends GetxController
       newIndex = max(0, newEntries.indexWhere((e) => e.type == HomeTabType.rcmd));
     }
 
-    final oldCuratedIds = <String>{
-      for (final e in tabEntries)
-        if (e.type == HomeTabType.curated && e.channelId != null) e.channelId!,
-    };
-    final newCuratedIds = <String>{
+    final oldCuratedIds = _collectCuratedChannelIds(tabEntries);
+    final newCuratedIds = _collectCuratedChannelIds(newEntries);
+    final validGroupIds = <String>{
       for (final e in newEntries)
-        if (e.type == HomeTabType.curated && e.channelId != null) e.channelId!,
+        if (e.groupId != null) e.groupId!,
     };
+    activeSubChannelByGroupId.removeWhere((gid, _) => !validGroupIds.contains(gid));
     for (final id in oldCuratedIds) {
       if (!newCuratedIds.contains(id)) {
         BiliFeedRequestScheduler.instance.cancelChannel(id);
@@ -253,7 +330,7 @@ class HomeController extends GetxController
     }
     // 兼顾此前在设置/频道管理页中被关闭或删除但尚未在 tabEntries 卸载前清理的频道
     for (final ch in BiliFeedStorage.getChannels()) {
-      if (!ch.enabled && !newCuratedIds.contains(ch.id)) {
+      if (!newCuratedIds.contains(ch.id)) {
         BiliFeedRequestScheduler.instance.cancelChannel(ch.id);
         _pendingRemovedChannelIds.add(ch.id);
       }
@@ -283,11 +360,7 @@ class HomeController extends GetxController
     _pendingRemovedChannelIds.clear();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (isClosed) return;
-      final activeCuratedIds = <String>{
-        for (final e in tabEntries)
-          if (e.type == HomeTabType.curated && e.channelId != null)
-            e.channelId!,
-      };
+      final activeCuratedIds = _collectCuratedChannelIds(tabEntries);
       for (final id in candidateIds) {
         if (activeCuratedIds.contains(id)) continue;
         BiliFeedRequestScheduler.instance.cancelChannel(id);
@@ -331,12 +404,24 @@ class HomeController extends GetxController
       }
     }
 
-    final targetKey = 'curated_$channelId';
+    final channel = BiliFeedStorage.getChannel(channelId);
+    if (channel == null || !channel.enabled) {
+      return CuratedChannelJumpResult.channelDisabled;
+    }
+    final group = channel.groupId != null
+        ? BiliFeedStorage.getGroup(channel.groupId!)
+        : null;
+    if (group != null && !group.enabled) {
+      return CuratedChannelJumpResult.channelDisabled;
+    }
+    if (group != null) {
+      activeSubChannelByGroupId[group.id] = channelId;
+    }
+    final targetKey = group != null
+        ? 'curated_group_${group.id}'
+        : 'curated_$channelId';
+
     if (BiliRouteHistoryObserver.instance.isCoveredByPageRoute) {
-      final channel = BiliFeedStorage.getChannel(channelId);
-      if (channel == null || !channel.enabled) {
-        return CuratedChannelJumpResult.channelDisabled;
-      }
       if (mainCtr != null) {
         if (mainCtr.selectedIndex.value != homeNavIdx) {
           mainCtr.setIndex(homeNavIdx, animate: false);
@@ -349,12 +434,12 @@ class HomeController extends GetxController
     }
 
     int targetIdx = tabEntries.indexWhere(
-      (e) => e.type == HomeTabType.curated && e.channelId == channelId,
+      (e) => e.type == HomeTabType.curated && e.containsChannel(channelId),
     );
     if (targetIdx < 0) {
       reloadTabs(targetEntryKey: targetKey);
       targetIdx = tabEntries.indexWhere(
-        (e) => e.type == HomeTabType.curated && e.channelId == channelId,
+        (e) => e.type == HomeTabType.curated && e.containsChannel(channelId),
       );
       if (targetIdx < 0) {
         return CuratedChannelJumpResult.channelDisabled;
@@ -374,8 +459,10 @@ class HomeController extends GetxController
       // _jumpToPage(targetIdx) 真正 0ms 瞬切，避免 `tabController.index = targetIdx` 触发
       // Flutter TabBarView._warpToCurrentIndex() 的 300ms 补动画与子页换位闪烁。
       reloadTabs(targetEntryKey: targetKey);
-    } else if (activeTabIndex.value != targetIdx) {
-      activeTabIndex.value = targetIdx;
+    } else {
+      if (activeTabIndex.value != targetIdx) {
+        activeTabIndex.value = targetIdx;
+      }
       _syncForegroundCuratedChannel(targetIdx);
     }
     return CuratedChannelJumpResult.success;

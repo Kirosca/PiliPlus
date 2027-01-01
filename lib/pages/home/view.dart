@@ -98,6 +98,10 @@ class _HomePageState extends CommonPageState<HomePage>
             Expanded(
               child: onBuild(
                 tabBarView(
+                  // Tab 增删/排序/分组变更触发 tabsRevision 递增时整棵重建 TabBarView，
+                  // 避免旧 _keepAliveBucket 中处于 DETACHED 态的页面与新下标页面共享同一
+                  // controller.refreshKey 触发 Duplicate GlobalKey 异常及后续僵尸 State。
+                  key: ValueKey('home_tab_view_${_homeController.tabsRevision.value}'),
                   controller: _homeController.tabController,
                   children: _homeController.tabEntries
                       .map(

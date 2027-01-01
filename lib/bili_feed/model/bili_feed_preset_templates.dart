@@ -1,4 +1,5 @@
 import 'package:PiliPlus/bili_feed/model/bili_feed_channel.dart';
+import 'package:PiliPlus/bili_feed/model/bili_feed_group.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
 import 'package:PiliPlus/models/common/search/video_search_type.dart';
 import 'package:PiliPlus/pages/search_panel/video/widgets/video_search_filter_sheet.dart';
@@ -12,6 +13,9 @@ enum BiliFeedPresetCategory {
 
   final String label;
   const BiliFeedPresetCategory(this.label);
+
+  /// 分类一键添加为一级分组时的默认两字名称（知识 / 深度 / 国风 / 生活）
+  String get shortGroupName => label.length >= 2 ? label.substring(0, 2) : label;
 }
 
 /// 选推预设频道模板定义
@@ -58,10 +62,12 @@ class BiliFeedPresetTemplate {
   BiliFeedChannel buildChannel({
     required String id,
     required int order,
+    String? nameOverride,
+    String? groupId,
   }) {
     return BiliFeedChannel(
       id: id,
-      name: name,
+      name: nameOverride ?? name,
       enabled: true,
       order: order,
       useFilterSyntax: true,
@@ -74,6 +80,7 @@ class BiliFeedPresetTemplate {
           : durationType.name,
       minDurationMinutes: minDurationMinutes,
       zoneTypeName: zoneType == VideoZoneType.all ? null : zoneType.name,
+      groupId: groupId,
     );
   }
 
@@ -89,6 +96,64 @@ class BiliFeedPresetTemplate {
         ),
     ];
   }
+}
+
+/// 将指定预设分类下的全部模板一键新建为独立频道副本，并聚合成一个新的两字一级分组
+/// （如 `知识`、`深度`、`国风`、`生活`；重名分组与重名频道均自动追加数字后缀）。
+Future<({BiliFeedGroup group, List<BiliFeedChannel> addedChannels})>
+addPresetCategoryAsGroup(BiliFeedPresetCategory category) async {
+  final categoryTemplates = biliFeedPresetTemplates
+      .where((t) => t.category == category)
+      .toList(growable: false);
+  final existingChannels = BiliFeedStorage.getChannels();
+  final existingGroups = BiliFeedStorage.getGroups();
+
+  final groupName = BiliFeedGroup.uniqueNameWithSuffix(
+    category.shortGroupName,
+    existingGroups.map((g) => g.name),
+  );
+  final newGroup = BiliFeedGroup(
+    id: BiliFeedGroup.generateId(),
+    name: groupName,
+    enabled: true,
+    order: BiliFeedStorage.nextTopLevelOrder(existingChannels, existingGroups),
+  );
+
+  final usedChannelNames = existingChannels.map((c) => c.name).toSet();
+  final usedChannelIds = existingChannels.map((c) => c.id).toSet();
+  var ts = DateTime.now().millisecondsSinceEpoch;
+  final addedChannels = <BiliFeedChannel>[];
+
+  for (int i = 0; i < categoryTemplates.length; i++) {
+    final tpl = categoryTemplates[i];
+    while (!usedChannelIds.add('${ts}_${tpl.id}')) {
+      ts++;
+    }
+    final chId = '${ts}_${tpl.id}';
+    final chName = BiliFeedGroup.uniqueNameWithSuffix(
+      tpl.name,
+      usedChannelNames,
+    );
+    usedChannelNames.add(chName);
+
+    final ch = tpl.buildChannel(
+      id: chId,
+      order: i,
+      nameOverride: chName,
+      groupId: newGroup.id,
+    );
+    final rules = tpl.buildRules(chId);
+    await BiliFeedStorage.saveRules(rules, channelId: chId);
+    addedChannels.add(ch);
+  }
+
+  final allChannels = [...existingChannels, ...addedChannels];
+  final allGroups = [...existingGroups, newGroup];
+  await BiliFeedStorage.saveChannelsAndGroups(
+    channels: allChannels,
+    groups: allGroups,
+  );
+  return (group: newGroup, addedChannels: addedChannels);
 }
 
 /// 内置 17 套开箱即用的高质量选推预设频道模板
@@ -314,7 +379,7 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     keywords: [
       '猫咪 | #喵星人',
       '狗狗 | #汪星人',
-      '萌宠日常 | #萌宠日常',
+      '萌宠 | #萌宠',
     ],
     zoneType: VideoZoneType.animal,
   ),

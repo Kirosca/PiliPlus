@@ -54,20 +54,33 @@ enum HomeTabType implements EnumWithLabel {
   };
 }
 
-/// 首页顶部 Tab 栏的运行时条目（支持将 `HomeTabType.curated` 展开为多个自定义选推频道）
+/// 首页顶部 Tab 栏的运行时条目（支持将 `HomeTabType.curated` 展开为独立频道或一级分组）
 class HomeTabEntry {
   final HomeTabType type;
   final String label;
   final String? channelId;
+  final String? groupId;
+  final List<String> subChannelIds;
   final ScrollOrRefreshMixin Function() ctr;
   final Widget Function() pageBuilder;
 
-  String get entryKey => channelId != null ? 'curated_$channelId' : type.name;
+  bool get isCuratedGroup => groupId != null;
+
+  bool containsChannel(String id) =>
+      channelId == id || subChannelIds.contains(id);
+
+  String get entryKey => groupId != null
+      ? 'curated_group_$groupId'
+      : channelId != null
+      ? 'curated_$channelId'
+      : type.name;
 
   const HomeTabEntry({
     required this.type,
     required this.label,
     this.channelId,
+    this.groupId,
+    this.subChannelIds = const <String>[],
     required this.ctr,
     required this.pageBuilder,
   });

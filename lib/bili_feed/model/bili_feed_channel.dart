@@ -116,6 +116,9 @@ class BiliFeedChannel {
   /// 频道类型枚举名（对应 [BiliFeedChannelType.name]，缺省为 `keyword`）
   String? channelTypeName;
 
+  /// 所属一级分组 ID（`null` 表示独立一级频道）
+  String? groupId;
+
   BiliFeedChannel({
     required this.id,
     required this.name,
@@ -131,6 +134,7 @@ class BiliFeedChannel {
     this.zoneTypeName,
     this.sortOrderName,
     this.channelTypeName,
+    this.groupId,
   });
 
   /// 解析频道类型枚举名（缺省或非法值回退为 [BiliFeedChannelType.keyword]）
@@ -384,6 +388,7 @@ class BiliFeedChannel {
     Object? zoneTypeName = _unset,
     Object? sortOrderName = _unset,
     Object? channelTypeName = _unset,
+    Object? groupId = _unset,
     bool clearSearchFilter = false,
     bool clearSortOrder = false,
   }) {
@@ -436,6 +441,7 @@ class BiliFeedChannel {
       channelTypeName: identical(channelTypeName, _unset)
           ? this.channelTypeName
           : channelTypeName as String?,
+      groupId: identical(groupId, _unset) ? this.groupId : groupId as String?,
     );
   }
 
@@ -457,6 +463,8 @@ class BiliFeedChannel {
     if (!isUpSpaceChannel && sortOrderName != null)
       'sortOrderName': sortOrderName,
     if (isUpSpaceChannel) 'channelTypeName': BiliFeedChannelType.upSpace.name,
+    if (groupId != null && groupId!.trim().isNotEmpty)
+      'groupId': groupId!.trim(),
   };
 
   factory BiliFeedChannel.fromJson(Map<String, dynamic> json) =>
@@ -477,6 +485,7 @@ class BiliFeedChannel {
         zoneTypeName: _parseEnumName(json['zoneTypeName']),
         sortOrderName: _parseEnumName(json['sortOrderName']),
         channelTypeName: _parseEnumName(json['channelTypeName']),
+        groupId: _parseNonEmptyString(json['groupId']),
       );
 
   static int _graphemeWidthUnits(String grapheme) {

@@ -25,13 +25,21 @@ import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 选推信息流页面（挂载于首页「选推」Tab，支持按 [channelId] 实例化多个独立频道）
+/// 选推信息流页面（挂载于首页「选推」Tab，支持按 [channelId] 实例化多个独立频道或嵌套在一级分组页中）
 class BiliFeedPage extends StatefulWidget {
   final String channelId;
+
+  /// 若嵌套在 [BiliFeedGroupPage] 中，标识所属一级分组 ID；独立频道时为 `null`
+  final String? groupId;
+
+  /// 可选外部共享的悬浮显隐通知器（供一级分组页顶部通栏二级栏与左下角胶囊同步显隐）
+  final ValueNotifier<bool>? sharedFloatingBarNotifier;
 
   const BiliFeedPage({
     super.key,
     this.channelId = BiliFeedStorage.defaultChannelId,
+    this.groupId,
+    this.sharedFloatingBarNotifier,
   });
 
   @override
@@ -71,14 +79,20 @@ class _BiliFeedPageState extends State<BiliFeedPage>
   );
 
   bool _shouldKeepAlive = true;
+  bool _isActive = true;
   int _latestDisplayCount = 0;
   int _lastAutoLoadDisplayCount = -1;
   int _consecutiveZeroGrowthAutoLoads = 0;
   Worker? _tabIndexWorker;
   Worker? _tabsRevWorker;
+  Worker? _subChannelWorker;
   Worker? _capsuleRefreshingWorker;
   Timer? _activeLoadDebounceTimer;
-  final ValueNotifier<bool> _showFloatingBar = ValueNotifier<bool>(true);
+  ValueNotifier<bool>? _ownedFloatingBar;
+
+  ValueNotifier<bool> get _showFloatingBar =>
+      widget.sharedFloatingBarNotifier ??
+      (_ownedFloatingBar ??= ValueNotifier<bool>(true));
 
   final GlobalKey _refreshBtnKey = GlobalKey();
   Timer? _longPressDelayTimer;
@@ -100,6 +114,12 @@ class _BiliFeedPageState extends State<BiliFeedPage>
       final homeCtr = Get.find<HomeController>();
       _tabIndexWorker = ever(homeCtr.activeTabIndex, (_) => _syncKeepAlive());
       _tabsRevWorker = ever(homeCtr.tabsRevision, (_) => _syncKeepAlive());
+      if (widget.groupId != null) {
+        _subChannelWorker = ever<Map<String, String>>(
+          homeCtr.activeSubChannelByGroupId,
+          (_) => _syncKeepAlive(),
+        );
+      }
     }
     _capsuleRefreshingWorker = ever<bool>(
       controller.isCapsuleRefreshing,
@@ -113,11 +133,20 @@ class _BiliFeedPageState extends State<BiliFeedPage>
   bool _isCurrentActiveTab() {
     if (!Get.isRegistered<HomeController>()) return true;
     final homeCtr = Get.find<HomeController>();
-    final myIdx = homeCtr.tabEntries.indexWhere(
-      (e) => e.channelId == widget.channelId,
-    );
-    if (myIdx < 0) return false;
-    return myIdx == homeCtr.activeTabIndex.value;
+    final activeIdx = homeCtr.activeTabIndex.value;
+    if (activeIdx < 0 || activeIdx >= homeCtr.tabEntries.length) return false;
+    final activeEntry = homeCtr.tabEntries[activeIdx];
+    final gid = widget.groupId;
+    if (gid != null) {
+      if (activeEntry.groupId != gid) return false;
+      final activeSubId =
+          homeCtr.activeSubChannelByGroupId[gid] ??
+          (activeEntry.subChannelIds.isNotEmpty
+              ? activeEntry.subChannelIds.first
+              : null);
+      return activeSubId == widget.channelId;
+    }
+    return activeEntry.channelId == widget.channelId;
   }
 
   void _resetAutoLoadGuard() {
@@ -172,7 +201,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
       } else if (controller.items.isNotEmpty &&
           controller.hasMore.value &&
           !controller.isLoading &&
-          controller.scrollController.hasClients &&
+          controller.scrollController.positions.length == 1 &&
           controller.scrollController.position.extentAfter <= 300) {
         _resetAutoLoadGuard();
         _activeLoadDebounceTimer?.cancel();
@@ -185,7 +214,7 @@ class _BiliFeedPageState extends State<BiliFeedPage>
               controller.isLoading) {
             return;
           }
-          if (controller.scrollController.hasClients &&
+          if (controller.scrollController.positions.length == 1 &&
               controller.scrollController.position.extentAfter <= 300) {
             controller.onLoadMore();
           }
@@ -201,6 +230,23 @@ class _BiliFeedPageState extends State<BiliFeedPage>
   bool _computeShouldKeepAlive() {
     if (!Get.isRegistered<HomeController>()) return true;
     final homeCtr = Get.find<HomeController>();
+    final gid = widget.groupId;
+    if (gid != null) {
+      final groupIdx = homeCtr.tabEntries.indexWhere((e) => e.groupId == gid);
+      if (groupIdx < 0) return false;
+      if ((groupIdx - homeCtr.activeTabIndex.value).abs() > _keepAliveRadius) {
+        return false;
+      }
+      final subIds = homeCtr.tabEntries[groupIdx].subChannelIds;
+      final mySubIdx = subIds.indexOf(widget.channelId);
+      if (mySubIdx < 0) return false;
+      final activeSubId =
+          homeCtr.activeSubChannelByGroupId[gid] ??
+          (subIds.isNotEmpty ? subIds.first : null);
+      final activeSubIdx = activeSubId != null ? subIds.indexOf(activeSubId) : 0;
+      final safeActiveSubIdx = activeSubIdx < 0 ? 0 : activeSubIdx;
+      return (mySubIdx - safeActiveSubIdx).abs() <= _keepAliveRadius;
+    }
     final myIdx = homeCtr.tabEntries.indexWhere(
       (e) => e.channelId == widget.channelId,
     );
@@ -208,7 +254,20 @@ class _BiliFeedPageState extends State<BiliFeedPage>
     return (myIdx - homeCtr.activeTabIndex.value).abs() <= _keepAliveRadius;
   }
 
+  @override
+  void activate() {
+    super.activate();
+    _isActive = true;
+  }
+
+  @override
+  void deactivate() {
+    _isActive = false;
+    super.deactivate();
+  }
+
   void _syncKeepAlive() {
+    if (!mounted || !_isActive) return;
     final next = _computeShouldKeepAlive();
     if (next != _shouldKeepAlive) {
       _shouldKeepAlive = next;
@@ -226,7 +285,8 @@ class _BiliFeedPageState extends State<BiliFeedPage>
     _capsuleRefreshingWorker?.dispose();
     _tabIndexWorker?.dispose();
     _tabsRevWorker?.dispose();
-    _showFloatingBar.dispose();
+    _subChannelWorker?.dispose();
+    _ownedFloatingBar?.dispose();
     // 离开保活窗口被释放时同步回收对应频道控制器，控制无限频道场景下的内存占用
     if (!_shouldKeepAlive &&
         Get.isRegistered<BiliFeedController>(tag: _controllerTag)) {

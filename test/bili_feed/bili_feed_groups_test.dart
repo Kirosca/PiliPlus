@@ -1,0 +1,331 @@
+import 'dart:io';
+
+import 'package:PiliPlus/bili_feed/model/bili_feed_channel.dart';
+import 'package:PiliPlus/bili_feed/model/bili_feed_group.dart';
+import 'package:PiliPlus/bili_feed/model/bili_feed_preset_templates.dart';
+import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
+import 'package:PiliPlus/utils/storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_ce/hive.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late Directory tempDir;
+
+  setUpAll(() async {
+    tempDir = await Directory.systemTemp.createTemp('bili_feed_groups_test_');
+    Hive.init(tempDir.path);
+    GStorage.setting = await Hive.openBox('setting');
+    GStorage.localCache = await Hive.openBox('localCache');
+  });
+
+  setUp(() async {
+    await GStorage.setting.clear().timeout(const Duration(seconds: 2));
+    await GStorage.localCache.clear().timeout(const Duration(seconds: 2));
+  });
+
+  tearDownAll(() async {
+    try {
+      await Hive.close().timeout(const Duration(seconds: 2));
+    } catch (_) {}
+    try {
+      if (tempDir.existsSync()) {
+        tempDir.deleteSync(recursive: true);
+      }
+    } catch (_) {}
+  });
+
+  group('BiliFeedGroup 模型与命名工具', () {
+    test('序列化往返与名称规范化截断正确', () {
+      final group = BiliFeedGroup(
+        id: 'grp_1',
+        name: '知识视野超长名',
+        enabled: false,
+        order: 3,
+      );
+      final json = group.toJson();
+      final restored = BiliFeedGroup.fromJson(json);
+      expect(restored.id, 'grp_1');
+      expect(restored.name, '知识视');
+      expect(restored.enabled, isFalse);
+      expect(restored.order, 3);
+      expect(BiliFeedChannel.isNameWithinLimit(restored.name), isTrue);
+    });
+
+    test('uniqueNameWithSuffix 在 6 半角单位限制内安全加序号', () {
+      expect(
+        BiliFeedGroup.uniqueNameWithSuffix('知识', const <String>[]),
+        '知识',
+      );
+      expect(
+        BiliFeedGroup.uniqueNameWithSuffix('知识', const ['知识']),
+        '知识2',
+      );
+      expect(
+        BiliFeedGroup.uniqueNameWithSuffix('知识', const ['知识', '知识2']),
+        '知识3',
+      );
+      // 3 个汉字（6 半角单位）加数字后缀时自动截断 1 个汉字再拼后缀，仍满足 ≤ 6 单位
+      final suffixed = BiliFeedGroup.uniqueNameWithSuffix(
+        '大师课',
+        const ['大师课'],
+      );
+      expect(suffixed, '大师2');
+      expect(BiliFeedChannel.isNameWithinLimit(suffixed), isTrue);
+    });
+
+    test('预设模板 4 个分类两字默认分组名严格取前两字', () {
+      expect(BiliFeedPresetCategory.knowledgeVision.shortGroupName, '知识');
+      expect(BiliFeedPresetCategory.deepHumanities.shortGroupName, '深度');
+      expect(BiliFeedPresetCategory.guofeng.shortGroupName, '国风');
+      expect(BiliFeedPresetCategory.lifeHealing.shortGroupName, '生活');
+    });
+  });
+
+  group('预设模板分类一键添加为一级分组', () {
+    test('连续两次一键添加国风雅韵，分别创建独立分组「国风」「国风2」及独立频道副本', () async {
+      final first = await addPresetCategoryAsGroup(
+        BiliFeedPresetCategory.guofeng,
+      );
+      expect(first.group.name, '国风');
+      expect(first.addedChannels.length, 4);
+      expect(
+        first.addedChannels.map((c) => c.name).toList(),
+        ['国学', '非遗', '文博', '国乐'],
+      );
+      for (final ch in first.addedChannels) {
+        expect(ch.groupId, first.group.id);
+        expect(BiliFeedStorage.getRules(channelId: ch.id), isNotEmpty);
+      }
+
+      final second = await addPresetCategoryAsGroup(
+        BiliFeedPresetCategory.guofeng,
+      );
+      expect(second.group.name, '国风2');
+      expect(second.group.id, isNot(first.group.id));
+      expect(second.addedChannels.length, 4);
+      expect(
+        second.addedChannels.map((c) => c.name).toList(),
+        ['国学2', '非遗2', '文博2', '国乐2'],
+      );
+
+      final topItems = BiliFeedStorage.getTopLevelEntries();
+      final groupItems = topItems.whereType<BiliFeedGroupItem>().toList();
+      expect(groupItems.length, 2);
+      expect(groupItems[0].group.name, '国风');
+      expect(groupItems[0].channels.length, 4);
+      expect(groupItems[1].group.name, '国风2');
+      expect(groupItems[1].channels.length, 4);
+    });
+  });
+
+  group('BiliFeedGroupOps 拖拽合并、移出、解散与多选跨组迁入', () {
+    test('两独立频道合并、独立加入分组、移出至 1 频道保留分组、移出至 0 频道自动解散', () async {
+      final chA = BiliFeedChannel(id: 'a', name: '科普', order: 0);
+      final chB = BiliFeedChannel(id: 'b', name: 'AI', order: 1);
+      final chC = BiliFeedChannel(id: 'c', name: '财经', order: 2);
+      await BiliFeedStorage.saveChannelsAndGroups(
+        channels: [chA, chB, chC],
+        groups: const <BiliFeedGroup>[],
+      );
+
+      // 1. 合并 A 到 B -> 创建「知识」分组，位置在 B 原先处
+      final merged = BiliFeedGroupOps.mergeTwoStandalone(
+        currentTopItems: BiliFeedStorage.getTopLevelEntries(),
+        draggedChannelId: 'a',
+        targetChannelId: 'b',
+        groupName: '知识',
+      );
+      await BiliFeedStorage.saveTopLevelItems(merged.topItems);
+
+      var top = BiliFeedStorage.getTopLevelEntries();
+      expect(top.length, 2);
+      expect(top[0], isA<BiliFeedGroupItem>());
+      final gItem = top[0] as BiliFeedGroupItem;
+      expect(gItem.group.name, '知识');
+      expect(gItem.channels.map((c) => c.id).toList(), ['b', 'a']);
+      expect((top[1] as BiliFeedStandaloneItem).channel.id, 'c');
+
+      // 2. 将独立频道 C 拖入已有分组「知识」
+      final added = BiliFeedGroupOps.addStandaloneToGroup(
+        currentTopItems: top,
+        draggedChannelId: 'c',
+        targetGroupId: merged.group.id,
+      );
+      await BiliFeedStorage.saveTopLevelItems(added);
+      top = BiliFeedStorage.getTopLevelEntries();
+      expect(top.length, 1);
+      expect(
+        (top[0] as BiliFeedGroupItem).channels.map((c) => c.id).toList(),
+        ['b', 'a', 'c'],
+      );
+
+      // 3. 移出 A 与 C -> 仅剩 B（1 个频道）时仍保留分组「知识」
+      var afterRemove = BiliFeedGroupOps.removeChannelFromGroup(
+        currentTopItems: top,
+        channelId: 'a',
+      );
+      afterRemove = BiliFeedGroupOps.removeChannelFromGroup(
+        currentTopItems: afterRemove,
+        channelId: 'c',
+      );
+      await BiliFeedStorage.saveTopLevelItems(afterRemove);
+      top = BiliFeedStorage.getTopLevelEntries();
+      expect(top.whereType<BiliFeedGroupItem>().length, 1);
+      expect(
+        top.whereType<BiliFeedGroupItem>().first.channels.map((c) => c.id),
+        ['b'],
+      );
+
+      // 4. 移出最后一个频道 B -> 0 频道时分组自动解散
+      final afterRemoveLast = BiliFeedGroupOps.removeChannelFromGroup(
+        currentTopItems: top,
+        channelId: 'b',
+      );
+      await BiliFeedStorage.saveTopLevelItems(afterRemoveLast);
+      expect(BiliFeedStorage.getGroups(), isEmpty);
+      expect(BiliFeedStorage.getChannels().every((c) => c.groupId == null), isTrue);
+    });
+
+    test('一屏多选合并支持跨组直接迁入，并在源分组被掏空时自动解散', () async {
+      final g1 = BiliFeedGroup(id: 'g1', name: '知识', order: 0);
+      final g2 = BiliFeedGroup(id: 'g2', name: '国风', order: 1);
+      final ch1 = BiliFeedChannel(id: 'c1', name: '科普', order: 0, groupId: 'g1');
+      final ch2 = BiliFeedChannel(id: 'c2', name: '国学', order: 0, groupId: 'g2');
+      final ch3 = BiliFeedChannel(id: 'c3', name: '美食', order: 2);
+
+      await BiliFeedStorage.saveChannelsAndGroups(
+        channels: [ch1, ch2, ch3],
+        groups: [g1, g2],
+      );
+
+      // 将 g2 里的 ch2 与独立 ch3 一并选入 g1，同时保留 g1 的 ch1
+      final result = BiliFeedGroupOps.applyMultiSelectMerge(
+        currentTopItems: BiliFeedStorage.getTopLevelEntries(),
+        selectedChannelIds: const {'c1', 'c2', 'c3'},
+        targetGroupId: 'g1',
+      );
+      await BiliFeedStorage.saveTopLevelItems(result.topItems);
+
+      // g2 因唯一成员 c2 迁出而自动解散；g1 现含 3 个频道
+      final groups = BiliFeedStorage.getGroups();
+      expect(groups.length, 1);
+      expect(groups.first.id, 'g1');
+      final g1Members = BiliFeedStorage.getTopLevelEntries()
+          .whereType<BiliFeedGroupItem>()
+          .first
+          .channels;
+      expect(g1Members.map((c) => c.id).toList(), ['c1', 'c2', 'c3']);
+    });
+
+    test('分组总开关独立于子频道开关且解散分组原地恢复独立', () async {
+      final g = BiliFeedGroup(id: 'g1', name: '深度', enabled: false, order: 0);
+      final ch1 = BiliFeedChannel(
+        id: 'c1',
+        name: '影评',
+        enabled: true,
+        order: 0,
+        groupId: 'g1',
+      );
+      final ch2 = BiliFeedChannel(
+        id: 'c2',
+        name: '历史',
+        enabled: false,
+        order: 1,
+        groupId: 'g1',
+      );
+      await BiliFeedStorage.saveChannelsAndGroups(
+        channels: [ch1, ch2],
+        groups: [g],
+      );
+
+      final loadedGroup = BiliFeedStorage.getGroup('g1')!;
+      expect(loadedGroup.enabled, isFalse);
+      expect(BiliFeedStorage.getChannel('c1')!.enabled, isTrue);
+      expect(BiliFeedStorage.getChannel('c2')!.enabled, isFalse);
+
+      // 解散分组后两个频道均保留原开关并变为独立
+      final dissolved = BiliFeedGroupOps.dissolveGroup(
+        currentTopItems: BiliFeedStorage.getTopLevelEntries(),
+        groupId: 'g1',
+      );
+      await BiliFeedStorage.saveTopLevelItems(dissolved);
+      expect(BiliFeedStorage.getGroups(), isEmpty);
+      expect(BiliFeedStorage.getChannel('c1')!.groupId, isNull);
+      expect(BiliFeedStorage.getChannel('c1')!.enabled, isTrue);
+      expect(BiliFeedStorage.getChannel('c2')!.enabled, isFalse);
+    });
+  });
+
+  group('全频道含分组导出/导入往返与向下兼容', () {
+    test('V2 Bundle 完整保留分组、顶层混排顺序与总开关，旧版数组格式清空分组兼容导入', () async {
+      final chStandalone = BiliFeedChannel(id: 's1', name: '选推', order: 0);
+      final g = BiliFeedGroup(id: 'g1', name: '国风', enabled: false, order: 1);
+      final chSub1 = BiliFeedChannel(
+        id: 'sub1',
+        name: '国学',
+        order: 0,
+        groupId: 'g1',
+      );
+      final chSub2 = BiliFeedChannel(
+        id: 'sub2',
+        name: '非遗',
+        order: 1,
+        groupId: 'g1',
+      );
+      await BiliFeedStorage.saveRules(
+        [BiliFeedRule(id: 'r1', keyword: '国学')],
+        channelId: 'sub1',
+      );
+      await BiliFeedStorage.saveChannelsAndGroups(
+        channels: [chStandalone, chSub1, chSub2],
+        groups: [g],
+      );
+
+      final bundle = BiliFeedStorage.exportAllChannelsBundle();
+      expect(bundle['version'], 2);
+      expect((bundle['groups'] as List).length, 1);
+
+      // 清空后重新导入 V2 Bundle
+      await GStorage.setting.clear();
+      await BiliFeedStorage.importAllChannelsData(bundle);
+
+      final restoredTop = BiliFeedStorage.getTopLevelEntries();
+      expect(restoredTop.length, 2);
+      expect((restoredTop[0] as BiliFeedStandaloneItem).channel.id, 's1');
+      final restoredGroup = restoredTop[1] as BiliFeedGroupItem;
+      expect(restoredGroup.group.name, '国风');
+      expect(restoredGroup.group.enabled, isFalse);
+      expect(restoredGroup.channels.map((c) => c.id).toList(), ['sub1', 'sub2']);
+
+      // 再导入旧版纯数组格式（无 groups 字段）：应清空旧分组并剥离悬空 groupId
+      final legacyList = BiliFeedStorage.exportAllChannelsData();
+      await BiliFeedStorage.importAllChannelsData(legacyList);
+      expect(BiliFeedStorage.getGroups(), isEmpty);
+      expect(
+        BiliFeedStorage.getChannels().every((c) => c.groupId == null),
+        isTrue,
+      );
+    });
+
+    test('单频道导入始终清除原 groupId 并作为独立频道追加', () async {
+      final g = BiliFeedGroup(id: 'g1', name: '知识', order: 0);
+      final ch = BiliFeedChannel(
+        id: 'sub1',
+        name: '科普',
+        order: 0,
+        groupId: 'g1',
+      );
+      await BiliFeedStorage.saveChannelsAndGroups(channels: [ch], groups: [g]);
+
+      final singlePkg = BiliFeedStorage.exportSingleChannelPackage(
+        'sub1',
+        channel: ch,
+        rules: [BiliFeedRule(id: 'r1', keyword: '科普')],
+      );
+      final imported = await BiliFeedStorage.importSingleChannelAsNew(singlePkg);
+      expect(imported.groupId, isNull);
+    });
+  });
+}

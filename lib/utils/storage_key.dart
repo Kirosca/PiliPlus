@@ -265,6 +265,7 @@ abstract final class SettingBoxKey {
       liveCdnUrl = 'liveCdnUrl',
       saveReply = 'saveReply',
       curatedFeedChannels = 'curatedFeedChannels',
+      curatedFeedGroups = 'curatedFeedGroups',
       curatedFeedRules = 'curatedFeedRules',
       curatedFeedLastData = 'curatedFeedLastData',
       qualityBadgeSearch = 'qualityBadgeSearch',

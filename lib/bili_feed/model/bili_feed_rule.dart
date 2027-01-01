@@ -1,5 +1,6 @@
 import 'package:PiliPlus/bili_feed/core/bili_feed_cache_store.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_channel.dart';
+import 'package:PiliPlus/bili_feed/model/bili_feed_group.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_video_item.dart';
 import 'package:PiliPlus/models/common/search/video_search_type.dart';
 import 'package:PiliPlus/pages/search_panel/video/widgets/video_search_filter_sheet.dart';
@@ -220,6 +221,150 @@ class BiliFeedStorage {
   static Future<void> saveChannels(List<BiliFeedChannel> channels) async {
     final list = channels.map((c) => c.toJson()).toList();
     await GStorage.setting.put(SettingBoxKey.curatedFeedChannels, list);
+  }
+
+  /// 读取全部选推一级分组列表（按 `order` 升序）
+  static List<BiliFeedGroup> getGroups() {
+    try {
+      final raw = GStorage.setting.get(SettingBoxKey.curatedFeedGroups);
+      if (raw is List && raw.isNotEmpty) {
+        final groups =
+            raw
+                .whereType<Map>()
+                .map((e) => BiliFeedGroup.fromJson(Map<String, dynamic>.from(e)))
+                .toList()
+              ..sort((a, b) => a.order.compareTo(b.order));
+        return groups;
+      }
+    } catch (_) {}
+    return <BiliFeedGroup>[];
+  }
+
+  /// 读取指定一级分组配置
+  static BiliFeedGroup? getGroup(String groupId) {
+    for (final group in getGroups()) {
+      if (group.id == groupId) return group;
+    }
+    return null;
+  }
+
+  /// 持久化保存一级分组列表
+  static Future<void> saveGroups(List<BiliFeedGroup> groups) async {
+    final list = groups.map((g) => g.toJson()).toList();
+    await GStorage.setting.put(SettingBoxKey.curatedFeedGroups, list);
+  }
+
+  /// 根据当前频道与分组构建顶层有序列表（独立频道 + 含成员的分组文件夹，自动过滤 0 成员空组与悬空 groupId）
+  static List<BiliFeedTopLevelItem> buildTopLevelItems(
+    List<BiliFeedChannel> channels,
+    List<BiliFeedGroup> groups,
+  ) {
+    final groupById = <String, BiliFeedGroup>{
+      for (final g in groups) g.id: g,
+    };
+    final groupedChannels = <String, List<BiliFeedChannel>>{};
+    final standalone = <BiliFeedChannel>[];
+
+    for (final ch in channels) {
+      final gid = ch.groupId;
+      if (gid != null && groupById.containsKey(gid)) {
+        groupedChannels.putIfAbsent(gid, () => <BiliFeedChannel>[]).add(ch);
+      } else {
+        standalone.add(ch);
+      }
+    }
+
+    final indexed = <({int order, int tieBreaker, BiliFeedTopLevelItem item})>[];
+    int seq = 0;
+
+    for (final ch in standalone) {
+      indexed.add((
+        order: ch.order,
+        tieBreaker: seq++,
+        item: BiliFeedStandaloneItem(ch),
+      ));
+    }
+
+    for (final g in groups) {
+      final members = groupedChannels[g.id];
+      if (members == null || members.isEmpty) continue;
+      members.sort((a, b) => a.order.compareTo(b.order));
+      indexed.add((
+        order: g.order,
+        tieBreaker: seq++,
+        item: BiliFeedGroupItem(group: g, channels: members),
+      ));
+    }
+
+    indexed.sort((a, b) {
+      final cmp = a.order.compareTo(b.order);
+      return cmp != 0 ? cmp : a.tieBreaker.compareTo(b.tieBreaker);
+    });
+    return indexed.map((e) => e.item).toList();
+  }
+
+  /// 从持久化存储构建当前顶层有序条目列表
+  static List<BiliFeedTopLevelItem> getTopLevelEntries() =>
+      buildTopLevelItems(getChannels(), getGroups());
+
+  /// 计算追加新独立频道或新分组时应使用的顶层末尾 `order`
+  static int nextTopLevelOrder(
+    List<BiliFeedChannel> channels,
+    List<BiliFeedGroup> groups,
+  ) {
+    int maxOrder = -1;
+    final groupIds = groups.map((g) => g.id).toSet();
+    for (final ch in channels) {
+      if (ch.groupId == null || !groupIds.contains(ch.groupId)) {
+        if (ch.order > maxOrder) maxOrder = ch.order;
+      }
+    }
+    for (final g in groups) {
+      if (g.order > maxOrder) maxOrder = g.order;
+    }
+    return maxOrder + 1;
+  }
+
+  /// 按顶层有序条目统一重排顶层与组内 `order`，自动清理空分组与悬空 `groupId` 并原子落盘
+  static Future<({List<BiliFeedChannel> channels, List<BiliFeedGroup> groups})>
+  saveTopLevelItems(List<BiliFeedTopLevelItem> items) async {
+    final normalizedChannels = <BiliFeedChannel>[];
+    final normalizedGroups = <BiliFeedGroup>[];
+
+    int topOrder = 0;
+    for (final item in items) {
+      switch (item) {
+        case BiliFeedStandaloneItem(:final channel):
+          channel
+            ..groupId = null
+            ..order = topOrder++;
+          normalizedChannels.add(channel);
+        case BiliFeedGroupItem(:final group, :final channels):
+          if (channels.isEmpty) continue;
+          group.order = topOrder++;
+          normalizedGroups.add(group);
+          for (int i = 0; i < channels.length; i++) {
+            channels[i]
+              ..groupId = group.id
+              ..order = i;
+            normalizedChannels.add(channels[i]);
+          }
+      }
+    }
+
+    await saveGroups(normalizedGroups);
+    await saveChannels(normalizedChannels);
+    return (channels: normalizedChannels, groups: normalizedGroups);
+  }
+
+  /// 规范化保存全量频道与分组（清理 0 成员空组与悬空 `groupId` 并重排顶层及组内 `order`）
+  static Future<({List<BiliFeedChannel> channels, List<BiliFeedGroup> groups})>
+  saveChannelsAndGroups({
+    required List<BiliFeedChannel> channels,
+    required List<BiliFeedGroup> groups,
+  }) {
+    final topItems = buildTopLevelItems(channels, groups);
+    return saveTopLevelItems(topItems);
   }
 
   /// 更新指定频道的内容筛选配置（发布时间 / 内容时长 / 内容分区）并持久化
@@ -580,7 +725,7 @@ class BiliFeedStorage {
     } catch (_) {}
   }
 
-  /// 导出全频道打包配置（包含频道元数据及各自规则列表）
+  /// 导出全频道打包配置（包含频道元数据及各自规则列表；保持数组格式以兼容既有消费者）
   static List<Map<String, dynamic>> exportAllChannelsData() {
     final channels = getChannels();
     return channels.map((c) {
@@ -590,6 +735,16 @@ class BiliFeedStorage {
         'rules': rules.map((r) => r.toJson()).toList(),
       };
     }).toList();
+  }
+
+  /// 导出包含一级分组结构的全频道打包配置（`{version: 2, groups: [...], channels: [...]}`）
+  static Map<String, dynamic> exportAllChannelsBundle() {
+    final groups = getGroups();
+    return {
+      'version': 2,
+      'groups': groups.map((g) => g.toJson()).toList(),
+      'channels': exportAllChannelsData(),
+    };
   }
 
   /// 读取当前已持久化在 Hive 中的频道 ID 集合（不触发默认频道兜底写入）
@@ -615,10 +770,35 @@ class BiliFeedStorage {
     dynamic json,
   ) async {
     final List list;
+    final List<BiliFeedGroup> importedGroups = <BiliFeedGroup>[];
+    final Map<String, String> groupIdRemap = <String, String>{};
     if (json is List) {
       list = json;
     } else if (json is Map && json['channels'] is List) {
       list = json['channels'] as List;
+      if (json['groups'] is List) {
+        final seenGroupIds = <String>{};
+        for (final rawGroup in json['groups'] as List) {
+          if (rawGroup is! Map) continue;
+          var parsedGroup = BiliFeedGroup.fromJson(
+            Map<String, dynamic>.from(rawGroup),
+          );
+          final origId = parsedGroup.id.trim();
+          if (origId.isEmpty || !seenGroupIds.add(origId)) {
+            String nextGid;
+            do {
+              nextGid = BiliFeedGroup.generateId();
+            } while (!seenGroupIds.add(nextGid));
+            if (origId.isNotEmpty) {
+              groupIdRemap[origId] = nextGid;
+            }
+            parsedGroup = parsedGroup.copyWith(id: nextGid);
+          } else {
+            groupIdRemap[origId] = origId;
+          }
+          importedGroups.add(parsedGroup);
+        }
+      }
     } else {
       throw '数据格式错误，须为频道数组';
     }
@@ -659,7 +839,17 @@ class BiliFeedStorage {
       } else if (rawChId != channel.id) {
         channel = channel.copyWith(id: rawChId);
       }
-      channel.order = prepared.length;
+      if (importedGroups.isEmpty) {
+        channel
+          ..groupId = null
+          ..order = prepared.length;
+      } else {
+        final rawGid = channel.groupId?.trim();
+        final mappedGid = (rawGid != null && rawGid.isNotEmpty)
+            ? groupIdRemap[rawGid]
+            : null;
+        channel.groupId = mappedGid;
+      }
 
       if (channel.isUpSpaceChannel) {
         channel
@@ -725,7 +915,18 @@ class BiliFeedStorage {
       await saveRules(item.rules, channelId: item.channel.id);
     }
     final newChannels = prepared.map((e) => e.channel).toList();
-    await saveChannels(newChannels);
+    if (importedGroups.isNotEmpty) {
+      final saved = await saveChannelsAndGroups(
+        channels: newChannels,
+        groups: importedGroups,
+      );
+      newChannels
+        ..clear()
+        ..addAll(saved.channels);
+    } else {
+      await saveGroups(const <BiliFeedGroup>[]);
+      await saveChannels(newChannels);
+    }
 
     // 清理被全量导入移除的旧频道规则、Hive 缓存及独立磁盘缓存文件，防止孤儿数据累积
     final importedIds = newChannels.map((c) => c.id).toSet();
@@ -781,7 +982,8 @@ class BiliFeedStorage {
       newChannel = rawChannel.copyWith(
         id: nextChannelId,
         enabled: true,
-        order: existingChannels.length,
+        order: nextTopLevelOrder(existingChannels, getGroups()),
+        groupId: null,
       );
       if (newChannel.isUpSpaceChannel) {
         newChannel
