@@ -2751,17 +2751,20 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                 title: Text('已选 $selectedCount / ${channels.length}'),
                 actions: [
                   if (groups.isNotEmpty)
-                    IconButton(
-                      icon: Icon(
-                        _isAllGroupsExpanded
-                            ? Icons.unfold_less_rounded
-                            : Icons.unfold_more_rounded,
-                      ),
-                      tooltip: _isAllGroupsExpanded ? '收起全部分组' : '展开全部分组',
+                    TextButton(
                       onPressed: _toggleExpandAllGroups,
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        minimumSize: const Size(0, 36),
+                      ),
+                      child: Text(_isAllGroupsExpanded ? '全部收起' : '全部展开'),
                     ),
                   TextButton(
                     onPressed: _toggleSelectAllBatch,
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      minimumSize: const Size(0, 36),
+                    ),
                     child: Text(_isAllBatchSelected ? '取消全选' : '全选'),
                   ),
                   const SizedBox(width: 4),
@@ -4671,7 +4674,6 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
           fontSize: 11.5,
-          fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
           color: textColor,
           decoration: strikethrough ? TextDecoration.lineThrough : null,
         ),
