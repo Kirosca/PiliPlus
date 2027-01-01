@@ -79,6 +79,8 @@ if (-not $Device) {
     $Device = $onlineDevices[0]
 }
 
+Ensure-PlatformPatches 'android'
+
 $workDir = Resolve-AsciiWorkDir
 $runArgs = @('run', '-d', $Device)
 if ($Release) {

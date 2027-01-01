@@ -41,6 +41,8 @@ if (-not $hasVsCpp) {
     exit 1
 }
 
+Ensure-PlatformPatches 'windows'
+
 $workDir = Resolve-AsciiWorkDir
 
 # If an existing CMakeCache.txt was generated from a different source path (e.g. legacy non-ASCII path),

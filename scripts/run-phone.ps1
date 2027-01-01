@@ -188,6 +188,7 @@ if ($InstallRelease) {
 }
 
 Write-Host ''
+Ensure-PlatformPatches 'android'
 $workDir = Resolve-AsciiWorkDir
 $flutterArgs = @('run', '-d', $target)
 if ($Profile) {

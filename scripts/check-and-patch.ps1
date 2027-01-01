@@ -1,4 +1,4 @@
-﻿param(
+param(
     [ValidateSet('', 'android', 'windows', 'ios', 'macos', 'linux')]
     [string]$Platform = '',
     [string]$Env = '',
@@ -208,19 +208,6 @@ if ($env:ANDROID_HOME -and (Test-Path $env:ANDROID_HOME)) {
 
 # 6. 检查 / 应用框架与依赖补丁
 $patchScript = Join-Path $script:RepoRoot 'lib\scripts\patch.ps1'
-$pubCacheDir = if ($env:PUB_CACHE) { $env:PUB_CACHE } else { "$env:LOCALAPPDATA\Pub\Cache" }
-
-function Test-PatchApplied([string]$TargetDir, [string]$PatchFile) {
-    if (-not (Test-Path $TargetDir) -or -not (Test-Path $PatchFile)) { return $false }
-    $prevEap = $ErrorActionPreference
-    try {
-        $ErrorActionPreference = 'Continue'
-        & git -C $TargetDir apply --reverse --check --ignore-whitespace $PatchFile *> $null
-        return ($LASTEXITCODE -eq 0)
-    } finally {
-        $ErrorActionPreference = $prevEap
-    }
-}
 
 $patchMenuHint = switch ($Platform.ToLower()) {
     'android' { '.\scripts\dev-入口.ps1 选 [5]' }
@@ -257,14 +244,8 @@ if ($CheckOnly -or $SkipPatch) {
         }
     }
 
-    # 6b. 检查 material_ui 补丁（扫描所有 hosted 源目录）
-    $hostedRoot = Join-Path $pubCacheDir 'hosted'
-    $matDirs = @()
-    if (Test-Path $hostedRoot) {
-        $matDirs = @(Get-ChildItem $hostedRoot -Directory -ErrorAction SilentlyContinue | ForEach-Object {
-            Get-ChildItem $_.FullName -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'material_ui-*' }
-        })
-    }
+    # 6b. 检查 material_ui / cupertino_ui 补丁（扫描所有 hosted 源目录）
+    $matDirs = @(Get-PubHostedPackageDirs 'material_ui-*')
     if ($matDirs.Count -gt 0) {
         $matCommonProbe = Join-Path $script:RepoRoot 'lib\scripts\material\hero_controller.patch'
         $matPlatformProbe = switch ($Platform.ToLower()) {
@@ -287,6 +268,21 @@ if ($CheckOnly -or $SkipPatch) {
         Write-Host '[信息] 暂未找到 material_ui 缓存（运行 flutter pub get 或补丁初始化后生成）' -ForegroundColor Gray
     }
 
+    $cupDirs = @(Get-PubHostedPackageDirs 'cupertino_ui-*')
+    if ($cupDirs.Count -gt 0) {
+        $cupProbe = Join-Path $script:RepoRoot 'lib\scripts\cupertino\nav_bar.patch'
+        $cupOk = $true
+        foreach ($d in $cupDirs) {
+            if (-not (Test-PatchApplied $d.FullName $cupProbe)) { $cupOk = $false }
+        }
+        if ($cupOk) {
+            Write-Host "[正常] cupertino_ui 补丁已应用（$Platform）" -ForegroundColor Green
+        } else {
+            Write-Host "[提示] cupertino_ui 补丁未应用" -ForegroundColor Yellow
+            $missingPatches += "cupertino_ui 补丁（$Platform）"
+        }
+    }
+
     if ($missingPatches.Count -gt 0) {
         $missingText = $missingPatches -join '、'
         Write-Host "[提示] 缺失补丁：$missingText。请运行：$patchMenuHint 或 .\lib\scripts\patch.ps1 $Platform" -ForegroundColor Yellow
@@ -307,7 +303,8 @@ if ($CheckOnly -or $SkipPatch) {
             Set-Location $script:RepoRoot
         }
         if ($patchExit -eq 0) {
-            $fixed += "已应用 $Platform 平台补丁"
+            Clear-DartIncrementalCache
+            $fixed += "已应用 $Platform 平台补丁并清理 Dart 增量缓存"
             Write-Host "[正常] 补丁应用完成（$Platform）" -ForegroundColor Green
         } else {
             $issues += "lib\scripts\patch.ps1 $Platform 退出码：$patchExit"
