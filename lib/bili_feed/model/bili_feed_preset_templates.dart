@@ -127,10 +127,9 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     description: '名校公开课、大师课与深度学术讲座',
     category: BiliFeedPresetCategory.knowledgeVision,
     keywords: [
-      '公开课 | #公开课 -考研 -考公 -卖课',
+      '大学 公开课 -考研 -考公 -卖课',
       '大师课 | #大师课 -卖课',
-      '名校 公开课 -考研 -考公 -卖课',
-      '讲座 | #讲座 -卖课 -鸡汤',
+      '讲座 | #讲座 -考研 -考公 -卖课 -鸡汤',
     ],
     minDurationMinutes: 20,
     zoneType: VideoZoneType.knowledge,
