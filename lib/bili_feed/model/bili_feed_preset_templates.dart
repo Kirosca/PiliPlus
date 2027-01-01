@@ -6,6 +6,7 @@ import 'package:PiliPlus/pages/search_panel/video/widgets/video_search_filter_sh
 /// 预设频道模板分类
 enum BiliFeedPresetCategory {
   knowledgeVision('知识视野'),
+  deepHumanities('深度人文'),
   lifeHealing('生活治愈');
 
   final String label;
@@ -91,7 +92,7 @@ class BiliFeedPresetTemplate {
 
 /// 内置 11 套开箱即用的高质量选推预设频道模板
 const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
-  // 一、知识视野（6 套）
+  // 一、知识视野（4 套）
   BiliFeedPresetTemplate(
     id: 'hardcore_science',
     name: '科普',
@@ -135,33 +136,6 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     zoneType: VideoZoneType.knowledge,
   ),
   BiliFeedPresetTemplate(
-    id: 'speech_talk',
-    name: '演讲',
-    description: 'TED、一席与高质量思想演讲精选',
-    category: BiliFeedPresetCategory.knowledgeVision,
-    keywords: [
-      'TED 演讲 | #TED',
-      '一席 演讲 | #一席',
-      '演讲 | #演讲 -卖课 -鸡汤 -情感',
-    ],
-    minDurationMinutes: 8,
-    zoneType: VideoZoneType.knowledge,
-  ),
-  BiliFeedPresetTemplate(
-    id: 'documentary',
-    name: '纪录片',
-    description: '高分自然地理与人文社会纪录片精选',
-    category: BiliFeedPresetCategory.knowledgeVision,
-    keywords: [
-      '纪录片 -大型',
-      'BBC | NHK 纪录片',
-      '自然 | 地理 纪录片',
-      '人文 | 社会 纪录片',
-    ],
-    minDurationMinutes: 20,
-    zoneType: VideoZoneType.documentary,
-  ),
-  BiliFeedPresetTemplate(
     id: 'finance_business',
     name: '财经',
     description: '商业分析、财经科普与理性理财',
@@ -174,7 +148,48 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     zoneType: VideoZoneType.knowledge,
   ),
 
-  // 二、生活治愈（5 套）
+  // 二、深度人文（3 套）
+  BiliFeedPresetTemplate(
+    id: 'speech_talk',
+    name: '演讲',
+    description: 'TED、一席与高质量思想演讲精选',
+    category: BiliFeedPresetCategory.deepHumanities,
+    keywords: [
+      'TED 演讲 | #TED',
+      '一席 演讲 | #一席',
+      '演讲 | #演讲 -卖课 -鸡汤 -情感',
+    ],
+    minDurationMinutes: 8,
+    zoneType: VideoZoneType.knowledge,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'documentary',
+    name: '纪录片',
+    description: '高分自然地理与人文社会纪录片精选',
+    category: BiliFeedPresetCategory.deepHumanities,
+    keywords: [
+      '纪录片 -大型',
+      'BBC | NHK 纪录片',
+      '自然 | 地理 纪录片',
+      '人文 | 社会 纪录片',
+    ],
+    minDurationMinutes: 20,
+    zoneType: VideoZoneType.documentary,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'video_podcast',
+    name: '播客',
+    description: '视频播客、深度访谈与人物思想对谈',
+    category: BiliFeedPresetCategory.deepHumanities,
+    keywords: [
+      '播客 | #视频播客',
+      '访谈 | #深度访谈',
+      '对谈 | #播客',
+    ],
+    minDurationMinutes: 15,
+  ),
+
+  // 三、生活治愈（4 套）
   BiliFeedPresetTemplate(
     id: 'authentic_food',
     name: '美食',
@@ -222,17 +237,5 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
       '萌宠日常 | #萌宠日常',
     ],
     zoneType: VideoZoneType.animal,
-  ),
-  BiliFeedPresetTemplate(
-    id: 'video_podcast',
-    name: '播客',
-    description: '视频播客、深度访谈与人物思想对谈',
-    category: BiliFeedPresetCategory.lifeHealing,
-    keywords: [
-      '播客 | #视频播客',
-      '访谈 | #深度访谈',
-      '对谈 | #播客',
-    ],
-    minDurationMinutes: 15,
   ),
 ];

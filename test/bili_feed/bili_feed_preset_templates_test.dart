@@ -76,8 +76,9 @@ void main() {
         categoryCounts[tpl.category] = (categoryCounts[tpl.category] ?? 0) + 1;
       }
 
-      expect(categoryCounts[BiliFeedPresetCategory.knowledgeVision], 6);
-      expect(categoryCounts[BiliFeedPresetCategory.lifeHealing], 5);
+      expect(categoryCounts[BiliFeedPresetCategory.knowledgeVision], 4);
+      expect(categoryCounts[BiliFeedPresetCategory.deepHumanities], 3);
+      expect(categoryCounts[BiliFeedPresetCategory.lifeHealing], 4);
 
       final masterTpl = biliFeedPresetTemplates.firstWhere(
         (t) => t.id == 'master_class',
@@ -90,6 +91,7 @@ void main() {
         (t) => t.id == 'speech_talk',
       );
       expect(speechTpl.name, '演讲');
+      expect(speechTpl.category, BiliFeedPresetCategory.deepHumanities);
       expect(speechTpl.minDurationMinutes, 8);
       expect(speechTpl.filterBadges, contains('≥8分钟'));
 
@@ -97,7 +99,7 @@ void main() {
         (t) => t.id == 'video_podcast',
       );
       expect(podcastTpl.name, '播客');
-      expect(podcastTpl.category, BiliFeedPresetCategory.lifeHealing);
+      expect(podcastTpl.category, BiliFeedPresetCategory.deepHumanities);
       expect(podcastTpl.onlyCuratedQuality, isTrue);
       expect(podcastTpl.zoneType, VideoZoneType.all);
       expect(podcastTpl.pubTimeType, VideoPubTimeType.all);
@@ -107,6 +109,7 @@ void main() {
       final docTpl = biliFeedPresetTemplates.firstWhere(
         (t) => t.id == 'documentary',
       );
+      expect(docTpl.category, BiliFeedPresetCategory.deepHumanities);
       expect(docTpl.minDurationMinutes, 20);
       expect(docTpl.filterBadges, contains('≥20分钟'));
       expect(docTpl.keywords.first, '纪录片 -大型');
