@@ -10,6 +10,7 @@ enum BiliFeedPresetCategory {
   deepHumanities('深度人文'),
   chinesePhilosophy('中哲典籍'),
   guofeng('国风雅韵'),
+  worldCivilization('世界文明'),
   aestheticArts('审美艺趣'),
   lifeHealing('生活治愈'),
   safetyGuard('安全健康');
@@ -17,7 +18,7 @@ enum BiliFeedPresetCategory {
   final String label;
   const BiliFeedPresetCategory(this.label);
 
-  /// 分类一键添加为一级分组时的默认两字名称（知识 / 深度 / 中哲 / 国风 / 审美 / 生活 / 安全）
+  /// 分类一键添加为一级分组时的默认两字名称（知识 / 深度 / 中哲 / 国风 / 世界 / 审美 / 生活 / 安全）
   String get shortGroupName => label.length >= 2 ? label.substring(0, 2) : label;
 }
 
@@ -102,7 +103,7 @@ class BiliFeedPresetTemplate {
 }
 
 /// 将指定预设分类下的全部模板一键新建为独立频道副本，并聚合成一个新的两字一级分组
-/// （如 `知识`、`深度`、`中哲`、`国风`、`审美`、`生活`、`安全`；重名分组与重名频道均自动追加数字后缀）。
+/// （如 `知识`、`深度`、`中哲`、`国风`、`世界`、`审美`、`生活`、`安全`；重名分组与重名频道均自动追加数字后缀）。
 Future<({BiliFeedGroup group, List<BiliFeedChannel> addedChannels})>
 addPresetCategoryAsGroup(BiliFeedPresetCategory category) async {
   final result = await addPresetCategoriesAsGroups([category]);
@@ -187,9 +188,9 @@ addPresetCategoriesAsGroups(List<BiliFeedPresetCategory> categories) async {
   return (groups: createdGroups, addedChannels: addedChannels);
 }
 
-/// 内置 34 套开箱即用的高质量选推预设频道模板
+/// 内置 47 套开箱即用的高质量选推预设频道模板
 const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
-  // 一、知识视野（4 套）
+  // 一、知识视野（6 套）
   BiliFeedPresetTemplate(
     id: 'hardcore_science',
     name: '科普',
@@ -243,8 +244,38 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     ],
     zoneType: VideoZoneType.knowledge,
   ),
+  BiliFeedPresetTemplate(
+    id: 'digital_tech',
+    name: '数码',
+    description: '消费电子深度评测、拆机拆解、芯片与硬件原理科普',
+    category: BiliFeedPresetCategory.knowledgeVision,
+    onlyCuratedQuality: false,
+    keywords: [
+      '深度评测 | #数码评测 -带货 -拼多多 -百亿补贴 -抽奖 -闲鱼 -二手 -捡漏 -开箱',
+      '数码 测评 | #数码 -带货 -拼多多 -百亿补贴 -抽奖 -闲鱼 -二手 -捡漏 -开箱',
+      '芯片 | #处理器 -考研 -微机原理 -网课 -卖课 -股票 -财经 -A股 -基金',
+      '硬件 科普 | #硬件科普 -带货 -抽奖 -拼多多 -二手 -捡漏 -报价 -装机单',
+    ],
+    pubTimeType: VideoPubTimeType.halfYear,
+    minDurationMinutes: 5,
+    zoneType: VideoZoneType.tech,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'geography_astronomy',
+    name: '地理',
+    description: '人文地理、自然地理、地理格局推演与宇宙天文科普',
+    category: BiliFeedPresetCategory.knowledgeVision,
+    keywords: [
+      '人文地理 | #人文地理 -高中 -高考 -高一 -高二 -高三 -必修 -课堂实录 -初中 -中考 -一轮复习 -考研 -选择题 -网课 -背诵 -刷题',
+      '自然地理 | #自然地理 -高中 -高考 -高一 -高二 -高三 -必修 -课堂实录 -期中 -期末 -速通 -突袭课 -急救包 -初中 -中考 -一轮复习 -考研 -选择题 -网课 -背诵 -刷题',
+      '地理科普 | #地理科普 -高中 -高考 -高一 -高二 -高三 -初中 -中考 -一轮复习 -考研 -选择题 -网课 -背诵 -刷题 -启蒙 -动画 -孩子',
+      '天文学 | #宇宙 -高中 -高考 -初中 -中考 -儿童 -幼儿 -动画 -绘本 -老高 -催眠 -助眠 -入眠 -科幻电影 -解说 -考研 -英语词汇 -词汇',
+    ],
+    minDurationMinutes: 8,
+    zoneType: VideoZoneType.knowledge,
+  ),
 
-  // 二、深度人文（6 套）
+  // 二、深度人文（7 套）
   BiliFeedPresetTemplate(
     id: 'speech_talk',
     name: '演讲',
@@ -314,20 +345,77 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     zoneType: VideoZoneType.game,
   ),
   BiliFeedPresetTemplate(
-    id: 'history_depth',
-    name: '历史',
-    description: '中国史、世界史与严肃历史深度讲述',
+    id: 'psychology_depth',
+    name: '心理',
+    description: '普通心理学、认知与社会心理学及精神分析深度解析',
     category: BiliFeedPresetCategory.deepHumanities,
     keywords: [
-      '历史科普 | #历史科普 -野史 -盘点 -戏说 -速看 -考研',
-      '中国史 | #中国历史 -野史 -盘点 -考研 -动画 -初中',
-      '世界史 | #世界史 -野史 -盘点 -考研',
+      '心理学 | #心理学 -考研 -312 -347 -背诵 -刷题 -网课 -卖课 -期末 -速通 -磨耳朵 -星座 -占卜 -测试 -鸡汤 -恋爱技巧 -挽回 -渣男',
+      '认知心理学 | #认知心理 -考研 -312 -347 -背诵 -刷题 -网课 -卖课 -期末 -速通',
+      '社会心理学 | #社会心理学 -考研 -312 -347 -背诵 -刷题 -网课 -卖课 -期末 -期中 -速成 -速通 -磨耳朵',
+      '荣格 | #精神分析 -考研 -312 -347 -背诵 -刷题 -网课 -卖课 -期末 -速通 -占卜 -星座',
+    ],
+    minDurationMinutes: 8,
+    zoneType: VideoZoneType.knowledge,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'deep_reading',
+    name: '读书',
+    description: '经典名著精读、深度长书评与好书思想拆解',
+    category: BiliFeedPresetCategory.deepHumanities,
+    keywords: [
+      '精读 | #读书分享 -小学生 -初中 -高中 -高考 -英语 -外刊 -卖课 -带货 -助眠 -有声书',
+      '讲书 | #讲书 -几分钟 -速看 -卖课 -带货 -买书 -书单 -有声书 -助眠 -睡前 -小学生 -儿童',
+      '世界名著 | #名著解读 -小学生 -儿童 -孩子 -三年级 -大语文 -启蒙 -初中 -高中 -高考 -中考 -必读 -考点 -背诵 -动画 -有声书 -朗读',
+      '读书笔记 | #书评 -写作 -怎么写 -教你写 -教程 -训练营 -考场 -考研 -高考 -高中 -初中 -小学生 -卖课 -带货 -书单',
     ],
     minDurationMinutes: 10,
     zoneType: VideoZoneType.knowledge,
   ),
 
-  // 三、中哲典籍（3 套）
+  // 三、中哲典籍（6 套：文字 → 历史 → 兵法 → 儒学 → 道家 → 佛禅）
+  BiliFeedPresetTemplate(
+    id: 'chinese_etymology',
+    name: '文字',
+    description: '甲骨文、汉字演变、说文解字与传统文字训诂学',
+    category: BiliFeedPresetCategory.chinesePhilosophy,
+    keywords: [
+      '甲骨文 | #甲骨文 -VPS -甲骨文云 -Oracle -服务器 -云服务 -信用卡 -注册 -科技 -Money -小学生 -儿童 -幼儿 -启蒙 -动画 -绘本 -认字 -识字 -卖课',
+      '汉字 演变 | #汉字文化 -小学生 -儿童 -幼儿 -启蒙 -动画 -认字 -识字 -练字 -硬笔 -卖课',
+      '说文解字 | #说文解字 -考研 -背诵 -朗读 -诵读 -小学生 -儿童 -卖课',
+      '文字学 | #训诂 -考研 -自考 -真题 -背诵 -刷题 -卖课',
+    ],
+    minDurationMinutes: 5,
+    zoneType: VideoZoneType.knowledge,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'history_depth',
+    name: '历史',
+    description: '中国通史、史记正史、断代专题与中国历史深度精讲',
+    category: BiliFeedPresetCategory.chinesePhilosophy,
+    keywords: [
+      '中国史 | #中国历史 -野史 -盘点 -戏说 -速看 -公考 -考公 -考研 -高中 -高考 -初中 -中考 -动画 -小学生 -儿童 -期末 -速通 -有声剧',
+      '中国通史 | #中国通史 -野史 -盘点 -考研 -高中 -高考 -初中 -动画 -期末 -速通 -有声书 -有声版 -睡前',
+      '史记 | #史记 -朗读 -背诵 -诵读 -磨耳朵 -有声书 -小学生 -儿童 -动画 -高中 -高考 -初中 -语文 -卖课',
+      '明史 | #明朝历史 -野史 -戏说 -盘点 -小说 -评书 -有声书 -助眠 -高中 -高考 -初中 -游戏 -红楼梦',
+    ],
+    minDurationMinutes: 10,
+    zoneType: VideoZoneType.knowledge,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'art_of_war',
+    name: '兵法',
+    description: '孙子兵法、资治通鉴、韩非子与战国策战略精读',
+    category: BiliFeedPresetCategory.chinesePhilosophy,
+    keywords: [
+      '孙子兵法 | #孙子兵法 -朗读 -背诵 -诵读 -磨耳朵 -有声书 -助眠 -卖课 -职场 -商战 -厚黑 -搞钱 -发财 -儿童 -动画',
+      '资治通鉴 | #资治通鉴 -朗读 -诵读 -磨耳朵 -有声书 -助眠 -卖课 -儿童 -动画',
+      '韩非子 | #法家 -朗读 -背诵 -诵读 -磨耳朵 -卖课 -高中 -高考 -初中 -考研',
+      '战国策 | #战国策 -朗读 -背诵 -诵读 -磨耳朵 -有声书 -卖课 -高中 -高考 -初中 -语文',
+    ],
+    minDurationMinutes: 8,
+    zoneType: VideoZoneType.knowledge,
+  ),
   BiliFeedPresetTemplate(
     id: 'confucianism',
     name: '儒学',
@@ -479,7 +567,79 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     minDurationMinutes: 5,
   ),
 
-  // 五、审美艺趣（4 套）
+  // 五、世界文明（5 套：古文明 → 世界史 → 西哲 → 神话 → 古典）
+  BiliFeedPresetTemplate(
+    id: 'ancient_civilizations',
+    name: '古文明',
+    description: '古希腊、古罗马、两河流域与拜占庭古文明深度探索',
+    category: BiliFeedPresetCategory.worldCivilization,
+    keywords: [
+      '古希腊 | #古希腊 -18禁 -游戏 -刺客信条 -战神 -动漫 -圣斗士 -电影 -解说 -儿童 -动画 -高中 -高考',
+      '古罗马 | #古罗马 -助眠 -ASMR -18禁 -全面战争 -游戏 -刺客信条 -电影 -解说 -动画 -儿童 -高中 -高考 -初中',
+      '两河文明 | #美索不达米亚 -高中 -高考 -初中 -儿童 -动画 -未解之谜 -外星人 -老高 -@老高',
+      '拜占庭 | #拜占庭 -九上 -考点 -架空 -游戏 -全面战争 -骑砍 -欧陆风云 -十字军之王 -钢铁雄心 -动画 -解说',
+    ],
+    minDurationMinutes: 8,
+    zoneType: VideoZoneType.knowledge,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'world_history',
+    name: '世界史',
+    description: '世界通史、欧洲史、中世纪与文艺复兴深度历史脉络',
+    category: BiliFeedPresetCategory.worldCivilization,
+    keywords: [
+      '世界史 | #世界史 -野史 -盘点 -考研 -高中 -高考 -初中 -中考 -一轮复习 -速通 -期末 -动画 -磨耳朵',
+      '欧洲史 | #欧洲历史 -高中 -高考 -初中 -考研 -游戏 -欧陆风云 -十字军之王 -钢铁雄心 -维多利亚 -动画 -助眠 -有声书',
+      '中世纪 | #中世纪历史 -游戏 -骑砍 -十字军之王 -天国拯救 -我的世界 -Minecraft -MC -动漫 -电影 -解说 -助眠 -ASMR -18禁',
+      '文艺复兴 | #文艺复兴 -高中 -高考 -初中 -考研 -美考 -艺考 -刺客信条 -游戏 -动画 -儿童',
+    ],
+    minDurationMinutes: 10,
+    zoneType: VideoZoneType.knowledge,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'western_philosophy',
+    name: '西哲',
+    description: '西方哲学史、存在主义、尼采与康德经典思想精读',
+    category: BiliFeedPresetCategory.worldCivilization,
+    keywords: [
+      '西方哲学 | #西方哲学史 -考研 -真题 -背诵 -刷题 -磨耳朵 -卖课 -期末 -速通',
+      '存在主义 | #存在主义 -考研 -背诵 -卖课 -游戏 -动漫 -电影解说 -期末 -怎么写 -教你写',
+      '尼采 | #尼采 -考研 -背诵 -卖课 -鸡汤 -文案 -语录 -有声书 -朗读',
+      '康德 | #康德 -药明康德 -股票 -药企 -财经 -考研 -背诵 -卖课 -期末 -速通 -磨耳朵 -有声书',
+    ],
+    minDurationMinutes: 8,
+    zoneType: VideoZoneType.knowledge,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'world_mythology',
+    name: '神话',
+    description: '希腊神话、北欧神话与圣经文化经典体系解析',
+    category: BiliFeedPresetCategory.worldCivilization,
+    keywords: [
+      '希腊神话 | #希腊神话 -游戏 -战神 -圣斗士 -动漫 -动画 -儿童 -幼儿 -绘本 -小学生 -电影 -解说 -老高 -@老高 -催眠 -无片尾',
+      '北欧神话 | #北欧神话 -游戏 -战神 -漫威 -雷神 -动漫 -动画 -儿童 -绘本 -电影 -解说 -老高 -@老高 -催眠 -无片尾',
+      '圣经 | #圣经故事 -朗读 -诵读 -祷告 -布道 -讲道 -赞美诗 -动画 -儿童 -有声书 -助眠 -磨耳朵',
+    ],
+    minDurationMinutes: 8,
+    zoneType: VideoZoneType.knowledge,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'classical_music',
+    name: '古典',
+    description: '古典音乐名曲、交响乐现场、贝多芬肖邦与经典歌剧',
+    category: BiliFeedPresetCategory.worldCivilization,
+    keywords: [
+      '古典音乐 | #古典音乐 -助眠 -睡眠 -胎教 -学习BGM -背景音乐 -纯音乐合集 -鬼畜 -搞笑 -动画 -学习用',
+      '交响乐 | #交响乐 -鬼畜 -搞笑 -二次元 -游戏 -动漫 -翻奏 -改编 -助眠 -学习BGM',
+      '贝多芬 | #贝多芬 -助眠 -胎教 -学习BGM -鬼畜 -搞笑 -动画 -动漫 -游戏 -钢琴教程 -教学',
+      '肖邦 | #肖邦 -助眠 -胎教 -学习BGM -鬼畜 -搞笑 -动画 -游戏 -钢琴教程 -教学 -考级',
+      '歌剧 | #歌剧 -少女歌剧 -鬼畜 -搞笑 -动画 -动漫 -游戏 -原神 -二次元 -翻唱 -戏曲',
+    ],
+    minDurationMinutes: 5,
+    zoneType: VideoZoneType.music,
+  ),
+
+  // 六、审美艺趣（4 套）
   BiliFeedPresetTemplate(
     id: 'photography_aesthetics',
     name: '摄影',
@@ -534,7 +694,7 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     minDurationMinutes: 5,
   ),
 
-  // 六、生活治愈（4 套）
+  // 七、生活治愈（6 套）
   BiliFeedPresetTemplate(
     id: 'authentic_food',
     name: '美食',
@@ -583,8 +743,34 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     ],
     zoneType: VideoZoneType.animal,
   ),
+  BiliFeedPresetTemplate(
+    id: 'travel_journey',
+    name: '旅行',
+    description: '4K旅行纪录片、城市漫步、重装徒步与自由自驾实录',
+    category: BiliFeedPresetCategory.lifeHealing,
+    keywords: [
+      '旅行 纪录片 | #旅行纪录片 -大语文 -孩子 -宇宙 -攻略 -省钱 -避坑 -酒店测评 -带货 -广告 -团购 -打卡',
+      '城市漫步 | #CityWalk -四级 -六级 -四六级 -英语 -翻译 -真题 -都市天际线 -游戏 -攻略 -探店 -美食打卡 -穿搭 -广告 -带货',
+      '徒步 | #重装徒步 -带货 -装备开箱 -开箱 -评测 -广告 -拼多多 -攻略清单 -装备推荐',
+      '自驾游 | #自驾 -带货 -卖车 -广告 -攻略清单 -团购 -房车测评 -买车',
+    ],
+    minDurationMinutes: 5,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'handcraft_diy',
+    name: '手作',
+    description: '木工制作、旧物修复、微缩景观模型与硬核手工DIY',
+    category: BiliFeedPresetCategory.lifeHealing,
+    keywords: [
+      '木工 | #木工制作 -带货 -广告 -工具测评 -开箱 -卖课 -装修 -全屋定制 -打柜子',
+      '旧物修复 | #修复 -游戏 -Reshine -模拟 -汽车 -手机维修 -电脑维修 -带货 -广告 -史莱姆',
+      '微缩模型 | #微缩景观 -开箱 -带货 -拼多多 -广告 -评测 -盲盒',
+      '硬核手工 | #手工制作 -小学生 -儿童 -折纸 -史莱姆 -粘土 -带货 -广告 -材料包 -拼多多 -Cosplay -波比',
+    ],
+    minDurationMinutes: 5,
+  ),
 
-  // 七、安全健康（5 套）
+  // 八、安全健康（5 套）
   BiliFeedPresetTemplate(
     id: 'law_popularization',
     name: '普法',
