@@ -1718,6 +1718,25 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     ).whenComplete(nameController.dispose);
   }
 
+  Future<void> _toggleAllGroupMembersEnabled(
+    BiliFeedGroupItem groupItem,
+  ) async {
+    final members = groupItem.channels;
+    if (members.isEmpty) return;
+    final allEnabled = members.every((c) => c.enabled);
+    final nextEnabled = !allEnabled;
+    for (final ch in members) {
+      ch.enabled = nextEnabled;
+    }
+    await _saveState();
+    if (!mounted) return;
+    setState(() {});
+    final actionText = nextEnabled ? '启用' : '关闭';
+    SmartDialog.showToast(
+      '已全部$actionText「${groupItem.group.name}」内 ${members.length} 个子频道',
+    );
+  }
+
   void _deleteGroupAndChannels(BiliFeedGroupItem groupItem) {
     final remainingCount = channels.length - groupItem.channels.length;
     final deleteAll = remainingCount < 1;
@@ -3511,6 +3530,9 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                               fontSize: 15,
                               fontWeight: FontWeight.w600,
                               color: group.enabled ? null : colorScheme.outline,
+                              decoration: group.enabled
+                                  ? null
+                                  : TextDecoration.lineThrough,
                             ),
                           ),
                           _buildMetaBadge(
@@ -3565,6 +3587,8 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                     ),
                     onSelected: (action) {
                       switch (action) {
+                        case 'toggle_all_members':
+                          _toggleAllGroupMembersEnabled(groupItem);
                         case 'members':
                           _showManageGroupMembersDialog(group);
                         case 'rename':
@@ -3575,55 +3599,76 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                           _deleteGroupAndChannels(groupItem);
                       }
                     },
-                    itemBuilder: (context) => [
-                      const PopupMenuItem(
-                        value: 'members',
-                        child: Row(
-                          spacing: 8,
-                          children: [
-                            Icon(Icons.checklist_rounded, size: 18),
-                            Text('管理成员（多选）'),
-                          ],
+                    itemBuilder: (context) {
+                      final allMembersEnabled =
+                          members.isNotEmpty && enabledCount == members.length;
+                      return [
+                        PopupMenuItem(
+                          value: 'toggle_all_members',
+                          child: Row(
+                            spacing: 8,
+                            children: [
+                              Icon(
+                                allMembersEnabled
+                                    ? Icons.visibility_off_outlined
+                                    : Icons.visibility_outlined,
+                                size: 18,
+                              ),
+                              Text(
+                                allMembersEnabled ? '全部关闭子频道' : '全部启用子频道',
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      const PopupMenuItem(
-                        value: 'rename',
-                        child: Row(
-                          spacing: 8,
-                          children: [
-                            Icon(Icons.edit_outlined, size: 18),
-                            Text('重命名分组'),
-                          ],
+                        const PopupMenuItem(
+                          value: 'members',
+                          child: Row(
+                            spacing: 8,
+                            children: [
+                              Icon(Icons.checklist_rounded, size: 18),
+                              Text('管理成员（多选）'),
+                            ],
+                          ),
                         ),
-                      ),
-                      const PopupMenuItem(
-                        value: 'dissolve',
-                        child: Row(
-                          spacing: 8,
-                          children: [
-                            Icon(Icons.folder_off_outlined, size: 18),
-                            Text('解散分组'),
-                          ],
+                        const PopupMenuItem(
+                          value: 'rename',
+                          child: Row(
+                            spacing: 8,
+                            children: [
+                              Icon(Icons.edit_outlined, size: 18),
+                              Text('重命名分组'),
+                            ],
+                          ),
                         ),
-                      ),
-                      PopupMenuItem(
-                        value: 'delete',
-                        child: Row(
-                          spacing: 8,
-                          children: [
-                            Icon(
-                              Icons.delete_outline,
-                              size: 18,
-                              color: colorScheme.error,
-                            ),
-                            Text(
-                              '删除分组及频道',
-                              style: TextStyle(color: colorScheme.error),
-                            ),
-                          ],
+                        const PopupMenuItem(
+                          value: 'dissolve',
+                          child: Row(
+                            spacing: 8,
+                            children: [
+                              Icon(Icons.folder_off_outlined, size: 18),
+                              Text('解散分组'),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
+                        PopupMenuItem(
+                          value: 'delete',
+                          child: Row(
+                            spacing: 8,
+                            children: [
+                              Icon(
+                                Icons.delete_outline,
+                                size: 18,
+                                color: colorScheme.error,
+                              ),
+                              Text(
+                                '删除分组及频道',
+                                style: TextStyle(color: colorScheme.error),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ];
+                    },
                   ),
                 ],
                 Icon(
@@ -3649,6 +3694,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                         colorScheme,
                         label: ch.name,
                         dimmed: !group.enabled || !ch.enabled,
+                        strikethrough: !ch.enabled,
                         selected:
                             _isBatchMode &&
                             _selectedBatchChannelIds.contains(ch.id),
@@ -4042,32 +4088,35 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                             color: effectiveEnabled
                                 ? null
                                 : colorScheme.outline,
+                            decoration: channel.enabled
+                                ? null
+                                : TextDecoration.lineThrough,
                           ),
                         ),
                         if (channel.isUpSpaceChannel)
                           _buildMetaBadge(
                             colorScheme,
                             label: 'UP主',
-                            highlight: true,
+                            highlight: channel.enabled,
                           ),
                         if (qualityEnabled && channel.curatedOnlyEnabled)
                           _buildMetaBadge(
                             colorScheme,
                             label: '仅精选',
-                            highlight: true,
+                            highlight: channel.enabled,
                           ),
                         if (channel.hasCustomSortOrder)
                           _buildMetaBadge(
                             colorScheme,
                             label: channel.resolvedSortOrder.desc,
-                            highlight: true,
+                            highlight: channel.enabled,
                           ),
                         if (channel.hasActiveSearchFilter)
                           for (final tag in channel.activeFilterTags)
                             _buildMetaBadge(
                               colorScheme,
                               label: tag,
-                              highlight: true,
+                              highlight: channel.enabled,
                             ),
                       ],
                     ),
@@ -4432,6 +4481,9 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                                 color: channel.enabled
                                     ? null
                                     : colorScheme.outline,
+                                decoration: channel.enabled
+                                    ? null
+                                    : TextDecoration.lineThrough,
                               ),
                             ),
                             if (isMergeHighlighted)
@@ -4443,7 +4495,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                               _buildMetaBadge(
                                 colorScheme,
                                 label: 'UP主',
-                                highlight: true,
+                                highlight: channel.enabled,
                               ),
                             if (!channel.isUpSpaceChannel &&
                                 !channel.filterSyntaxEnabled)
@@ -4455,20 +4507,20 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                               _buildMetaBadge(
                                 colorScheme,
                                 label: '仅精选',
-                                highlight: true,
+                                highlight: channel.enabled,
                               ),
                             if (channel.hasCustomSortOrder)
                               _buildMetaBadge(
                                 colorScheme,
                                 label: channel.resolvedSortOrder.desc,
-                                highlight: true,
+                                highlight: channel.enabled,
                               ),
                             if (channel.hasActiveSearchFilter)
                               for (final tag in channel.activeFilterTags)
                                 _buildMetaBadge(
                                   colorScheme,
                                   label: tag,
-                                  highlight: true,
+                                  highlight: channel.enabled,
                                 ),
                           ],
                         ),
@@ -4528,6 +4580,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                           colorScheme,
                           label: rule.keyword,
                           dimmed: !channel.enabled || !rule.enabled,
+                          strikethrough: !rule.enabled,
                         ),
                       if (overflowCount > 0)
                         _buildRuleChip(
@@ -4593,8 +4646,14 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     ColorScheme colorScheme, {
     required String label,
     bool dimmed = false,
+    bool strikethrough = false,
     bool selected = false,
   }) {
+    final textColor = selected
+        ? colorScheme.onPrimaryContainer
+        : dimmed
+        ? colorScheme.outline
+        : colorScheme.onSurfaceVariant;
     return Container(
       constraints: const BoxConstraints(maxWidth: 160),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -4613,11 +4672,8 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
         style: TextStyle(
           fontSize: 11.5,
           fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
-          color: selected
-              ? colorScheme.onPrimaryContainer
-              : dimmed
-              ? colorScheme.outline
-              : colorScheme.onSurfaceVariant,
+          color: textColor,
+          decoration: strikethrough ? TextDecoration.lineThrough : null,
         ),
       ),
     );
