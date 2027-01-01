@@ -42,7 +42,7 @@ void main() {
 
   group('选推预设频道模板库校验与持久化', () {
     test('全部预设模板 ID 唯一、分类完整、名称 2~3 字且规则均非空', () {
-      expect(biliFeedPresetTemplates.length, 28);
+      expect(biliFeedPresetTemplates.length, 34);
       final ids = <String>{};
       final names = <String>{};
       final categoryCounts = <BiliFeedPresetCategory, int>{};
@@ -79,7 +79,8 @@ void main() {
       expect(categoryCounts[BiliFeedPresetCategory.knowledgeVision], 4);
       expect(categoryCounts[BiliFeedPresetCategory.deepHumanities], 6);
       expect(categoryCounts[BiliFeedPresetCategory.chinesePhilosophy], 3);
-      expect(categoryCounts[BiliFeedPresetCategory.guofeng], 6);
+      expect(categoryCounts[BiliFeedPresetCategory.guofeng], 8);
+      expect(categoryCounts[BiliFeedPresetCategory.aestheticArts], 4);
       expect(categoryCounts[BiliFeedPresetCategory.lifeHealing], 4);
       expect(categoryCounts[BiliFeedPresetCategory.safetyGuard], 5);
 
@@ -149,7 +150,19 @@ void main() {
           .where((t) => t.category == BiliFeedPresetCategory.guofeng)
           .map((t) => t.name)
           .toList();
-      expect(guofengNames, ['非遗', '文博', '国乐', '诗词', '书画', '民俗']);
+      expect(guofengNames, ['非遗', '文博', '国乐', '诗词', '书画', '民俗', '导引', '武学']);
+
+      final aestheticNames = biliFeedPresetTemplates
+          .where((t) => t.category == BiliFeedPresetCategory.aestheticArts)
+          .map((t) => t.name)
+          .toList();
+      expect(aestheticNames, ['摄影', '设计', '绘画', '建筑']);
+
+      final lifeNames = biliFeedPresetTemplates
+          .where((t) => t.category == BiliFeedPresetCategory.lifeHealing)
+          .map((t) => t.name)
+          .toList();
+      expect(lifeNames, ['美食', '健身', '音乐', '萌宠']);
     });
 
     test('频道名称按 3 全角（6 半角单位）校验，超长历史/导入名称自动安全截断', () async {

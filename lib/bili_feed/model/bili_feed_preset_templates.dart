@@ -10,13 +10,14 @@ enum BiliFeedPresetCategory {
   deepHumanities('深度人文'),
   chinesePhilosophy('中哲典籍'),
   guofeng('国风雅韵'),
+  aestheticArts('审美艺趣'),
   lifeHealing('生活治愈'),
   safetyGuard('安全健康');
 
   final String label;
   const BiliFeedPresetCategory(this.label);
 
-  /// 分类一键添加为一级分组时的默认两字名称（知识 / 深度 / 中哲 / 国风 / 生活 / 安全）
+  /// 分类一键添加为一级分组时的默认两字名称（知识 / 深度 / 中哲 / 国风 / 审美 / 生活 / 安全）
   String get shortGroupName => label.length >= 2 ? label.substring(0, 2) : label;
 }
 
@@ -101,7 +102,7 @@ class BiliFeedPresetTemplate {
 }
 
 /// 将指定预设分类下的全部模板一键新建为独立频道副本，并聚合成一个新的两字一级分组
-/// （如 `知识`、`深度`、`中哲`、`国风`、`生活`、`安全`；重名分组与重名频道均自动追加数字后缀）。
+/// （如 `知识`、`深度`、`中哲`、`国风`、`审美`、`生活`、`安全`；重名分组与重名频道均自动追加数字后缀）。
 Future<({BiliFeedGroup group, List<BiliFeedChannel> addedChannels})>
 addPresetCategoryAsGroup(BiliFeedPresetCategory category) async {
   final result = await addPresetCategoriesAsGroups([category]);
@@ -186,7 +187,7 @@ addPresetCategoriesAsGroups(List<BiliFeedPresetCategory> categories) async {
   return (groups: createdGroups, addedChannels: addedChannels);
 }
 
-/// 内置 28 套开箱即用的高质量选推预设频道模板
+/// 内置 34 套开箱即用的高质量选推预设频道模板
 const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
   // 一、知识视野（4 套）
   BiliFeedPresetTemplate(
@@ -370,7 +371,7 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     zoneType: VideoZoneType.knowledge,
   ),
 
-  // 四、国风雅韵（6 套）
+  // 四、国风雅韵（8 套）
   BiliFeedPresetTemplate(
     id: 'intangible_heritage',
     name: '非遗',
@@ -449,8 +450,91 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     minDurationMinutes: 5,
     zoneType: VideoZoneType.knowledge,
   ),
+  BiliFeedPresetTemplate(
+    id: 'traditional_daoyin',
+    name: '导引',
+    description: '八段锦、五禽戏、易筋经、站桩与太极养生跟练',
+    category: BiliFeedPresetCategory.guofeng,
+    keywords: [
+      '八段锦 | #八段锦 -广场舞 -搞笑 -鬼畜 -动画 -儿童 -小学生 -带货 -卖课 -打假',
+      '五禽戏 | #五禽戏 -小学 -儿童 -幼儿 -动画 -搞笑 -鬼畜 -带货 -卖课',
+      '易筋经 | #易筋经 -金庸 -武侠 -天龙八部 -葵花宝典 -东方不败 -少林十二绝技 -小说 -游戏 -电影 -解说 -搞笑 -卖课',
+      '站桩 | #站桩 -玄学 -算命 -修仙 -卖课 -广告 -带货 -骗局 -打假 -搞笑',
+      '太极 养生 | #太极拳 -广场舞 -比赛 -搞笑 -大师 -打假 -卖课 -带货 -音乐 -纯音乐',
+    ],
+    minDurationMinutes: 5,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'traditional_martial_arts',
+    name: '武学',
+    description: '传统武术源流、八极拳、形意拳、八卦掌与咏春拳传承',
+    category: BiliFeedPresetCategory.guofeng,
+    keywords: [
+      '武术史 | #中国武术 -打假 -大师 -搞笑 -比赛 -考级 -儿童 -少儿 -武侠 -游戏 -电影 -解说 -锐评 -奇闻',
+      '八极拳 | #八极拳 -打假 -大师 -搞笑 -鬼畜 -游戏 -动漫 -电影 -解说 -卖课 -崩坏 -原神 -铁拳',
+      '形意拳 | #形意拳 -打假 -大师 -搞笑 -游戏 -电影 -解说 -卖课 -比赛 -必杀技 -TAS -连技 -街机 -十三姨 -格斗游戏 -宿命之战',
+      '八卦掌 | #八卦掌 -打假 -大师 -搞笑 -火影 -宁次 -日向 -动漫 -游戏 -电影 -解说 -卖课',
+      '咏春拳 | #咏春 -打假 -大师 -搞笑 -鬼畜 -游戏 -动漫 -电影 -解说 -叶问电影 -卖课 -甄子丹 -reaction',
+    ],
+    minDurationMinutes: 5,
+  ),
 
-  // 五、生活治愈（4 套）
+  // 五、审美艺趣（4 套）
+  BiliFeedPresetTemplate(
+    id: 'photography_aesthetics',
+    name: '摄影',
+    description: '摄影构图、人文扫街、风光实战与胶片摄影美学',
+    category: BiliFeedPresetCategory.aestheticArts,
+    keywords: [
+      '摄影 构图 | #摄影构图 -卖课 -培训 -带货 -广告 -开箱 -评测 -抽奖',
+      '人文摄影 | #扫街 -带货 -广告 -开箱 -约拍 -私房 -美女 -小姐姐 -模特',
+      '风光摄影 | #风光摄影 -带货 -广告 -开箱 -评测 -素材 -空镜',
+      '胶片摄影 | #胶片 -带货 -广告 -开箱 -评测 -抽奖 -约拍 -美女 -小姐姐 -模特',
+    ],
+    minDurationMinutes: 5,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'design_aesthetics',
+    name: '设计',
+    description: '现代设计史、包豪斯、版式构图与工业设计美学',
+    category: BiliFeedPresetCategory.aestheticArts,
+    keywords: [
+      '设计史 | #包豪斯 -考研 -背诵 -刷题 -磨耳朵 -卖课 -真题 -重点',
+      '版式设计 | #版式设计 -PS -入门 -零基础 -卖课 -培训 -接单 -网盘 -百度云',
+      '工业设计 | #工业设计 -考研 -手绘 -快题 -作品集 -面试 -培训 -卖课 -建模 -教程 -犀牛 -Rhino -报志愿 -高考 -张雪峰 -磨耳朵 -测试',
+      '设计 美学 | #设计美学 -考研 -卖课 -培训 -装修 -全屋定制 -软装 -水电 -施工 -医学 -执考',
+    ],
+    minDurationMinutes: 5,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'painting_art_history',
+    name: '绘画',
+    description: '西方艺术史、美术史脉络、世界名画与油画赏析',
+    category: BiliFeedPresetCategory.aestheticArts,
+    keywords: [
+      '艺术史 | #艺术史 -考研 -美考 -艺考 -背诵 -刷题 -卖课 -联考 -国画 -宋画',
+      '美术史 | #西方美术史 -考研 -美考 -艺考 -背诵 -刷题 -磨耳朵 -卖课 -联考 -国画 -宋画 -音频',
+      '世界名画 | #世界名画 -NBA -篮坛 -足球 -4399 -小游戏 -迷你世界 -游戏 -盲球 -reaction -小学生 -儿童 -启蒙 -教程 -教学 -跟画 -卖课 -考研',
+      '油画 | #油画 -教程 -教学 -入门 -零基础 -跟画 -临摹 -过程 -画材 -开箱 -带货 -卖课 -考研 -小学生 -儿童 -旅游',
+    ],
+    minDurationMinutes: 5,
+    zoneType: VideoZoneType.knowledge,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'architecture_space',
+    name: '建筑',
+    description: '世界建筑史、建筑大师纪录片、城市与空间美学',
+    category: BiliFeedPresetCategory.aestheticArts,
+    keywords: [
+      '建筑史 | #建筑史 -考研 -快题 -背诵 -刷题 -磨耳朵 -重点 -古建筑 -我的世界 -Minecraft -MC -游戏 -卖课',
+      '建筑 纪录片 | #建筑纪录片 -古建筑 -我的世界 -Minecraft -MC -游戏 -动物',
+      '城市建筑 | #建筑设计 -考研 -快题 -手绘 -CAD -SU -Revit -Rhino -教程 -我的世界 -Minecraft -MC -游戏 -卖课',
+      '空间美学 | #空间设计 -全屋定制 -避坑 -报价 -材料 -施工 -水电 -带货 -广告 -卖课 -软装清单',
+    ],
+    minDurationMinutes: 5,
+  ),
+
+  // 六、生活治愈（4 套）
   BiliFeedPresetTemplate(
     id: 'authentic_food',
     name: '美食',
@@ -500,7 +584,7 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     zoneType: VideoZoneType.animal,
   ),
 
-  // 六、安全健康（5 套）
+  // 七、安全健康（5 套）
   BiliFeedPresetTemplate(
     id: 'law_popularization',
     name: '普法',
