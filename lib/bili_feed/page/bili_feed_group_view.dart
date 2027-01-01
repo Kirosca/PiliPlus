@@ -1,7 +1,6 @@
 import 'package:PiliPlus/bili_feed/model/bili_feed_channel.dart';
 import 'package:PiliPlus/bili_feed/page/bili_feed_controller.dart';
 import 'package:PiliPlus/bili_feed/page/bili_feed_view.dart';
-import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/gesture/horizontal_drag_gesture_recognizer.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart'
     show tabBarScrollPhysics;
@@ -13,8 +12,7 @@ import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 一级选推分组承载页：
-/// - 在视频流上方直接叠放顶部通栏半透明二级子 Tab 栏（文字 + 下划线指示器，不留顶部 padding）；
-/// - 与子频道左下角悬浮胶囊共用 [_floatingVisible]，实现上滑同步隐藏、下拉/回顶同步浮现；
+/// - 在视频流上方常驻独立排布（不叠放遮挡卡片、不随滚动收起）极简小文字二级子 Tab 栏；
 /// - 组内支持左右手势滑切子频道，滑到最左/最右端继续拖时无缝接力给外层一级 `TabBarView`。
 class BiliFeedGroupPage extends StatefulWidget {
   final String groupId;
@@ -34,7 +32,6 @@ class _BiliFeedGroupPageState extends State<BiliFeedGroupPage>
     with AutomaticKeepAliveClientMixin, TickerProviderStateMixin {
   late TabController _subTabController;
   late PageController _subPageController;
-  final ValueNotifier<bool> _floatingVisible = ValueNotifier<bool>(true);
 
   int _activeIndex = 0;
   int _selectedIndexBeforeTap = -1;
@@ -110,7 +107,6 @@ class _BiliFeedGroupPageState extends State<BiliFeedGroupPage>
     final targetIdx = widget.channels.indexWhere((c) => c.id == targetId);
     if (targetIdx < 0 || targetIdx == _activeIndex) return;
     _activeIndex = targetIdx;
-    _floatingVisible.value = true;
     if (_subTabController.index != targetIdx) {
       _subTabController.index = targetIdx;
     }
@@ -185,7 +181,6 @@ class _BiliFeedGroupPageState extends State<BiliFeedGroupPage>
       return;
     }
     _activeIndex = index;
-    _floatingVisible.value = true;
     if (_subTabController.index != index) {
       _subTabController.animateTo(index);
     }
@@ -202,11 +197,9 @@ class _BiliFeedGroupPageState extends State<BiliFeedGroupPage>
       if (Get.isRegistered<BiliFeedController>(tag: tag)) {
         Get.find<BiliFeedController>(tag: tag).animateToTop();
       }
-      _floatingVisible.value = true;
       return;
     }
     _activeIndex = index;
-    _floatingVisible.value = true;
     _syncActiveSubChannelToHome(widget.channels[index].id);
     if (_subPageController.positions.length == 1) {
       final seq = ++_pageAnimSeq;
@@ -230,7 +223,6 @@ class _BiliFeedGroupPageState extends State<BiliFeedGroupPage>
     _subChannelWorker?.dispose();
     _subTabController.dispose();
     _subPageController.dispose();
-    _floatingVisible.dispose();
     super.dispose();
   }
 
@@ -241,82 +233,71 @@ class _BiliFeedGroupPageState extends State<BiliFeedGroupPage>
       return const SizedBox.shrink();
     }
     final colorScheme = ColorScheme.of(context);
-    return Stack(
+    return Column(
       children: [
-        _NestedOverscrollPageView(
-          controller: _subPageController,
-          itemCount: widget.channels.length,
-          onPageChanged: _onPageChanged,
-          findChildIndexCallback: (Key key) {
-            if (key is ValueKey<String>) {
-              final idx = widget.channels.indexWhere(
-                (c) => 'curated_sub_${widget.groupId}_${c.id}' == key.value,
-              );
-              return idx >= 0 ? idx : null;
-            }
-            return null;
-          },
-          itemBuilder: (context, index) {
-            final channel = widget.channels[index];
-            return BiliFeedPage(
-              key: ValueKey('curated_sub_${widget.groupId}_${channel.id}'),
-              channelId: channel.id,
-              groupId: widget.groupId,
-              sharedFloatingBarNotifier: _floatingVisible,
-            );
-          },
-        ),
-        Positioned(
-          top: 0,
-          left: 0,
-          right: 0,
-          child: ValueListenableBuilder<bool>(
-            valueListenable: _floatingVisible,
-            builder: (context, visible, child) {
-              return IgnorePointer(
-                ignoring: !visible,
-                child: AnimatedSlide(
-                  duration: const Duration(milliseconds: 200),
-                  curve: Curves.easeOutCubic,
-                  offset: visible ? Offset.zero : const Offset(0, -1.05),
-                  child: AnimatedOpacity(
-                    duration: const Duration(milliseconds: 180),
-                    opacity: visible ? 1 : 0,
-                    child: child,
-                  ),
+        SizedBox(
+          width: double.infinity,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(6, 0, 6, 2),
+            child: Listener(
+              behavior: HitTestBehavior.translucent,
+              onPointerDown: (_) =>
+                  _selectedIndexBeforeTap = _subTabController.index,
+              child: TabBar(
+                controller: _subTabController,
+                tabs: widget.channels
+                    .map((c) => Tab(height: 26, text: c.name))
+                    .toList(),
+                isScrollable: true,
+                tabAlignment: TabAlignment.start,
+                dividerColor: Colors.transparent,
+                dividerHeight: 0,
+                indicator: const BoxDecoration(),
+                indicatorWeight: 0,
+                labelColor: colorScheme.primary,
+                unselectedLabelColor: colorScheme.onSurfaceVariant.withValues(
+                  alpha: 0.78,
                 ),
-              );
-            },
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: colorScheme.surface.withValues(alpha: 0.88),
-                border: Border(
-                  bottom: BorderSide(
-                    width: 0.5,
-                    color: colorScheme.outlineVariant.withValues(alpha: 0.35),
-                  ),
+                labelStyle: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  height: 1.1,
                 ),
-              ),
-              child: Listener(
-                behavior: HitTestBehavior.translucent,
-                onPointerDown: (_) =>
-                    _selectedIndexBeforeTap = _subTabController.index,
-                child: TabBar(
-                  controller: _subTabController,
-                  tabs: widget.channels
-                      .map((c) => Tab(height: 36, text: c.name))
-                      .toList(),
-                  isScrollable: true,
-                  tabAlignment: TabAlignment.start,
-                  dividerColor: Colors.transparent,
-                  dividerHeight: 0,
-                  splashBorderRadius: Style.mdRadius,
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  labelPadding: const EdgeInsets.symmetric(horizontal: 12),
-                  onTap: _onSubTabTap,
+                unselectedLabelStyle: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w400,
+                  height: 1.1,
                 ),
+                splashBorderRadius: BorderRadius.circular(8),
+                padding: EdgeInsets.zero,
+                labelPadding: const EdgeInsets.symmetric(horizontal: 10),
+                onTap: _onSubTabTap,
               ),
             ),
+          ),
+        ),
+        Expanded(
+          child: _NestedOverscrollPageView(
+            controller: _subPageController,
+            itemCount: widget.channels.length,
+            onPageChanged: _onPageChanged,
+            findChildIndexCallback: (Key key) {
+              if (key is ValueKey<String>) {
+                final idx = widget.channels.indexWhere(
+                  (c) => 'curated_sub_${widget.groupId}_${c.id}' == key.value,
+                );
+                return idx >= 0 ? idx : null;
+              }
+              return null;
+            },
+            itemBuilder: (context, index) {
+              final channel = widget.channels[index];
+              return BiliFeedPage(
+                key: ValueKey('curated_sub_${widget.groupId}_${channel.id}'),
+                channelId: channel.id,
+                groupId: widget.groupId,
+              );
+            },
           ),
         ),
       ],
