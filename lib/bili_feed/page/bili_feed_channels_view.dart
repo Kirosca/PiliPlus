@@ -235,6 +235,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
   }
 
   void _scheduleMergeHover(String targetKey) {
+    if (targetKey == _draggingKey) return;
     if (_activeMergeTargetKey == targetKey) return;
     if (_pendingMergeKey == targetKey && _mergeHoverTimer?.isActive == true) {
       return;
@@ -2398,7 +2399,11 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
         }
       },
       onMove: (details) {
-        if (_isEffectiveSubInsert(details.data, groupId, subInsertIndex)) {
+        final data = details.data;
+        if (data is _DraggedTopItem && data.item is! BiliFeedStandaloneItem) {
+          return;
+        }
+        if (_isEffectiveSubInsert(data, groupId, subInsertIndex)) {
           _setSubHoverInsert(ownerKey, groupId, subInsertIndex);
         } else {
           _clearHoverByOwner(ownerKey);
@@ -2514,8 +2519,9 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
             onWillAcceptWithDetails: (details) =>
                 details.data.dragKey != item.stableKey,
             onMove: (details) {
-              final renderBox = targetContext.findRenderObject() as RenderBox?;
               final dragged = details.data;
+              if (dragged.dragKey == item.stableKey) return;
+              final renderBox = targetContext.findRenderObject() as RenderBox?;
               final canMerge =
                   dragged is _DraggedSubChannel ||
                   (dragged is _DraggedTopItem &&
@@ -2969,8 +2975,13 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
           return true;
         },
         onMove: (details) {
-          final renderBox = headerCtx.findRenderObject() as RenderBox?;
           final dragged = details.data;
+          if (dragged.dragKey == groupItem.stableKey) return;
+          if (dragged is _DraggedSubChannel &&
+              dragged.fromGroupId == group.id) {
+            return;
+          }
+          final renderBox = headerCtx.findRenderObject() as RenderBox?;
           final canMerge =
               dragged is _DraggedSubChannel ||
               (dragged is _DraggedTopItem &&
@@ -3111,6 +3122,12 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                       d.dragKey != groupItem.stableKey;
                 },
                 onMove: (details) {
+                  final d = details.data;
+                  if (d is! _DraggedTopItem ||
+                      d.item is! BiliFeedGroupItem ||
+                      d.dragKey == groupItem.stableKey) {
+                    return;
+                  }
                   final renderBox = bodyCtx.findRenderObject() as RenderBox?;
                   final pointerPos =
                       _lastDragGlobalPos ??
@@ -3350,6 +3367,13 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
           }
         },
         onMove: (details) {
+          final data = details.data;
+          if (data is _DraggedSubChannel && data.channel.id == channel.id) {
+            return;
+          }
+          if (data is _DraggedTopItem && data.item is! BiliFeedStandaloneItem) {
+            return;
+          }
           final renderBox = tileCtx.findRenderObject() as RenderBox?;
           final pointerPos =
               _lastDragGlobalPos ?? (details.offset + const Offset(0, 24));
