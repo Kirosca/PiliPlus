@@ -79,6 +79,8 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
   // 统一拖拽排序 + 跨组迁移 + 悬停合并状态
   String? _draggingKey;
   bool _draggingIsSubChannel = false;
+  Offset? _lastDragGlobalPos;
+  String? _hoverOwnerKey;
   int? _hoverInsertIndex;
   String? _hoverSubGroupId;
   int? _hoverSubInsertIndex;
@@ -130,11 +132,33 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     super.dispose();
   }
 
+  bool _isEffectiveTopInsert(_DragPayload dragged, int insertIndex) {
+    if (dragged is _DraggedTopItem) {
+      return dragged.fromIndex != insertIndex &&
+          dragged.fromIndex + 1 != insertIndex;
+    }
+    return true;
+  }
+
+  bool _isEffectiveSubInsert(
+    _DragPayload dragged,
+    String groupId,
+    int subInsertIndex,
+  ) {
+    if (dragged is _DraggedSubChannel && dragged.fromGroupId == groupId) {
+      return dragged.fromSubIndex != subInsertIndex &&
+          dragged.fromSubIndex + 1 != subInsertIndex;
+    }
+    return true;
+  }
+
   void _clearDragState() {
     _mergeHoverTimer?.cancel();
     _mergeHoverTimer = null;
+    _lastDragGlobalPos = null;
     if (_draggingKey != null ||
         _draggingIsSubChannel ||
+        _hoverOwnerKey != null ||
         _hoverInsertIndex != null ||
         _hoverSubGroupId != null ||
         _hoverSubInsertIndex != null ||
@@ -143,6 +167,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
       setState(() {
         _draggingKey = null;
         _draggingIsSubChannel = false;
+        _hoverOwnerKey = null;
         _hoverInsertIndex = null;
         _hoverSubGroupId = null;
         _hoverSubInsertIndex = null;
@@ -163,8 +188,23 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     }
   }
 
-  void _setTopHoverInsert(int insertIndex) {
+  void _clearHoverByOwner(String ownerKey) {
+    if (_hoverOwnerKey != ownerKey) return;
+    _hoverOwnerKey = null;
+    if (_hoverInsertIndex != null ||
+        _hoverSubGroupId != null ||
+        _hoverSubInsertIndex != null) {
+      setState(() {
+        _hoverInsertIndex = null;
+        _hoverSubGroupId = null;
+        _hoverSubInsertIndex = null;
+      });
+    }
+  }
+
+  void _setTopHoverInsert(String ownerKey, int insertIndex) {
     _cancelPendingMerge();
+    _hoverOwnerKey = ownerKey;
     if (_hoverInsertIndex != insertIndex ||
         _hoverSubGroupId != null ||
         _hoverSubInsertIndex != null) {
@@ -176,8 +216,13 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     }
   }
 
-  void _setSubHoverInsert(String groupId, int subInsertIndex) {
+  void _setSubHoverInsert(
+    String ownerKey,
+    String groupId,
+    int subInsertIndex,
+  ) {
     _cancelPendingMerge();
+    _hoverOwnerKey = ownerKey;
     if (_hoverSubGroupId != groupId ||
         _hoverSubInsertIndex != subInsertIndex ||
         _hoverInsertIndex != null) {
@@ -196,6 +241,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     }
     _mergeHoverTimer?.cancel();
     _pendingMergeKey = targetKey;
+    _hoverOwnerKey = null;
     if (_hoverInsertIndex != null ||
         _hoverSubGroupId != null ||
         _hoverSubInsertIndex != null) {
@@ -212,6 +258,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
       HapticFeedback.selectionClick();
       setState(() {
         _activeMergeTargetKey = targetKey;
+        _hoverOwnerKey = null;
         _hoverInsertIndex = null;
         _hoverSubGroupId = null;
         _hoverSubInsertIndex = null;
@@ -2254,27 +2301,26 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     required ColorScheme colorScheme,
     required int insertIndex,
   }) {
+    final ownerKey = 'top_gap_$insertIndex';
     final isDraggingAny = _draggingKey != null;
     final isHighlighted = _hoverInsertIndex == insertIndex;
     final showExtractBadge = isHighlighted && _draggingIsSubChannel;
+    // 拖拽期间保持固定高度（不随高亮动态增高），避免下方卡片抖动偏离手指
+    final double slotHeight = isDraggingAny
+        ? (_draggingIsSubChannel ? 18 : 12)
+        : 8;
+
     return DragTarget<_DragPayload>(
-      onWillAcceptWithDetails: (details) {
-        final data = details.data;
-        if (data is _DraggedTopItem) {
-          return data.fromIndex != insertIndex &&
-              data.fromIndex + 1 != insertIndex;
-        }
-        // 子频道可以拖到任意顶层缝隙移出为独立一级 Tab
-        return true;
-      },
-      onMove: (_) => _setTopHoverInsert(insertIndex),
-      onLeave: (_) {
-        if (_hoverInsertIndex == insertIndex) {
-          setState(() {
-            _hoverInsertIndex = null;
-          });
+      onWillAcceptWithDetails: (details) =>
+          _isEffectiveTopInsert(details.data, insertIndex),
+      onMove: (details) {
+        if (_isEffectiveTopInsert(details.data, insertIndex)) {
+          _setTopHoverInsert(ownerKey, insertIndex);
+        } else {
+          _clearHoverByOwner(ownerKey);
         }
       },
+      onLeave: (_) => _clearHoverByOwner(ownerKey),
       onAcceptWithDetails: (details) {
         final data = details.data;
         _clearDragState();
@@ -2289,56 +2335,39 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
         }
       },
       builder: (context, candidateData, rejectedData) {
-        return AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          height: showExtractBadge
-              ? 24
-              : (isHighlighted
-                    ? 14
-                    : (isDraggingAny
-                          ? (_draggingIsSubChannel ? 14 : 10)
-                          : 8)),
-          margin: const EdgeInsets.symmetric(horizontal: 20),
-          alignment: Alignment.center,
-          child: showExtractBadge
-              ? Row(
-                  children: [
-                    Expanded(
-                      child: Container(
-                        height: 2.5,
-                        decoration: BoxDecoration(
-                          color: colorScheme.primary,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
+        return SizedBox(
+          height: slotHeight,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.center,
+              children: [
+                if (isHighlighted)
+                  Container(
+                    height: 3,
+                    decoration: BoxDecoration(
+                      color: colorScheme.primary,
+                      borderRadius: BorderRadius.circular(2),
                     ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                if (showExtractBadge)
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: colorScheme.surface,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
                       child: _buildMergeHintBadge(
                         colorScheme,
                         '松手移出为独立一级 Tab',
                       ),
                     ),
-                    Expanded(
-                      child: Container(
-                        height: 2.5,
-                        decoration: BoxDecoration(
-                          color: colorScheme.primary,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
-                  ],
-                )
-              : isHighlighted
-              ? Container(
-                  height: 3,
-                  decoration: BoxDecoration(
-                    color: colorScheme.primary,
-                    borderRadius: BorderRadius.circular(2),
                   ),
-                )
-              : null,
+              ],
+            ),
+          ),
         );
       },
     );
@@ -2349,35 +2378,33 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     required String groupId,
     required int subInsertIndex,
   }) {
+    final ownerKey = 'sub_gap_${groupId}_$subInsertIndex';
     final isDraggingChannel =
         _draggingKey != null &&
         (_draggingIsSubChannel || _draggingKey!.startsWith('ch_'));
     final isHighlighted =
         _hoverSubGroupId == groupId && _hoverSubInsertIndex == subInsertIndex;
+    // 拖拽期间保持固定高度，杜绝悬停导致子项上下跳动
+    final double slotHeight = isDraggingChannel ? 10 : 6;
+
     return DragTarget<_DragPayload>(
       onWillAcceptWithDetails: (details) {
         final data = details.data;
         switch (data) {
-          case _DraggedSubChannel(:final fromGroupId, :final fromSubIndex):
-            if (fromGroupId == groupId) {
-              return fromSubIndex != subInsertIndex &&
-                  fromSubIndex + 1 != subInsertIndex;
-            }
-            return true;
+          case _DraggedSubChannel():
+            return _isEffectiveSubInsert(data, groupId, subInsertIndex);
           case _DraggedTopItem(:final item):
             return item is BiliFeedStandaloneItem;
         }
       },
-      onMove: (_) => _setSubHoverInsert(groupId, subInsertIndex),
-      onLeave: (_) {
-        if (_hoverSubGroupId == groupId &&
-            _hoverSubInsertIndex == subInsertIndex) {
-          setState(() {
-            _hoverSubGroupId = null;
-            _hoverSubInsertIndex = null;
-          });
+      onMove: (details) {
+        if (_isEffectiveSubInsert(details.data, groupId, subInsertIndex)) {
+          _setSubHoverInsert(ownerKey, groupId, subInsertIndex);
+        } else {
+          _clearHoverByOwner(ownerKey);
         }
       },
+      onLeave: (_) => _clearHoverByOwner(ownerKey),
       onAcceptWithDetails: (details) {
         final data = details.data;
         _clearDragState();
@@ -2396,20 +2423,22 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
         }
       },
       builder: (context, candidateData, rejectedData) {
-        return AnimatedContainer(
-          duration: const Duration(milliseconds: 110),
-          height: isHighlighted ? 12 : (isDraggingChannel ? 8 : 5),
-          margin: const EdgeInsets.symmetric(horizontal: 6),
-          alignment: Alignment.center,
-          child: isHighlighted
-              ? Container(
-                  height: 3,
-                  decoration: BoxDecoration(
-                    color: colorScheme.primary,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                )
-              : null,
+        return SizedBox(
+          height: slotHeight,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Center(
+              child: isHighlighted
+                  ? Container(
+                      height: 3,
+                      decoration: BoxDecoration(
+                        color: colorScheme.primary,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    )
+                  : null,
+            ),
+          ),
         );
       },
     );
@@ -2424,6 +2453,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     final dragData = _DraggedTopItem(item: item, fromIndex: index);
     final isSelfDragging = _draggingKey == item.stableKey;
     final isMergeHighlighted = _activeMergeTargetKey == item.stableKey;
+    final ownerKey = 'top_card_${item.stableKey}';
 
     Widget buildDragHandle() {
       return Draggable<_DragPayload>(
@@ -2440,6 +2470,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
             _draggingIsSubChannel = false;
           });
         },
+        onDragUpdate: (d) => _lastDragGlobalPos = d.globalPosition,
         onDragEnd: (_) => _clearDragState(),
         onDraggableCanceled: (_, _) => _clearDragState(),
         child: Padding(
@@ -2489,22 +2520,35 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                   dragged is _DraggedSubChannel ||
                   (dragged is _DraggedTopItem &&
                       dragged.item is BiliFeedStandaloneItem);
+              final pointerPos =
+                  _lastDragGlobalPos ?? (details.offset + const Offset(0, 28));
 
               if (renderBox != null &&
                   renderBox.hasSize &&
                   renderBox.size.height > 0) {
-                final localDy = renderBox
-                    .globalToLocal(details.offset + const Offset(0, 28))
-                    .dy;
+                final localDy = renderBox.globalToLocal(pointerPos).dy;
                 final ratio = localDy / renderBox.size.height;
                 if (!canMerge) {
-                  _setTopHoverInsert(ratio < 0.5 ? index : index + 1);
+                  final nextInsert = ratio < 0.5 ? index : index + 1;
+                  if (_isEffectiveTopInsert(dragged, nextInsert)) {
+                    _setTopHoverInsert(ownerKey, nextInsert);
+                  } else {
+                    _clearHoverByOwner(ownerKey);
+                  }
                   return;
                 }
-                if (ratio < 0.22) {
-                  _setTopHoverInsert(index);
-                } else if (ratio > 0.78) {
-                  _setTopHoverInsert(index + 1);
+                if (ratio < 0.25) {
+                  if (_isEffectiveTopInsert(dragged, index)) {
+                    _setTopHoverInsert(ownerKey, index);
+                  } else {
+                    _clearHoverByOwner(ownerKey);
+                  }
+                } else if (ratio > 0.75) {
+                  if (_isEffectiveTopInsert(dragged, index + 1)) {
+                    _setTopHoverInsert(ownerKey, index + 1);
+                  } else {
+                    _clearHoverByOwner(ownerKey);
+                  }
                 } else {
                   _scheduleMergeHover(item.stableKey);
                 }
@@ -2513,6 +2557,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
               }
             },
             onLeave: (_) {
+              _clearHoverByOwner(ownerKey);
               if (_pendingMergeKey == item.stableKey ||
                   _activeMergeTargetKey == item.stableKey) {
                 _cancelPendingMerge();
@@ -2530,9 +2575,10 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
               };
               final shouldMerge =
                   _activeMergeTargetKey == item.stableKey && draggedCh != null;
-              final fallbackInsert = _hoverInsertIndex;
+              final previewInsert = _hoverInsertIndex;
               _clearDragState();
 
+              // 严格所见即所得：仅执行屏幕上实际高亮预示的合并或插入位置
               if (shouldMerge) {
                 _promptCreateGroupFromMerge(
                   dragged: draggedCh,
@@ -2540,17 +2586,15 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                 );
                 return;
               }
+              if (previewInsert == null) return;
 
               switch (dragged) {
                 case _DraggedTopItem(:final fromIndex):
-                  final targetInsert =
-                      fallbackInsert ??
-                      (fromIndex < index ? index + 1 : index);
-                  _reorderTopLevel(fromIndex, targetInsert);
+                  _reorderTopLevel(fromIndex, previewInsert);
                 case _DraggedSubChannel(channel: final subCh):
                   _moveChannelToTopLevelAt(
                     channel: subCh,
-                    insertIndex: fallbackInsert ?? index + 1,
+                    insertIndex: previewInsert,
                   );
               }
             },
@@ -2570,6 +2614,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                     _draggingIsSubChannel = false;
                   });
                 },
+                onDragUpdate: (d) => _lastDragGlobalPos = d.globalPosition,
                 onDragEnd: (_) => _clearDragState(),
                 onDraggableCanceled: (_, _) => _clearDragState(),
                 child: AnimatedOpacity(
@@ -2909,6 +2954,8 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
       ),
     );
 
+    final headerOwnerKey = 'group_header_${group.id}';
+    final bodyOwnerKey = 'group_body_${group.id}';
     final Widget interactiveHeader = Builder(
       builder: (headerCtx) => DragTarget<_DragPayload>(
         onWillAcceptWithDetails: (details) {
@@ -2928,22 +2975,35 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
               dragged is _DraggedSubChannel ||
               (dragged is _DraggedTopItem &&
                   dragged.item is BiliFeedStandaloneItem);
+          final pointerPos =
+              _lastDragGlobalPos ?? (details.offset + const Offset(0, 28));
 
           if (renderBox != null &&
               renderBox.hasSize &&
               renderBox.size.height > 0) {
-            final localDy = renderBox
-                .globalToLocal(details.offset + const Offset(0, 28))
-                .dy;
+            final localDy = renderBox.globalToLocal(pointerPos).dy;
             final ratio = localDy / renderBox.size.height;
             if (!canMerge) {
-              _setTopHoverInsert(ratio < 0.5 ? topIndex : topIndex + 1);
+              final nextInsert = ratio < 0.5 ? topIndex : topIndex + 1;
+              if (_isEffectiveTopInsert(dragged, nextInsert)) {
+                _setTopHoverInsert(headerOwnerKey, nextInsert);
+              } else {
+                _clearHoverByOwner(headerOwnerKey);
+              }
               return;
             }
-            if (ratio < 0.22) {
-              _setTopHoverInsert(topIndex);
-            } else if (!isExpanded && ratio > 0.78) {
-              _setTopHoverInsert(topIndex + 1);
+            if (ratio < 0.25) {
+              if (_isEffectiveTopInsert(dragged, topIndex)) {
+                _setTopHoverInsert(headerOwnerKey, topIndex);
+              } else {
+                _clearHoverByOwner(headerOwnerKey);
+              }
+            } else if (!isExpanded && ratio > 0.75) {
+              if (_isEffectiveTopInsert(dragged, topIndex + 1)) {
+                _setTopHoverInsert(headerOwnerKey, topIndex + 1);
+              } else {
+                _clearHoverByOwner(headerOwnerKey);
+              }
             } else {
               _scheduleMergeHover(groupItem.stableKey);
             }
@@ -2952,6 +3012,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
           }
         },
         onLeave: (_) {
+          _clearHoverByOwner(headerOwnerKey);
           if (_pendingMergeKey == groupItem.stableKey ||
               _activeMergeTargetKey == groupItem.stableKey) {
             _cancelPendingMerge();
@@ -2967,9 +3028,10 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
           };
           final shouldJoin =
               _activeMergeTargetKey == groupItem.stableKey && draggedCh != null;
-          final fallbackInsert = _hoverInsertIndex;
+          final previewInsert = _hoverInsertIndex;
           _clearDragState();
 
+          // 严格所见即所得：仅执行屏幕上实际高亮预示的加入或插入位置
           if (shouldJoin) {
             _moveChannelIntoGroupAt(
               channel: draggedCh,
@@ -2977,17 +3039,15 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
             );
             return;
           }
+          if (previewInsert == null) return;
 
           switch (dragged) {
             case _DraggedTopItem(:final fromIndex):
-              final targetInsert =
-                  fallbackInsert ??
-                  (fromIndex < topIndex ? topIndex + 1 : topIndex);
-              _reorderTopLevel(fromIndex, targetInsert);
+              _reorderTopLevel(fromIndex, previewInsert);
             case _DraggedSubChannel(channel: final subCh):
               _moveChannelToTopLevelAt(
                 channel: subCh,
-                insertIndex: fallbackInsert ?? topIndex,
+                insertIndex: previewInsert,
               );
           }
         },
@@ -3007,6 +3067,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                 _draggingIsSubChannel = false;
               });
             },
+            onDragUpdate: (d) => _lastDragGlobalPos = d.globalPosition,
             onDragEnd: (_) => _clearDragState(),
             onDraggableCanceled: (_, _) => _clearDragState(),
             child: headerContent,
@@ -3051,27 +3112,31 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                 },
                 onMove: (details) {
                   final renderBox = bodyCtx.findRenderObject() as RenderBox?;
+                  final pointerPos =
+                      _lastDragGlobalPos ??
+                      (details.offset + const Offset(0, 28));
                   if (renderBox != null &&
                       renderBox.hasSize &&
                       renderBox.size.height > 0) {
-                    final localDy = renderBox
-                        .globalToLocal(details.offset + const Offset(0, 28))
-                        .dy;
-                    _setTopHoverInsert(
-                      localDy < renderBox.size.height * 0.5
-                          ? topIndex
-                          : topIndex + 1,
-                    );
+                    final localDy = renderBox.globalToLocal(pointerPos).dy;
+                    final nextInsert =
+                        localDy < renderBox.size.height * 0.5
+                            ? topIndex
+                            : topIndex + 1;
+                    if (_isEffectiveTopInsert(details.data, nextInsert)) {
+                      _setTopHoverInsert(bodyOwnerKey, nextInsert);
+                    } else {
+                      _clearHoverByOwner(bodyOwnerKey);
+                    }
                   }
                 },
+                onLeave: (_) => _clearHoverByOwner(bodyOwnerKey),
                 onAcceptWithDetails: (details) {
                   final dragged = details.data as _DraggedTopItem;
-                  final fallbackInsert = _hoverInsertIndex;
+                  final previewInsert = _hoverInsertIndex;
                   _clearDragState();
-                  final targetInsert =
-                      fallbackInsert ??
-                      (dragged.fromIndex < topIndex ? topIndex + 1 : topIndex);
-                  _reorderTopLevel(dragged.fromIndex, targetInsert);
+                  if (previewInsert == null) return;
+                  _reorderTopLevel(dragged.fromIndex, previewInsert);
                 },
                 builder: (context, _, _) => Container(
                   color: colorScheme.surfaceContainerHighest.withValues(
@@ -3136,6 +3201,8 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     );
     final isSelfDragging = _draggingKey == subDragData.dragKey;
 
+    final tileOwnerKey = 'sub_tile_${groupId}_${channel.id}';
+
     Widget buildSubDragHandle() {
       return Draggable<_DragPayload>(
         data: subDragData,
@@ -3151,6 +3218,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
             _draggingIsSubChannel = true;
           });
         },
+        onDragUpdate: (d) => _lastDragGlobalPos = d.globalPosition,
         onDragEnd: (_) => _clearDragState(),
         onDraggableCanceled: (_, _) => _clearDragState(),
         child: Padding(
@@ -3283,33 +3351,30 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
         },
         onMove: (details) {
           final renderBox = tileCtx.findRenderObject() as RenderBox?;
+          final pointerPos =
+              _lastDragGlobalPos ?? (details.offset + const Offset(0, 24));
           if (renderBox != null &&
               renderBox.hasSize &&
               renderBox.size.height > 0) {
-            final localDy = renderBox
-                .globalToLocal(details.offset + const Offset(0, 24))
-                .dy;
+            final localDy = renderBox.globalToLocal(pointerPos).dy;
             final targetSubInsert =
                 localDy < renderBox.size.height * 0.5 ? subIndex : subIndex + 1;
-            _setSubHoverInsert(groupId, targetSubInsert);
+            if (_isEffectiveSubInsert(details.data, groupId, targetSubInsert)) {
+              _setSubHoverInsert(tileOwnerKey, groupId, targetSubInsert);
+            } else {
+              _clearHoverByOwner(tileOwnerKey);
+            }
           }
         },
-        onLeave: (_) {
-          if (_hoverSubGroupId == groupId &&
-              (_hoverSubInsertIndex == subIndex ||
-                  _hoverSubInsertIndex == subIndex + 1)) {
-            setState(() {
-              _hoverSubGroupId = null;
-              _hoverSubInsertIndex = null;
-            });
-          }
-        },
+        onLeave: (_) => _clearHoverByOwner(tileOwnerKey),
         onAcceptWithDetails: (details) {
           final data = details.data;
-          final fallbackSubInsert = _hoverSubGroupId == groupId
+          final previewSubInsert = _hoverSubGroupId == groupId
               ? _hoverSubInsertIndex
               : null;
           _clearDragState();
+          // 严格所见即所得：仅按屏幕上实际亮起的子缝隙位置落位
+          if (previewSubInsert == null) return;
           final BiliFeedChannel? draggedCh = switch (data) {
             _DraggedSubChannel(:final channel) => channel,
             _DraggedTopItem(item: BiliFeedStandaloneItem(:final channel)) =>
@@ -3317,20 +3382,10 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
             _ => null,
           };
           if (draggedCh == null) return;
-          final int targetSubInsert;
-          if (fallbackSubInsert != null) {
-            targetSubInsert = fallbackSubInsert;
-          } else if (data is _DraggedSubChannel &&
-              data.fromGroupId == groupId) {
-            targetSubInsert =
-                data.fromSubIndex < subIndex ? subIndex + 1 : subIndex;
-          } else {
-            targetSubInsert = subIndex + 1;
-          }
           _moveChannelIntoGroupAt(
             channel: draggedCh,
             targetGroupId: groupId,
-            insertSubIndex: targetSubInsert,
+            insertSubIndex: previewSubInsert,
           );
         },
         builder: (context, _, _) => LongPressDraggable<_DragPayload>(
@@ -3348,6 +3403,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
               _draggingIsSubChannel = true;
             });
           },
+          onDragUpdate: (d) => _lastDragGlobalPos = d.globalPosition,
           onDragEnd: (_) => _clearDragState(),
           onDraggableCanceled: (_, _) => _clearDragState(),
           child: AnimatedOpacity(
