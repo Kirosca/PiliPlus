@@ -444,12 +444,6 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                 : biliFeedPresetTemplates
                       .where((t) => t.category == selectedCategory)
                       .toList(growable: false);
-            final nextCategoryGroupName = selectedCategory == null
-                ? null
-                : BiliFeedGroup.uniqueNameWithSuffix(
-                    selectedCategory!.shortGroupName,
-                    groups.map((g) => g.name),
-                  );
 
             void selectCategory(BiliFeedPresetCategory? category) {
               if (selectedCategory == category) return;
@@ -503,20 +497,17 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
               final cat = selectedCategory;
               if (cat == null || isAddingCategory) return;
               final baseGroupName = cat.shortGroupName;
-              final hasSameNameGroup = groups.any(
-                (g) => g.name.trim() == baseGroupName,
+              final nextName = BiliFeedGroup.uniqueNameWithSuffix(
+                baseGroupName,
+                groups.map((g) => g.name),
               );
-              if (hasSameNameGroup) {
-                final nextName = BiliFeedGroup.uniqueNameWithSuffix(
-                  baseGroupName,
-                  groups.map((g) => g.name),
-                );
+              if (nextName != baseGroupName) {
                 final confirmed = await showDialog<bool>(
                   context: context,
                   builder: (dialogCtx) => AlertDialog(
                     title: const Text('重复添加分类分组'),
                     content: Text(
-                      '当前已有「$baseGroupName」一级分组，确定要再新建「$nextName」（共 ${visibleTemplates.length} 套模板副本）吗？',
+                      '当前已有「$baseGroupName」一级分组，再添加将命名为「$nextName」（共 ${visibleTemplates.length} 套模板副本），确定继续吗？',
                     ),
                     actions: [
                       TextButton(
@@ -595,7 +586,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                     ],
                   ),
                 ),
-                if (selectedCategory != null && nextCategoryGroupName != null)
+                if (selectedCategory != null)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
                     child: Container(
@@ -619,7 +610,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              '打包为一级分组「$nextCategoryGroupName」（共 ${visibleTemplates.length} 套）',
+                              '打包为一级分组「${selectedCategory!.shortGroupName}」（共 ${visibleTemplates.length} 套）',
                               style: TextStyle(
                                 fontSize: 12.5,
                                 color: colorScheme.onSurface,
