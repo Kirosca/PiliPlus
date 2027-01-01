@@ -2765,7 +2765,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                       minimumSize: const Size(0, 36),
                     ),
-                    child: Text(_isAllBatchSelected ? '取消全选' : '全选'),
+                    child: Text(_isAllBatchSelected ? '取消全选' : '全部选中'),
                   ),
                   const SizedBox(width: 4),
                 ],
