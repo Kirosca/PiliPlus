@@ -4604,7 +4604,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
 
   Widget _buildMergeHintBadge(ColorScheme colorScheme, String text) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      padding: const EdgeInsets.fromLTRB(7, 2, 7, 4),
       decoration: BoxDecoration(
         color: colorScheme.primary,
         borderRadius: BorderRadius.circular(6),
@@ -4613,8 +4613,17 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
         text,
         style: TextStyle(
           fontSize: 10.5,
+          height: 1.15,
+          leadingDistribution: TextLeadingDistribution.even,
           fontWeight: FontWeight.w600,
           color: colorScheme.onPrimary,
+        ),
+        strutStyle: const StrutStyle(
+          fontSize: 10.5,
+          height: 1.15,
+          leading: 0,
+          forceStrutHeight: true,
+          leadingDistribution: TextLeadingDistribution.even,
         ),
       ),
     );
@@ -4626,7 +4635,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     bool highlight = false,
   }) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      padding: const EdgeInsets.fromLTRB(6, 1.5, 6, 3.5),
       decoration: BoxDecoration(
         color: highlight
             ? colorScheme.secondaryContainer
@@ -4637,9 +4646,18 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
         label,
         style: TextStyle(
           fontSize: 10.5,
+          height: 1.15,
+          leadingDistribution: TextLeadingDistribution.even,
           color: highlight
               ? colorScheme.onSecondaryContainer
               : colorScheme.onSurfaceVariant,
+        ),
+        strutStyle: const StrutStyle(
+          fontSize: 10.5,
+          height: 1.15,
+          leading: 0,
+          forceStrutHeight: true,
+          leadingDistribution: TextLeadingDistribution.even,
         ),
       ),
     );
@@ -4659,7 +4677,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
         : colorScheme.onSurfaceVariant;
     return Container(
       constraints: const BoxConstraints(maxWidth: 160),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.fromLTRB(8, 2.5, 8, 4.5),
       decoration: BoxDecoration(
         color: selected
             ? colorScheme.primaryContainer
@@ -4674,8 +4692,17 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
           fontSize: 11.5,
+          height: 1.15,
+          leadingDistribution: TextLeadingDistribution.even,
           color: textColor,
           decoration: strikethrough ? TextDecoration.lineThrough : null,
+        ),
+        strutStyle: const StrutStyle(
+          fontSize: 11.5,
+          height: 1.15,
+          leading: 0,
+          forceStrutHeight: true,
+          leadingDistribution: TextLeadingDistribution.even,
         ),
       ),
     );
