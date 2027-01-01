@@ -8,6 +8,7 @@ import 'package:PiliPlus/pages/search_panel/video/widgets/video_search_filter_sh
 enum BiliFeedPresetCategory {
   knowledgeVision('知识视野'),
   deepHumanities('深度人文'),
+  chinesePhilosophy('中哲典籍'),
   guofeng('国风雅韵'),
   lifeHealing('生活治愈'),
   safetyGuard('安全健康');
@@ -15,7 +16,7 @@ enum BiliFeedPresetCategory {
   final String label;
   const BiliFeedPresetCategory(this.label);
 
-  /// 分类一键添加为一级分组时的默认两字名称（知识 / 深度 / 国风 / 生活 / 安全）
+  /// 分类一键添加为一级分组时的默认两字名称（知识 / 深度 / 中哲 / 国风 / 生活 / 安全）
   String get shortGroupName => label.length >= 2 ? label.substring(0, 2) : label;
 }
 
@@ -100,7 +101,7 @@ class BiliFeedPresetTemplate {
 }
 
 /// 将指定预设分类下的全部模板一键新建为独立频道副本，并聚合成一个新的两字一级分组
-/// （如 `知识`、`深度`、`国风`、`生活`、`安全`；重名分组与重名频道均自动追加数字后缀）。
+/// （如 `知识`、`深度`、`中哲`、`国风`、`生活`、`安全`；重名分组与重名频道均自动追加数字后缀）。
 Future<({BiliFeedGroup group, List<BiliFeedChannel> addedChannels})>
 addPresetCategoryAsGroup(BiliFeedPresetCategory category) async {
   final result = await addPresetCategoriesAsGroups([category]);
@@ -185,7 +186,7 @@ addPresetCategoriesAsGroups(List<BiliFeedPresetCategory> categories) async {
   return (groups: createdGroups, addedChannels: addedChannels);
 }
 
-/// 内置 23 套开箱即用的高质量选推预设频道模板
+/// 内置 28 套开箱即用的高质量选推预设频道模板
 const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
   // 一、知识视野（4 套）
   BiliFeedPresetTemplate(
@@ -325,21 +326,51 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     zoneType: VideoZoneType.knowledge,
   ),
 
-  // 三、国风雅韵（4 套）
+  // 三、中哲典籍（3 套）
   BiliFeedPresetTemplate(
-    id: 'chinese_classics',
-    name: '国学',
-    description: '庄子、道德经、论语等中华典籍与思想精读',
-    category: BiliFeedPresetCategory.guofeng,
+    id: 'confucianism',
+    name: '儒学',
+    description: '论语、孟子、阳明心学与儒家思想深度精读',
+    category: BiliFeedPresetCategory.chinesePhilosophy,
     keywords: [
-      '国学 | #国学 -鸡汤 -卖课 -算命 -占卜 -玄学 -幼儿 -启蒙',
-      '庄子 | #庄子 -朗读 -背诵 -诵读 -卖课',
-      '道德经 | #道德经 -朗读 -背诵 -诵读 -卖课 -玄学',
-      '论语 | #论语 -朗读 -背诵 -诵读 -卖课',
+      '论语 | #论语 -朗读 -背诵 -诵读 -磨耳朵 -跟读 -卖课 -少儿 -幼儿 -启蒙 -动画 -孩子',
+      '阳明心学 | #王阳明 -朗读 -背诵 -诵读 -磨耳朵 -卖课 -鸡汤 -发财 -搞钱',
+      '孟子 | #孟子 -朗读 -背诵 -诵读 -磨耳朵 -卖课 -初中 -高中 -高考 -语文',
+      '儒家 | #儒家 -考研 -考公 -政治 -高中 -高考 -初中 -历史课 -卖课',
     ],
     minDurationMinutes: 8,
     zoneType: VideoZoneType.knowledge,
   ),
+  BiliFeedPresetTemplate(
+    id: 'taoism',
+    name: '道家',
+    description: '道德经、庄子、周易哲学与道家思想精讲',
+    category: BiliFeedPresetCategory.chinesePhilosophy,
+    keywords: [
+      '道德经 | #道德经 -朗读 -背诵 -诵读 -磨耳朵 -有声书 -卖课 -玄学 -算命 -助眠',
+      '庄子 | #庄子 -朗读 -背诵 -诵读 -磨耳朵 -卖课 -助眠 -王者 -王者荣耀',
+      '周易 | #易经 -算命 -占卜 -卜卦 -风水 -八字 -起卦 -六爻 -梅花易数 -奇门 -玄学 -卖课 -朗读 -诵读 -助眠 -听书 -起名 -取名',
+      '道家 哲学 | #道家哲学 -算命 -占卜 -风水 -玄学 -修仙 -卖课 -助眠 -音乐 -冥想',
+    ],
+    minDurationMinutes: 8,
+    zoneType: VideoZoneType.knowledge,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'zen_buddhism',
+    name: '佛禅',
+    description: '佛学入门、禅宗智慧、金刚经与六祖坛经精读',
+    category: BiliFeedPresetCategory.chinesePhilosophy,
+    keywords: [
+      '佛学 | #佛学 -念经 -诵经 -抄经 -咒 -助眠 -祈福 -法事 -算命 -玄学 -卖课 -佛歌',
+      '禅宗 | #禅宗 -念经 -诵经 -助眠 -白噪音 -纯音乐 -冥想 -算命 -玄学 -卖课',
+      '金刚经 | #金刚经 -念经 -诵经 -朗读 -诵读 -读诵 -快诵 -抄经 -助眠 -磨耳朵 -有声书 -卖课 -玄学',
+      '六祖坛经 | #六祖坛经 -念经 -诵经 -朗读 -诵读 -读诵 -有声书 -助眠 -磨耳朵 -卖课',
+    ],
+    minDurationMinutes: 8,
+    zoneType: VideoZoneType.knowledge,
+  ),
+
+  // 四、国风雅韵（6 套）
   BiliFeedPresetTemplate(
     id: 'intangible_heritage',
     name: '非遗',
@@ -377,8 +408,49 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     ],
     zoneType: VideoZoneType.music,
   ),
+  BiliFeedPresetTemplate(
+    id: 'classical_poetry',
+    name: '诗词',
+    description: '唐诗宋词深度赏析、古典诗词与名家传记',
+    category: BiliFeedPresetCategory.guofeng,
+    keywords: [
+      '唐诗 | #唐诗 -背诵 -朗读 -朗诵 -诵读 -磨耳朵 -小学生 -幼儿 -儿童 -启蒙 -初中 -高中 -高考 -默写 -语文 -考研 -自考 -考试 -儿歌 -动画',
+      '宋词 | #宋词 -背诵 -朗读 -朗诵 -诵读 -磨耳朵 -小学生 -幼儿 -儿童 -初中 -高中 -高考 -默写 -语文 -考研 -自考 -考试 -翻唱 -歌曲',
+      '诗词 赏析 | #诗词赏析 -背诵 -朗读 -朗诵 -小学生 -初中 -高中 -高考 -默写 -语文 -考研 -自考 -考试 -飞花令 -古风歌 -翻唱 -卖课',
+      '苏轼 | #苏东坡 -背诵 -朗读 -朗诵 -诵读 -磨耳朵 -小学生 -初中 -高中 -高考 -语文 -考研 -自考 -美食 -东坡肉',
+    ],
+    minDurationMinutes: 5,
+    zoneType: VideoZoneType.knowledge,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'calligraphy_painting',
+    name: '书画',
+    description: '中国书法史、宋画美学与传世名画深度赏析',
+    category: BiliFeedPresetCategory.guofeng,
+    keywords: [
+      '中国书法 | #书法欣赏 -硬笔 -练字 -控笔 -小学生 -儿童 -少儿 -田字格 -考级 -卖课 -带货 -打卡 -坐姿 -考研 -教学 -教程',
+      '宋画 | #宋画 -教学 -教程 -临摹步骤',
+      '名画 | #中国名画 -西方 -油画 -世界名画 -蒙娜丽莎 -梵高 -达芬奇 -小学生 -儿童 -考研 -美考',
+      '国画 | #国画 -小说 -官场 -有声书 -听书 -入门 -零基础 -教学 -教程 -跟画 -小学生 -儿童 -少儿 -卖课 -带货',
+    ],
+    minDurationMinutes: 5,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'folklore_myth',
+    name: '民俗',
+    description: '中华民俗文化、二十四节气、山海经与中国神话',
+    category: BiliFeedPresetCategory.guofeng,
+    keywords: [
+      '民俗 | #民俗文化 -恐怖 -灵异 -怪谈 -都市传说 -鬼故事 -悬疑 -未解之谜 -奇闻 -中式恐怖 -游戏',
+      '二十四节气 | #节气 -儿歌 -儿童 -幼儿 -动画 -绘本 -小学生 -手抄报 -作文 -考研 -朗诵',
+      '山海经 | #山海经 -恐怖 -灵异 -怪谈 -未解之谜 -动画 -绘本 -儿童 -幼儿 -少儿 -有声书 -有声 -听书 -朗读 -游戏 -我的世界',
+      '中国神话 | #中国神话 -恐怖 -灵异 -怪谈 -动画 -绘本 -儿童 -幼儿 -少儿 -电影 -解说 -游戏 -老高 -催眠',
+    ],
+    minDurationMinutes: 5,
+    zoneType: VideoZoneType.knowledge,
+  ),
 
-  // 四、生活治愈（4 套）
+  // 五、生活治愈（4 套）
   BiliFeedPresetTemplate(
     id: 'authentic_food',
     name: '美食',
@@ -428,7 +500,7 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     zoneType: VideoZoneType.animal,
   ),
 
-  // 五、安全健康（5 套）
+  // 六、安全健康（5 套）
   BiliFeedPresetTemplate(
     id: 'law_popularization',
     name: '普法',
