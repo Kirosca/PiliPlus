@@ -18,9 +18,9 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 abstract final class SponsorBlock {
   static String get _blockServer => Pref.blockServer;
 
-  static final _options = Options(
+  static Options get _options => Options(
     followRedirects: true,
-    extra: const {'account': NoAccount()},
+    extra: {'account': const NoAccount()},
     // https://github.com/hanydd/BilibiliSponsorBlock/wiki/API#1-%E5%85%AC%E7%94%A8%E5%8F%82%E6%95%B0
     headers: kDebugMode
         ? null
