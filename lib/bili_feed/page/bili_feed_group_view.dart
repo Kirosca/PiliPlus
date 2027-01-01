@@ -238,7 +238,7 @@ class _BiliFeedGroupPageState extends State<BiliFeedGroupPage>
         SizedBox(
           width: double.infinity,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(6, 0, 6, 2),
+            padding: const EdgeInsets.fromLTRB(6, 5, 6, 5),
             child: Listener(
               behavior: HitTestBehavior.translucent,
               onPointerDown: (_) =>
@@ -246,31 +246,39 @@ class _BiliFeedGroupPageState extends State<BiliFeedGroupPage>
               child: TabBar(
                 controller: _subTabController,
                 tabs: widget.channels
-                    .map((c) => Tab(height: 26, text: c.name))
+                    .map((c) => Tab(height: 28, text: c.name))
                     .toList(),
                 isScrollable: true,
                 tabAlignment: TabAlignment.start,
                 dividerColor: Colors.transparent,
                 dividerHeight: 0,
-                indicator: const BoxDecoration(),
+                indicator: BoxDecoration(
+                  color: colorScheme.primary.withValues(alpha: 0.13),
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                indicatorSize: TabBarIndicatorSize.tab,
+                indicatorPadding: const EdgeInsets.symmetric(
+                  horizontal: 2,
+                  vertical: 1,
+                ),
                 indicatorWeight: 0,
                 labelColor: colorScheme.primary,
                 unselectedLabelColor: colorScheme.onSurfaceVariant.withValues(
-                  alpha: 0.78,
+                  alpha: 0.72,
                 ),
                 labelStyle: const TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  height: 1.1,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  height: 1.15,
                 ),
                 unselectedLabelStyle: const TextStyle(
-                  fontSize: 12,
+                  fontSize: 13,
                   fontWeight: FontWeight.w400,
-                  height: 1.1,
+                  height: 1.15,
                 ),
-                splashBorderRadius: BorderRadius.circular(8),
+                splashBorderRadius: BorderRadius.circular(13),
                 padding: EdgeInsets.zero,
-                labelPadding: const EdgeInsets.symmetric(horizontal: 10),
+                labelPadding: const EdgeInsets.symmetric(horizontal: 11),
                 onTap: _onSubTabTap,
               ),
             ),

@@ -336,7 +336,9 @@ class _BiliFeedPageState extends State<BiliFeedPage>
                 physics: const AlwaysScrollableScrollPhysics(),
                 slivers: [
                   SliverPadding(
-                    padding: const .only(top: Style.cardSpace),
+                    padding: EdgeInsets.only(
+                      top: widget.groupId != null ? 0 : Style.cardSpace,
+                    ),
                     // 监听 controller.loadingState 与品质开关变化，自动切换骨架屏 / 列表 / 错误视图
                     sliver: Obx(() {
                       BiliQualityPrefs.version.value;
