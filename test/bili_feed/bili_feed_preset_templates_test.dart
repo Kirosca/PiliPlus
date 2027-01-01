@@ -139,7 +139,16 @@ void main() {
           .where((t) => t.category == BiliFeedPresetCategory.knowledgeVision)
           .map((t) => t.name)
           .toList();
-      expect(knowledgeNames, ['科普', 'AI', '大师课', '财经', '数码', '地理']);
+      expect(knowledgeNames, ['科普', 'AI', '大师课', '财经', '工程', '地理']);
+
+      final engTpl = biliFeedPresetTemplates.firstWhere(
+        (t) => t.id == 'engineering_principles',
+      );
+      expect(engTpl.name, '工程');
+      expect(engTpl.onlyCuratedQuality, isTrue);
+      expect(engTpl.pubTimeType, VideoPubTimeType.all);
+      expect(engTpl.minDurationMinutes, 5);
+      expect(engTpl.filterBadges, containsAll(['仅精选', '≥5分钟']));
 
       final humanitiesNames = biliFeedPresetTemplates
           .where((t) => t.category == BiliFeedPresetCategory.deepHumanities)
