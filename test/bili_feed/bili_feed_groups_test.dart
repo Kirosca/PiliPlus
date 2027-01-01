@@ -75,11 +75,12 @@ void main() {
       expect(BiliFeedChannel.isNameWithinLimit(suffixed), isTrue);
     });
 
-    test('预设模板 4 个分类两字默认分组名严格取前两字', () {
+    test('预设模板 5 个分类两字默认分组名严格取前两字', () {
       expect(BiliFeedPresetCategory.knowledgeVision.shortGroupName, '知识');
       expect(BiliFeedPresetCategory.deepHumanities.shortGroupName, '深度');
       expect(BiliFeedPresetCategory.guofeng.shortGroupName, '国风');
       expect(BiliFeedPresetCategory.lifeHealing.shortGroupName, '生活');
+      expect(BiliFeedPresetCategory.safetyGuard.shortGroupName, '安全');
     });
   });
 
@@ -117,6 +118,26 @@ void main() {
       expect(groupItems[0].channels.length, 4);
       expect(groupItems[1].group.name, '国风2');
       expect(groupItems[1].channels.length, 4);
+    });
+
+    test('批量一键添加全部分类，按 5 大类创建 5 个独立分组与 23 个频道，再次添加自动编号副本', () async {
+      final first = await addPresetCategoriesAsGroups(
+        BiliFeedPresetCategory.values,
+      );
+      expect(
+        first.groups.map((g) => g.name).toList(),
+        ['知识', '深度', '国风', '生活', '安全'],
+      );
+      expect(first.addedChannels.length, biliFeedPresetTemplates.length);
+
+      final second = await addPresetCategoriesAsGroups(
+        BiliFeedPresetCategory.values,
+      );
+      expect(
+        second.groups.map((g) => g.name).toList(),
+        ['知识2', '深度2', '国风2', '生活2', '安全2'],
+      );
+      expect(second.addedChannels.length, biliFeedPresetTemplates.length);
     });
   });
 

@@ -42,7 +42,7 @@ void main() {
 
   group('选推预设频道模板库校验与持久化', () {
     test('全部预设模板 ID 唯一、分类完整、名称 2~3 字且规则均非空', () {
-      expect(biliFeedPresetTemplates.length, 17);
+      expect(biliFeedPresetTemplates.length, 23);
       final ids = <String>{};
       final names = <String>{};
       final categoryCounts = <BiliFeedPresetCategory, int>{};
@@ -77,9 +77,10 @@ void main() {
       }
 
       expect(categoryCounts[BiliFeedPresetCategory.knowledgeVision], 4);
-      expect(categoryCounts[BiliFeedPresetCategory.deepHumanities], 5);
+      expect(categoryCounts[BiliFeedPresetCategory.deepHumanities], 6);
       expect(categoryCounts[BiliFeedPresetCategory.guofeng], 4);
       expect(categoryCounts[BiliFeedPresetCategory.lifeHealing], 4);
+      expect(categoryCounts[BiliFeedPresetCategory.safetyGuard], 5);
 
       final masterTpl = biliFeedPresetTemplates.firstWhere(
         (t) => t.id == 'master_class',
@@ -115,11 +116,27 @@ void main() {
       expect(docTpl.filterBadges, contains('≥20分钟'));
       expect(docTpl.keywords.first, '纪录片 -大型');
 
+      final gameTpl = biliFeedPresetTemplates.firstWhere(
+        (t) => t.id == 'game_critique',
+      );
+      expect(gameTpl.name, '游评');
+      expect(gameTpl.category, BiliFeedPresetCategory.deepHumanities);
+      expect(gameTpl.onlyCuratedQuality, isTrue);
+      expect(gameTpl.zoneType, VideoZoneType.game);
+      expect(gameTpl.minDurationMinutes, 8);
+      expect(gameTpl.filterBadges, containsAll(['仅精选', '游戏区', '≥8分钟']));
+
       final foodTpl = biliFeedPresetTemplates.firstWhere(
         (t) => t.id == 'authentic_food',
       );
       expect(foodTpl.keywords.first, '美食 -吃播 -大胃王 -#娱乐');
       expect(foodTpl.keywords.any((k) => k.contains('探店')), isFalse);
+
+      final safetyNames = biliFeedPresetTemplates
+          .where((t) => t.category == BiliFeedPresetCategory.safetyGuard)
+          .map((t) => t.name)
+          .toList();
+      expect(safetyNames, ['普法', '维权', '反诈', '急救', '医学']);
     });
 
     test('频道名称按 3 全角（6 半角单位）校验，超长历史/导入名称自动安全截断', () async {

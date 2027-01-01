@@ -9,12 +9,13 @@ enum BiliFeedPresetCategory {
   knowledgeVision('知识视野'),
   deepHumanities('深度人文'),
   guofeng('国风雅韵'),
-  lifeHealing('生活治愈');
+  lifeHealing('生活治愈'),
+  safetyGuard('安全健康');
 
   final String label;
   const BiliFeedPresetCategory(this.label);
 
-  /// 分类一键添加为一级分组时的默认两字名称（知识 / 深度 / 国风 / 生活）
+  /// 分类一键添加为一级分组时的默认两字名称（知识 / 深度 / 国风 / 生活 / 安全）
   String get shortGroupName => label.length >= 2 ? label.substring(0, 2) : label;
 }
 
@@ -99,64 +100,92 @@ class BiliFeedPresetTemplate {
 }
 
 /// 将指定预设分类下的全部模板一键新建为独立频道副本，并聚合成一个新的两字一级分组
-/// （如 `知识`、`深度`、`国风`、`生活`；重名分组与重名频道均自动追加数字后缀）。
+/// （如 `知识`、`深度`、`国风`、`生活`、`安全`；重名分组与重名频道均自动追加数字后缀）。
 Future<({BiliFeedGroup group, List<BiliFeedChannel> addedChannels})>
 addPresetCategoryAsGroup(BiliFeedPresetCategory category) async {
-  final categoryTemplates = biliFeedPresetTemplates
-      .where((t) => t.category == category)
-      .toList(growable: false);
+  final result = await addPresetCategoriesAsGroups([category]);
+  return (group: result.groups.first, addedChannels: result.addedChannels);
+}
+
+/// 按给定分类顺序批量将多个预设分类分别打包为各自独立的两字一级分组与频道副本，
+/// 并一次性持久化至本地存储。
+Future<({List<BiliFeedGroup> groups, List<BiliFeedChannel> addedChannels})>
+addPresetCategoriesAsGroups(List<BiliFeedPresetCategory> categories) async {
+  if (categories.isEmpty) {
+    return (
+      groups: const <BiliFeedGroup>[],
+      addedChannels: const <BiliFeedChannel>[],
+    );
+  }
   final existingChannels = BiliFeedStorage.getChannels();
   final existingGroups = BiliFeedStorage.getGroups();
 
-  final groupName = BiliFeedGroup.uniqueNameWithSuffix(
-    category.shortGroupName,
-    existingGroups.map((g) => g.name),
-  );
-  final newGroup = BiliFeedGroup(
-    id: BiliFeedGroup.generateId(),
-    name: groupName,
-    enabled: true,
-    order: BiliFeedStorage.nextTopLevelOrder(existingChannels, existingGroups),
-  );
-
+  final usedGroupNames = existingGroups.map((g) => g.name).toSet();
   final usedChannelNames = existingChannels.map((c) => c.name).toSet();
   final usedChannelIds = existingChannels.map((c) => c.id).toSet();
+  var nextOrder = BiliFeedStorage.nextTopLevelOrder(
+    existingChannels,
+    existingGroups,
+  );
   var ts = DateTime.now().millisecondsSinceEpoch;
+
+  final createdGroups = <BiliFeedGroup>[];
   final addedChannels = <BiliFeedChannel>[];
 
-  for (int i = 0; i < categoryTemplates.length; i++) {
-    final tpl = categoryTemplates[i];
-    while (!usedChannelIds.add('${ts}_${tpl.id}')) {
-      ts++;
-    }
-    final chId = '${ts}_${tpl.id}';
-    final chName = BiliFeedGroup.uniqueNameWithSuffix(
-      tpl.name,
-      usedChannelNames,
-    );
-    usedChannelNames.add(chName);
+  for (final category in categories) {
+    final categoryTemplates = biliFeedPresetTemplates
+        .where((t) => t.category == category)
+        .toList(growable: false);
+    if (categoryTemplates.isEmpty) continue;
 
-    final ch = tpl.buildChannel(
-      id: chId,
-      order: i,
-      nameOverride: chName,
-      groupId: newGroup.id,
+    final groupName = BiliFeedGroup.uniqueNameWithSuffix(
+      category.shortGroupName,
+      usedGroupNames,
     );
-    final rules = tpl.buildRules(chId);
-    await BiliFeedStorage.saveRules(rules, channelId: chId);
-    addedChannels.add(ch);
+    usedGroupNames.add(groupName);
+
+    final newGroup = BiliFeedGroup(
+      id: BiliFeedGroup.generateId(),
+      name: groupName,
+      enabled: true,
+      order: nextOrder++,
+    );
+    createdGroups.add(newGroup);
+
+    for (int i = 0; i < categoryTemplates.length; i++) {
+      final tpl = categoryTemplates[i];
+      while (!usedChannelIds.add('${ts}_${tpl.id}')) {
+        ts++;
+      }
+      final chId = '${ts}_${tpl.id}';
+      final chName = BiliFeedGroup.uniqueNameWithSuffix(
+        tpl.name,
+        usedChannelNames,
+      );
+      usedChannelNames.add(chName);
+
+      final ch = tpl.buildChannel(
+        id: chId,
+        order: i,
+        nameOverride: chName,
+        groupId: newGroup.id,
+      );
+      final rules = tpl.buildRules(chId);
+      await BiliFeedStorage.saveRules(rules, channelId: chId);
+      addedChannels.add(ch);
+    }
   }
 
   final allChannels = [...existingChannels, ...addedChannels];
-  final allGroups = [...existingGroups, newGroup];
+  final allGroups = [...existingGroups, ...createdGroups];
   await BiliFeedStorage.saveChannelsAndGroups(
     channels: allChannels,
     groups: allGroups,
   );
-  return (group: newGroup, addedChannels: addedChannels);
+  return (groups: createdGroups, addedChannels: addedChannels);
 }
 
-/// 内置 17 套开箱即用的高质量选推预设频道模板
+/// 内置 23 套开箱即用的高质量选推预设频道模板
 const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
   // 一、知识视野（4 套）
   BiliFeedPresetTemplate(
@@ -213,7 +242,7 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     zoneType: VideoZoneType.knowledge,
   ),
 
-  // 二、深度人文（5 套）
+  // 二、深度人文（6 套）
   BiliFeedPresetTemplate(
     id: 'speech_talk',
     name: '演讲',
@@ -266,6 +295,21 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     ],
     minDurationMinutes: 8,
     zoneType: VideoZoneType.cinephile,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'game_critique',
+    name: '游评',
+    description: '深度游戏评测、关卡设计拆解、游戏史与文化杂谈',
+    category: BiliFeedPresetCategory.deepHumanities,
+    keywords: [
+      '游戏评测 | #游戏评测 -攻略 -抽卡 -切片 -直播回放 -盘点 -开箱 -手柄',
+      '游戏杂谈 | #游戏杂谈 -攻略 -抽卡 -切片 -直播回放 -盘点',
+      '关卡设计 | #关卡设计 -教程 -入门 -教学 -开发日志',
+      '游戏文化 | #游戏文化 -盘点 -切片',
+      '游戏史 | #游戏史 -盘点 -速看',
+    ],
+    minDurationMinutes: 8,
+    zoneType: VideoZoneType.game,
   ),
   BiliFeedPresetTemplate(
     id: 'history_depth',
@@ -382,5 +426,75 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
       '萌宠 | #萌宠',
     ],
     zoneType: VideoZoneType.animal,
+  ),
+
+  // 五、安全健康（5 套）
+  BiliFeedPresetTemplate(
+    id: 'law_popularization',
+    name: '普法',
+    description: '民法典、生活法律科普、合同避坑与律师普法',
+    category: BiliFeedPresetCategory.safetyGuard,
+    keywords: [
+      '普法 | #普法 -普法战争 -法考 -司考 -考研 -考公 -公考 -背诵 -刷题 -卖课 -奇案 -悬疑 -凶杀 -未解之谜 -案件故事 -磨耳朵 -诵读',
+      '民法典 | #民法典 -法考 -司考 -考研 -考公 -公考 -背诵 -刷题 -卖课 -朗读 -诵读 -磨耳朵 -带背',
+      '法律科普 | #法律科普 -法考 -司考 -考研 -考公 -公考 -常识判断 -行测 -文职 -背诵 -卖课 -奇案 -磨耳朵',
+      '合同 避坑 | #合同 -法考 -司考 -考研 -卖课 -模板',
+    ],
+    minDurationMinutes: 3,
+    zoneType: VideoZoneType.knowledge,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'rights_protection',
+    name: '维权',
+    description: '劳动法、劳动仲裁全流程、租房与消费维权避坑',
+    category: BiliFeedPresetCategory.safetyGuard,
+    keywords: [
+      '劳动法 | #劳动法 -法考 -司考 -考研 -考公 -背诵 -卖课 -诵读 -磨耳朵',
+      '劳动仲裁 | #劳动仲裁 -法考 -卖课 -诵读',
+      '消费维权 | #消费维权 -探店 -申论 -联考 -考公 -公考',
+      '租房 避坑 | #租房避坑 -装修 -vlog -改造 -留学 -考研',
+    ],
+    minDurationMinutes: 3,
+    zoneType: VideoZoneType.knowledge,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'anti_fraud',
+    name: '反诈',
+    description: '电信诈骗拆解、常见骗局揭秘与网络隐私安全',
+    category: BiliFeedPresetCategory.safetyGuard,
+    keywords: [
+      '电信诈骗 | #电信诈骗 -宣传片 -小品 -歌曲 -儿歌 -晚会 -情景剧 -表演 -舞蹈 -电影 -解说',
+      '骗局 揭秘 | #防诈骗 -小品 -宣传片 -情景剧 -表演 -奇案 -电影 -解说',
+      '诈骗 套路 | #反诈科普 -小品 -宣传片 -情景剧 -表演 -舞蹈 -电影 -解说',
+      '隐私 安全 | #网络安全 -教程 -渗透 -黑客 -卖课 -考研 -零基础',
+    ],
+    minDurationMinutes: 3,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'first_aid_safety',
+    name: '急救',
+    description: '心肺复苏、海姆立克、消防逃生与日常急救自救',
+    category: BiliFeedPresetCategory.safetyGuard,
+    keywords: [
+      '急救 | #急救知识 -驾考 -科目一 -小学 -中小学 -儿童 -幼儿 -动画 -儿歌 -宣传片 -演习 -剧情 -短剧 -游戏',
+      '心肺复苏 | #急救 -驾考 -科目一 -动画 -儿歌 -幼儿 -儿童 -演习 -剧情 -短剧',
+      '海姆立克 | #海姆立克 -动画 -儿歌 -幼儿 -演习 -剧情 -短剧',
+      '消防 逃生 | #消防安全 -儿童 -幼儿 -小学 -中小学 -动画 -儿歌 -演习 -宣传片 -玩具 -机甲 -直播回放 -游戏',
+    ],
+    minDurationMinutes: 3,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'medical_health',
+    name: '医学',
+    description: '硬核医学科普、体检报告解读、科学睡眠与营养学',
+    category: BiliFeedPresetCategory.safetyGuard,
+    keywords: [
+      '医学科普 | #医学科普 -考研 -执医 -西综 -医学生 -期末 -背诵 -刷题 -卖课 -偏方 -养生',
+      '体检报告 | #体检 -广告 -团购 -带货 -vlog -电网 -征兵 -飞行员 -公务员 -入职',
+      '睡眠 科普 | #睡眠 -助眠 -白噪音 -ASMR -催眠 -纯音乐 -冥想 -音乐',
+      '营养 科普 | #营养学 -减肥餐 -食谱 -带货 -卖课 -考研 -执医 -期末',
+    ],
+    minDurationMinutes: 3,
+    zoneType: VideoZoneType.knowledge,
   ),
 ];

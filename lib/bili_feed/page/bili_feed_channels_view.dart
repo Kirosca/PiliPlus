@@ -399,6 +399,24 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     );
   }
 
+  Future<void> _addAllPresetCategoriesBatch(
+    List<BiliFeedPresetCategory> categories,
+  ) async {
+    if (categories.isEmpty) return;
+    final result = await addPresetCategoriesAsGroups(categories);
+    channels = BiliFeedStorage.getChannels();
+    groups = BiliFeedStorage.getGroups();
+    _refreshChannelRules();
+    _hasChanged = true;
+    _syncHomeTabs();
+    if (mounted) {
+      setState(() {});
+    }
+    SmartDialog.showToast(
+      '已创建 ${result.groups.length} 个分组（共 ${result.addedChannels.length} 个频道）',
+    );
+  }
+
   /// 查找该模板对应的频道；若多次添加过同一模板，按创建时间戳优先返回最后一次添加的那份
   BiliFeedChannel? _findLatestMatchedChannel(BiliFeedPresetTemplate tpl) {
     final suffix = '_${tpl.id}';
@@ -535,6 +553,93 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
               }
             }
 
+            Future<void> triggerAddAllCategories() async {
+              if (isAddingCategory) return;
+              const allCats = BiliFeedPresetCategory.values;
+              int countOf(BiliFeedPresetCategory cat) =>
+                  biliFeedPresetTemplates.where((t) => t.category == cat).length;
+              String formatCats(Iterable<BiliFeedPresetCategory> cats) => cats
+                  .map((c) => '${c.shortGroupName}(${countOf(c)})')
+                  .join('、');
+
+              final existingNames = groups.map((g) => g.name.trim()).toSet();
+              final existingCats = allCats
+                  .where((c) => existingNames.contains(c.shortGroupName))
+                  .toList(growable: false);
+              final missingCats = allCats
+                  .where((c) => !existingNames.contains(c.shortGroupName))
+                  .toList(growable: false);
+
+              late final String dialogTitle;
+              late final String dialogContent;
+              late final String confirmLabel;
+              late final List<BiliFeedPresetCategory> targetCats;
+
+              if (existingCats.isEmpty) {
+                targetCats = allCats;
+                dialogTitle = '一键分组添加全部模板';
+                dialogContent =
+                    '将按 ${allCats.length} 个分类创建一级分组：${formatCats(allCats)}，共 ${biliFeedPresetTemplates.length} 套模板。确定添加吗？';
+                confirmLabel = '确认添加';
+              } else if (missingCats.isNotEmpty) {
+                targetCats = missingCats;
+                final missingTotal = missingCats.fold<int>(
+                  0,
+                  (sum, c) => sum + countOf(c),
+                );
+                dialogTitle = '补齐缺失分类分组';
+                dialogContent =
+                    '检测到已有「${existingCats.map((c) => c.shortGroupName).join('、')}」，本次将自动跳过并补齐其余 ${missingCats.length} 个分类：${formatCats(missingCats)}（共 $missingTotal 套），确定继续吗？';
+                confirmLabel = '补齐添加';
+              } else {
+                targetCats = allCats;
+                final simulatedNames = Set<String>.of(existingNames);
+                final nextNames = <String>[];
+                for (final c in allCats) {
+                  final next = BiliFeedGroup.uniqueNameWithSuffix(
+                    c.shortGroupName,
+                    simulatedNames,
+                  );
+                  simulatedNames.add(next);
+                  nextNames.add(next);
+                }
+                dialogTitle = '重复添加全部分类分组';
+                dialogContent =
+                    '全部 ${allCats.length} 个分类分组均已存在，再添加将分别新建编号副本（${nextNames.join('、')}，共 ${biliFeedPresetTemplates.length} 套），确定继续吗？';
+                confirmLabel = '全部再添加';
+              }
+
+              final confirmed = await showDialog<bool>(
+                context: context,
+                builder: (dialogCtx) => AlertDialog(
+                  title: Text(dialogTitle),
+                  content: Text(dialogContent),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.of(dialogCtx).pop(false),
+                      child: const Text('取消'),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.of(dialogCtx).pop(true),
+                      child: Text(confirmLabel),
+                    ),
+                  ],
+                ),
+              );
+              if (confirmed != true || !sheetCtx.mounted) return;
+
+              isAddingCategory = true;
+              setSheetState(() {});
+              try {
+                await _addAllPresetCategoriesBatch(targetCats);
+              } finally {
+                isAddingCategory = false;
+                if (sheetCtx.mounted) {
+                  setSheetState(() {});
+                }
+              }
+            }
+
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -586,57 +691,70 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                     ],
                   ),
                 ),
-                if (selectedCategory != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colorScheme.primaryContainer.withValues(
+                        alpha: 0.45,
                       ),
-                      decoration: BoxDecoration(
-                        color: colorScheme.primaryContainer.withValues(
-                          alpha: 0.45,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          selectedCategory == null
+                              ? Icons.library_add_outlined
+                              : Icons.create_new_folder_outlined,
+                          size: 18,
+                          color: colorScheme.primary,
                         ),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.create_new_folder_outlined,
-                            size: 18,
-                            color: colorScheme.primary,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              '打包为一级分组「${selectedCategory!.shortGroupName}」（共 ${visibleTemplates.length} 套）',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: colorScheme.onSurface,
-                              ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            selectedCategory == null
+                                ? '按 ${BiliFeedPresetCategory.values.length} 个分类打包为一级分组（共 ${biliFeedPresetTemplates.length} 套）'
+                                : '打包为一级分组「${selectedCategory!.shortGroupName}」（共 ${visibleTemplates.length} 套）',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: colorScheme.onSurface,
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          FilledButton.tonal(
-                            key: ValueKey(
-                              'preset_batch_add_${selectedCategory!.name}',
-                            ),
-                            onPressed: isAddingCategory
-                                ? null
-                                : triggerAddCategory,
-                            style: FilledButton.styleFrom(
-                              visualDensity: VisualDensity.compact,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                              ),
-                            ),
-                            child: Text(isAddingCategory ? '添加中…' : '一键添加'),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton.tonal(
+                          key: ValueKey(
+                            selectedCategory == null
+                                ? 'preset_batch_add_all'
+                                : 'preset_batch_add_${selectedCategory!.name}',
                           ),
-                        ],
-                      ),
+                          onPressed: isAddingCategory
+                              ? null
+                              : (selectedCategory == null
+                                    ? triggerAddAllCategories
+                                    : triggerAddCategory),
+                          style: FilledButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                            ),
+                          ),
+                          child: Text(
+                            isAddingCategory
+                                ? '添加中…'
+                                : (selectedCategory == null
+                                      ? '一键分组添加'
+                                      : '一键添加'),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
+                ),
                 const Divider(height: 1),
                 Expanded(
                   child: ListView.separated(
