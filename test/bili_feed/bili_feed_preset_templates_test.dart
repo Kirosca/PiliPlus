@@ -42,7 +42,7 @@ void main() {
 
   group('选推预设频道模板库校验与持久化', () {
     test('全部预设模板 ID 唯一、分类完整、名称 2~3 字且规则均非空', () {
-      expect(biliFeedPresetTemplates.length, 47);
+      expect(biliFeedPresetTemplates.length, 52);
       final ids = <String>{};
       final names = <String>{};
       final categoryCounts = <BiliFeedPresetCategory, int>{};
@@ -79,9 +79,9 @@ void main() {
       expect(categoryCounts[BiliFeedPresetCategory.knowledgeVision], 6);
       expect(categoryCounts[BiliFeedPresetCategory.deepHumanities], 5);
       expect(categoryCounts[BiliFeedPresetCategory.chinesePhilosophy], 6);
-      expect(categoryCounts[BiliFeedPresetCategory.guofeng], 8);
+      expect(categoryCounts[BiliFeedPresetCategory.guofeng], 9);
       expect(categoryCounts[BiliFeedPresetCategory.worldCivilization], 5);
-      expect(categoryCounts[BiliFeedPresetCategory.aestheticArts], 6);
+      expect(categoryCounts[BiliFeedPresetCategory.aestheticArts], 10);
       expect(categoryCounts[BiliFeedPresetCategory.lifeHealing], 6);
       expect(categoryCounts[BiliFeedPresetCategory.safetyGuard], 5);
 
@@ -175,7 +175,10 @@ void main() {
           .where((t) => t.category == BiliFeedPresetCategory.guofeng)
           .map((t) => t.name)
           .toList();
-      expect(guofengNames, ['非遗', '文博', '国乐', '诗词', '书画', '民俗', '导引', '武学']);
+      expect(
+        guofengNames,
+        ['非遗', '文博', '国乐', '戏曲', '诗词', '书画', '民俗', '导引', '武学'],
+      );
 
       final worldNames = biliFeedPresetTemplates
           .where((t) => t.category == BiliFeedPresetCategory.worldCivilization)
@@ -187,7 +190,10 @@ void main() {
           .where((t) => t.category == BiliFeedPresetCategory.aestheticArts)
           .map((t) => t.name)
           .toList();
-      expect(aestheticNames, ['摄影', '设计', '绘画', '建筑', '电影', '游戏']);
+      expect(
+        aestheticNames,
+        ['绘画', '雕塑', '建筑', '摄影', '设计', '舞蹈', '戏剧', '电影', '动画', '游戏'],
+      );
 
       final lifeNames = biliFeedPresetTemplates
           .where((t) => t.category == BiliFeedPresetCategory.lifeHealing)

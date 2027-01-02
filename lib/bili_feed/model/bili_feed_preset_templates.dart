@@ -218,7 +218,7 @@ List<BiliFeedPresetTemplate> filterPresetTemplates({
       .toList(growable: false);
 }
 
-/// 内置 47 套开箱即用的高质量选推预设频道模板
+/// 内置 52 套开箱即用的高质量选推预设频道模板
 const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
   // 一、知识视野（6 套）
   BiliFeedPresetTemplate(
@@ -459,7 +459,7 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     zoneType: VideoZoneType.knowledge,
   ),
 
-  // 四、国风雅韵（8 套）
+  // 四、国风雅韵（9 套：非遗 → 文博 → 国乐 → 戏曲 → 诗词 → 书画 → 民俗 → 导引 → 武学）
   BiliFeedPresetTemplate(
     id: 'intangible_heritage',
     name: '非遗',
@@ -488,14 +488,28 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
   BiliFeedPresetTemplate(
     id: 'traditional_music',
     name: '国乐',
-    description: '古琴雅韵、中国民乐演奏与经典戏曲舞台',
+    description: '古琴雅韵、中国民乐演奏与传统器乐舞台',
     category: BiliFeedPresetCategory.guofeng,
     keywords: [
       '民乐 | #民乐',
       '古琴 | #古琴',
-      '戏曲 | #戏曲',
+      '国乐 | #国乐',
     ],
     zoneType: VideoZoneType.music,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'traditional_opera',
+    name: '戏曲',
+    description: '京剧、昆曲、越剧、黄梅戏与苏州评弹经典舞台赏析',
+    category: BiliFeedPresetCategory.guofeng,
+    keywords: [
+      '京剧 | #京剧 -翻唱 -戏腔 -歌曲 -广播体操 -鬼畜 -搞笑 -爆笑 -爱情公寓 -动画 -儿童 -少儿 -教学 -教程 -考研 -考级 -游戏 -原神 -云堇 -王者荣耀',
+      '昆曲 | #昆曲 -翻唱 -戏腔 -歌曲 -鬼畜 -搞笑 -动画 -儿童 -少儿 -教学 -教程 -考研 -游戏 -原神',
+      '越剧 | #越剧 -翻唱 -戏腔 -歌曲 -鬼畜 -搞笑 -动画 -儿童 -教学 -教程 -小品 -reaction',
+      '黄梅戏 | #黄梅戏 -翻唱 -戏腔 -歌曲 -鬼畜 -搞笑 -动画 -儿童 -教学 -教程 -广场舞',
+      '评弹 | #评弹 -翻唱 -助眠 -催眠 -白噪音 -自习 -学习 -睡眠 -放松 -背景音乐 -BGM -Playlist -鬼畜 -搞笑 -教学 -教程 -卖课',
+    ],
+    minDurationMinutes: 5,
   ),
   BiliFeedPresetTemplate(
     id: 'classical_poetry',
@@ -639,7 +653,48 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     zoneType: VideoZoneType.music,
   ),
 
-  // 六、艺术美学（6 套）
+  // 六、艺术美学（10 套：绘画 → 雕塑 → 建筑 → 摄影 → 设计 → 舞蹈 → 戏剧 → 电影 → 动画 → 游戏）
+  BiliFeedPresetTemplate(
+    id: 'painting_art_history',
+    name: '绘画',
+    description: '西方艺术史、美术史脉络、世界名画与油画赏析',
+    category: BiliFeedPresetCategory.aestheticArts,
+    keywords: [
+      '艺术史 | #艺术史 -考研 -美考 -艺考 -背诵 -刷题 -卖课 -联考 -国画 -宋画',
+      '美术史 | #西方美术史 -考研 -美考 -艺考 -背诵 -刷题 -磨耳朵 -卖课 -联考 -国画 -宋画 -音频',
+      '世界名画 | #世界名画 -NBA -篮坛 -足球 -4399 -小游戏 -迷你世界 -游戏 -盲球 -reaction -小学生 -儿童 -启蒙 -教程 -教学 -跟画 -卖课 -考研',
+      '油画 | #油画 -教程 -教学 -入门 -零基础 -跟画 -临摹 -过程 -画材 -开箱 -带货 -卖课 -考研 -小学生 -儿童 -旅游',
+    ],
+    minDurationMinutes: 5,
+    zoneType: VideoZoneType.knowledge,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'sculpture_art',
+    name: '雕塑',
+    description: '中外雕塑史、古希腊雕像、中国石窟造像与大师作品赏析',
+    category: BiliFeedPresetCategory.aestheticArts,
+    keywords: [
+      '雕塑史 | #雕塑 -手办 -粘土 -黏土 -橡皮泥 -泥塑教程 -3D打印 -盲盒 -开箱 -带货 -卖课 -艺考 -美考 -考研 -头像 -开脸 -技法 -皮肤 -一键生成 -掉落物 -速成 -教程 -教学 -我的世界 -MC -游戏',
+      '古希腊 雕塑 | #雕塑 -手办 -粘土 -3D打印 -教程 -教学 -考研 -艺考 -美考 -卖课 -游戏',
+      '石窟 造像 | #石窟 -旅游攻略 -vlog -打卡 -带货 -广告 -避坑 -门票 -酒店 -美食 -航拍素材',
+      '米开朗基罗 | #米开朗基罗 -手办 -粘土 -3D打印 -教程 -教学 -考研 -艺考 -美考 -卖课 -忍者龟 -忍者神龟 -战舰世界 -wows -战列舰 -巡洋舰 -金币 -大巡 -测评 -评测 -游戏',
+      '罗丹 雕塑 | #罗丹 -手办 -粘土 -教程 -考研 -艺考 -美考 -卖课 -游戏 -终末地 -明日方舟 -拾取 -导航 -怪兽 -哥斯拉 -奥特曼',
+    ],
+    minDurationMinutes: 5,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'architecture_space',
+    name: '建筑',
+    description: '世界建筑史、建筑大师纪录片、城市与空间美学',
+    category: BiliFeedPresetCategory.aestheticArts,
+    keywords: [
+      '建筑史 | #建筑史 -考研 -快题 -背诵 -刷题 -磨耳朵 -重点 -古建筑 -我的世界 -Minecraft -MC -游戏 -卖课',
+      '建筑 纪录片 | #建筑纪录片 -古建筑 -我的世界 -Minecraft -MC -游戏 -动物',
+      '城市建筑 | #建筑设计 -考研 -快题 -手绘 -CAD -SU -Revit -Rhino -教程 -我的世界 -Minecraft -MC -游戏 -卖课',
+      '空间美学 | #空间设计 -全屋定制 -避坑 -报价 -材料 -施工 -水电 -带货 -广告 -卖课 -软装清单',
+    ],
+    minDurationMinutes: 5,
+  ),
   BiliFeedPresetTemplate(
     id: 'photography_aesthetics',
     name: '摄影',
@@ -667,29 +722,30 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     minDurationMinutes: 5,
   ),
   BiliFeedPresetTemplate(
-    id: 'painting_art_history',
-    name: '绘画',
-    description: '西方艺术史、美术史脉络、世界名画与油画赏析',
+    id: 'dance_art',
+    name: '舞蹈',
+    description: '舞剧现场、芭蕾舞、现代舞、中国古典舞与编舞美学赏析',
     category: BiliFeedPresetCategory.aestheticArts,
     keywords: [
-      '艺术史 | #艺术史 -考研 -美考 -艺考 -背诵 -刷题 -卖课 -联考 -国画 -宋画',
-      '美术史 | #西方美术史 -考研 -美考 -艺考 -背诵 -刷题 -磨耳朵 -卖课 -联考 -国画 -宋画 -音频',
-      '世界名画 | #世界名画 -NBA -篮坛 -足球 -4399 -小游戏 -迷你世界 -游戏 -盲球 -reaction -小学生 -儿童 -启蒙 -教程 -教学 -跟画 -卖课 -考研',
-      '油画 | #油画 -教程 -教学 -入门 -零基础 -跟画 -临摹 -过程 -画材 -开箱 -带货 -卖课 -考研 -小学生 -儿童 -旅游',
+      '舞剧 | #舞剧 -翻跳 -教学 -分解 -教程 -考级 -儿童 -少儿 -艺考 -带货 -广告 -鬼畜 -搞笑 -reaction -看跨晚 -看跨年 -德云色 -DYS -切片',
+      '芭蕾舞 | #芭蕾 -教学 -教程 -分解 -基训 -芭蕾课 -开肩 -压腿 -塑形 -减肥 -燃脂 -瘦腿 -儿童 -幼儿 -少儿 -考级 -艺考 -带货 -穿搭 -丝袜 -变装 -直拍 -偶像 -爱豆 -女团 -男团 -KPOP -玩具 -娃娃 -人偶',
+      '现代舞 | #现代舞 -教学 -教程 -分解 -基训 -教资 -面试 -艺考 -考级 -儿童 -少儿 -搞笑 -鬼畜 -沙雕 -翻跳 -偶像 -初星学园 -文化祭 -学园偶像 -二次元 -游戏 -动漫',
+      '中国古典舞 | #古典舞 -教学 -教程 -分解 -基训 -教材 -入门 -跟练 -翻跳 -燃脂 -减肥 -塑形 -体态 -消耗 -卡路里 -期末 -考试 -艺考 -考级 -儿童 -少儿 -变装 -穿搭 -带货 -丝袜 -直拍 -年会 -爵士 -Letme -reaction',
+      '舞蹈 赏析 | #舞蹈赏析 -教学 -教程 -分解 -翻跳 -reaction -KPOP -女团 -男团 -爱豆 -选秀 -练习室',
     ],
-    minDurationMinutes: 5,
-    zoneType: VideoZoneType.knowledge,
+    minDurationMinutes: 3,
   ),
   BiliFeedPresetTemplate(
-    id: 'architecture_space',
-    name: '建筑',
-    description: '世界建筑史、建筑大师纪录片、城市与空间美学',
+    id: 'theater_drama',
+    name: '戏剧',
+    description: '经典话剧、音乐剧、北京人艺、英国国家剧院与西方戏剧史',
     category: BiliFeedPresetCategory.aestheticArts,
     keywords: [
-      '建筑史 | #建筑史 -考研 -快题 -背诵 -刷题 -磨耳朵 -重点 -古建筑 -我的世界 -Minecraft -MC -游戏 -卖课',
-      '建筑 纪录片 | #建筑纪录片 -古建筑 -我的世界 -Minecraft -MC -游戏 -动物',
-      '城市建筑 | #建筑设计 -考研 -快题 -手绘 -CAD -SU -Revit -Rhino -教程 -我的世界 -Minecraft -MC -游戏 -卖课',
-      '空间美学 | #空间设计 -全屋定制 -避坑 -报价 -材料 -施工 -水电 -带货 -广告 -卖课 -软装清单',
+      '话剧 | #话剧 -小品 -相声 -搞笑 -鬼畜 -爱情公寓 -re -reaction -艺考 -台词训练 -考研 -网课 -卖课 -带货 -宣传片 -预告 -中学 -初中 -初二 -高中 -小学 -校园 -一中 -班级 -元旦话剧 -元旦晚会 -vlog -Vlog',
+      '音乐剧 | #音乐剧 -翻唱 -鬼畜 -搞笑 -艺考 -考研 -教学 -教程 -声乐教学 -卖课 -带货 -reaction -饭拍 -直拍 -光遇 -游戏 -原神 -我的世界 -MC',
+      '北京人艺 | #国家话剧院 -预告 -宣传片 -采访花絮 -鬼畜 -搞笑 -小品',
+      '英国国家剧院 | #NTLive -预告 -宣传片 -鬼畜 -搞笑 -卖课',
+      '戏剧史 | #西方戏剧 -艺考 -戏文 -考研 -真题 -背诵 -带背 -串讲 -网课 -卖课 -小品 -鬼畜 -搞笑 -歌剧 -京剧 -戏曲 -小说 -新书',
     ],
     minDurationMinutes: 5,
   ),
@@ -705,6 +761,20 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     ],
     minDurationMinutes: 8,
     zoneType: VideoZoneType.cinephile,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'animation_art',
+    name: '动画',
+    description: '作画赏析、动画分镜、深度解析、动画史与大师作品美学',
+    category: BiliFeedPresetCategory.aestheticArts,
+    keywords: [
+      '作画MAD | #作画MAD -教程 -教学 -入门 -零基础 -软件 -AE -PR -Live2D -Spine -卖课 -培训 -接单 -切片 -reaction -REACTION -过程 -稿件 -约稿',
+      '动画 分镜 | #分镜 -教程 -教学 -绘制 -全流程 -实战 -入门 -零基础 -卖课 -培训 -接单 -速看 -几分钟 -Undertale -游戏 -课',
+      '动画 解析 | #动画解析 -速看 -几分钟 -一口气 -合集 -切片 -新番导视 -盘点 -吐槽 -搞笑 -鬼畜 -教程 -教学 -AE -PR -安卓 -苹果 -手机 -OriginOS -澎湃OS -鸿蒙 -系统 -UI',
+      '动画史 | #动画史 -速看 -几分钟 -盘点 -考研 -艺考 -背诵 -刷题 -卖课 -儿童 -儿歌',
+      '宫崎骏 解析 | #宫崎骏 -解说 -几分钟 -速看 -钢琴 -纯音乐 -翻奏 -助眠 -BGM -鬼畜 -搞笑 -壁纸 -合唱 -音乐会',
+    ],
+    minDurationMinutes: 5,
   ),
   BiliFeedPresetTemplate(
     id: 'game_critique',
