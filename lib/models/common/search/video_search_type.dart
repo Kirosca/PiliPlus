@@ -34,7 +34,7 @@ enum VideoZoneType {
   sports('运动', tids: 234),
   car('汽车', tids: 223),
   life('生活', tids: 160),
-  food('美食', tids: 221),
+  food('美食', tids: 211),
   animal('动物', tids: 217),
   kichiku('鬼畜', tids: 119),
   fashion('时尚', tids: 115),
