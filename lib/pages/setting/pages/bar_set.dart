@@ -2,6 +2,7 @@ import 'package:PiliPlus/common/widgets/pair.dart';
 import 'package:PiliPlus/common/widgets/reorder_mixin.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/models/common/enum_with_label.dart';
+import 'package:PiliPlus/models/common/home_tab_type.dart';
 import 'package:PiliPlus/pages/home/controller.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
@@ -108,7 +109,9 @@ class _BarSetPageState extends State<BarSetPage> with ReorderMixin {
                   e.second = value!;
                   setState(() {});
                 },
-                title: Text(e.first.label),
+                title: Text(
+                  e.first == HomeTabType.curated ? '选推（全部）' : e.first.label,
+                ),
                 secondary: const Icon(Icons.drag_indicator_rounded),
               ),
             )
