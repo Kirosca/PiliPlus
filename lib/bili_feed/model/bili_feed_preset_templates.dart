@@ -6,20 +6,21 @@ import 'package:PiliPlus/pages/search_panel/video/widgets/video_search_filter_sh
 
 /// 预设频道模板分类
 enum BiliFeedPresetCategory {
-  knowledgeVision('知识视野'),
-  deepHumanities('人文深度'),
-  chinesePhilosophy('中哲典籍'),
-  guofeng('国风雅韵'),
-  worldCivilization('世界文明'),
-  aestheticArts('艺术美学'),
-  lifeHealing('生活治愈'),
-  safetyGuard('安全健康');
+  knowledgeVision('知识视野', '知识'),
+  deepHumanities('深度人文', '深度'),
+  chinesePhilosophy('中哲典籍', '中哲'),
+  guofeng('国风雅韵', '国风'),
+  worldCivilization('世界文明', '世界'),
+  aestheticArts('艺术美学', '艺术'),
+  lifeHealing('生活治愈', '生活'),
+  safetyGuard('安全健康', '安全');
 
   final String label;
-  const BiliFeedPresetCategory(this.label);
 
-  /// 分类一键添加为一级分组时的默认两字名称（知识 / 人文 / 中哲 / 国风 / 世界 / 艺术 / 生活 / 安全）
-  String get shortGroupName => label.length >= 2 ? label.substring(0, 2) : label;
+  /// 分类一键添加为一级分组及胶囊筛选时的两字简称（知识 / 深度 / 中哲 / 国风 / 世界 / 艺术 / 生活 / 安全）
+  final String shortGroupName;
+
+  const BiliFeedPresetCategory(this.label, this.shortGroupName);
 }
 
 /// 选推预设频道模板定义
@@ -103,7 +104,7 @@ class BiliFeedPresetTemplate {
 }
 
 /// 将指定预设分类下的全部模板一键新建为独立频道副本，并聚合成一个新的两字一级分组
-/// （如 `知识`、`人文`、`中哲`、`国风`、`世界`、`艺术`、`生活`、`安全`；重名分组与重名频道均自动追加数字后缀）。
+/// （如 `知识`、`深度`、`中哲`、`国风`、`世界`、`艺术`、`生活`、`安全`；重名分组与重名频道均自动追加数字后缀）。
 Future<({BiliFeedGroup group, List<BiliFeedChannel> addedChannels})>
 addPresetCategoryAsGroup(BiliFeedPresetCategory category) async {
   final result = await addPresetCategoriesAsGroups([category]);
@@ -302,7 +303,7 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     zoneType: VideoZoneType.knowledge,
   ),
 
-  // 二、人文深度（5 套）
+  // 二、深度人文（5 套）
   BiliFeedPresetTemplate(
     id: 'speech_talk',
     name: '演讲',
