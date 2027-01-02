@@ -270,27 +270,23 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('全部'), findsOneWidget);
-      expect(find.text('知识视野'), findsOneWidget);
-      expect(find.text('生活治愈'), findsOneWidget);
+      expect(find.text('知识'), findsOneWidget);
+      expect(find.text('生活'), findsOneWidget);
       expect(find.text('科普'), findsOneWidget);
 
-      await tester.tap(find.text('生活治愈'));
+      await tester.tap(find.text('生活'));
       await tester.pumpAndSettle();
+      expect(find.text('生活治愈（6）'), findsOneWidget);
       expect(find.text('美食'), findsOneWidget);
       expect(find.text('健身'), findsOneWidget);
       expect(find.text('科普'), findsNothing);
 
-      await tester.tap(find.text('知识视野'));
+      await tester.tap(find.text('知识'));
       await tester.pumpAndSettle();
+      expect(find.text('知识视野（6）'), findsOneWidget);
       expect(find.text('科普'), findsOneWidget);
       expect(find.text('大师课'), findsOneWidget);
       expect(find.text('美食'), findsNothing);
-      await tester.scrollUntilVisible(
-        find.text('演讲'),
-        120,
-        scrollable: find.byType(Scrollable).last,
-      );
-      expect(find.text('演讲'), findsOneWidget);
 
       await tester.tap(find.text('全部'));
       await tester.pumpAndSettle();

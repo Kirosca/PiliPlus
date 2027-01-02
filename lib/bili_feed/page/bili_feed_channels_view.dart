@@ -456,7 +456,8 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
 
   void _showPresetTemplatesSheet() {
     final addingIds = <String>{};
-    bool isAddingCategory = false;
+    bool isAddingAllCategories = false;
+    BiliFeedPresetCategory? addingCategory;
     BiliFeedPresetCategory? selectedCategory;
     String searchQuery = '';
     final searchController = TextEditingController();
@@ -476,17 +477,14 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
             final viewPadding = MediaQuery.viewPaddingOf(context);
             final trimmedQuery = searchQuery.trim();
             final isSearching = trimmedQuery.isNotEmpty;
-            final categoryTemplates = selectedCategory == null
-                ? biliFeedPresetTemplates
-                : biliFeedPresetTemplates
-                      .where((t) => t.category == selectedCategory)
-                      .toList(growable: false);
+            final isBatchAdding =
+                isAddingAllCategories || addingCategory != null;
             final visibleTemplates = filterPresetTemplates(
               category: selectedCategory,
               query: searchQuery,
             );
 
-            // 按当前列数将模板分组为「分类小标题」或「每行 N 列卡片」
+            // 按当前列数将模板分组为「分类小标题」+「每行 N 列卡片」（全部与单分类统一带小标题）
             List<Object> buildRows(int columns) {
               final rows = <Object>[];
               void appendChunked(List<BiliFeedPresetTemplate> items) {
@@ -496,17 +494,16 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                 }
               }
 
-              if (selectedCategory == null) {
-                for (final cat in BiliFeedPresetCategory.values) {
-                  final items = visibleTemplates
-                      .where((t) => t.category == cat)
-                      .toList(growable: false);
-                  if (items.isEmpty) continue;
-                  rows.add((category: cat, count: items.length));
-                  appendChunked(items);
-                }
-              } else {
-                appendChunked(visibleTemplates);
+              final cats = selectedCategory == null
+                  ? BiliFeedPresetCategory.values
+                  : [selectedCategory!];
+              for (final cat in cats) {
+                final items = visibleTemplates
+                    .where((t) => t.category == cat)
+                    .toList(growable: false);
+                if (items.isEmpty) continue;
+                rows.add((category: cat, count: items.length));
+                appendChunked(items);
               }
               return rows;
             }
@@ -533,7 +530,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
               BiliFeedPresetTemplate tpl, {
               required bool needConfirm,
             }) async {
-              if (addingIds.contains(tpl.id) || isAddingCategory) return;
+              if (addingIds.contains(tpl.id) || isBatchAdding) return;
               if (needConfirm) {
                 final confirmed = await showDialog<bool>(
                   context: context,
@@ -568,9 +565,11 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
               }
             }
 
-            Future<void> triggerAddCategory() async {
-              final cat = selectedCategory;
-              if (cat == null || isAddingCategory) return;
+            Future<void> triggerAddCategory(BiliFeedPresetCategory cat) async {
+              if (isBatchAdding) return;
+              final catCount = biliFeedPresetTemplates
+                  .where((t) => t.category == cat)
+                  .length;
               final baseGroupName = cat.shortGroupName;
               final nextName = BiliFeedGroup.uniqueNameWithSuffix(
                 baseGroupName,
@@ -582,7 +581,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                   builder: (dialogCtx) => AlertDialog(
                     title: const Text('重复添加分类分组'),
                     content: Text(
-                      '当前已有「$baseGroupName」一级分组，再添加将命名为「$nextName」（共 ${categoryTemplates.length} 套模板副本），确定继续吗？',
+                      '当前已有「$baseGroupName」一级分组，再添加将命名为「$nextName」（共 $catCount 套模板副本），确定继续吗？',
                     ),
                     actions: [
                       TextButton(
@@ -598,12 +597,12 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                 );
                 if (confirmed != true || !sheetCtx.mounted) return;
               }
-              isAddingCategory = true;
+              addingCategory = cat;
               setSheetState(() {});
               try {
                 await _addPresetCategoryBatch(cat);
               } finally {
-                isAddingCategory = false;
+                addingCategory = null;
                 if (sheetCtx.mounted) {
                   setSheetState(() {});
                 }
@@ -611,7 +610,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
             }
 
             Future<void> triggerAddAllCategories() async {
-              if (isAddingCategory) return;
+              if (isBatchAdding) return;
               const allCats = BiliFeedPresetCategory.values;
               int countOf(BiliFeedPresetCategory cat) =>
                   biliFeedPresetTemplates.where((t) => t.category == cat).length;
@@ -685,12 +684,12 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
               );
               if (confirmed != true || !sheetCtx.mounted) return;
 
-              isAddingCategory = true;
+              isAddingAllCategories = true;
               setSheetState(() {});
               try {
                 await _addAllPresetCategoriesBatch(targetCats);
               } finally {
-                isAddingCategory = false;
+                isAddingAllCategories = false;
                 if (sheetCtx.mounted) {
                   setSheetState(() {});
                 }
@@ -932,7 +931,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                                 child: SizedBox(
                                   height: 30,
                                   child: TextButton(
-                                    onPressed: isAdding || isAddingCategory
+                                    onPressed: isAdding || isBatchAdding
                                         ? null
                                         : () {
                                             final target = matchedChannel;
@@ -953,7 +952,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                                 child: SizedBox(
                                   height: 30,
                                   child: OutlinedButton(
-                                    onPressed: isAdding || isAddingCategory
+                                    onPressed: isAdding || isBatchAdding
                                         ? null
                                         : () => triggerAdd(
                                             tpl,
@@ -976,7 +975,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                             width: double.infinity,
                             height: 30,
                             child: FilledButton.tonal(
-                              onPressed: isAdding || isAddingCategory
+                              onPressed: isAdding || isBatchAdding
                                   ? null
                                   : () => triggerAdd(
                                       tpl,
@@ -1002,22 +1001,45 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      const Text(
-                        '预设频道模板库',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              '预设频道模板库',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '点击卡片可预览完整规则',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '一键添加开箱即用的精选选推频道，点击卡片可预览完整规则。',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: colorScheme.onSurfaceVariant,
+                      const SizedBox(width: 8),
+                      FilledButton.tonalIcon(
+                        key: const ValueKey('preset_batch_add_all'),
+                        onPressed: isBatchAdding
+                            ? null
+                            : triggerAddAllCategories,
+                        icon: const Icon(Icons.library_add_outlined, size: 15),
+                        label: Text(
+                          isAddingAllCategories ? '添加中…' : '全部分组添加',
+                        ),
+                        style: FilledButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          textStyle: const TextStyle(fontSize: 12),
                         ),
                       ),
                     ],
@@ -1029,6 +1051,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                     controller: searchController,
                     onChanged: updateSearchQuery,
                     textInputAction: TextInputAction.search,
+                    textAlignVertical: TextAlignVertical.center,
                     decoration: InputDecoration(
                       isDense: true,
                       hintText: '搜索模板名称、简介或关键词',
@@ -1037,13 +1060,21 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                         color: colorScheme.onSurfaceVariant,
                       ),
                       prefixIcon: const Icon(Icons.search_rounded, size: 19),
-                      prefixIconConstraints: const BoxConstraints(
-                        minWidth: 38,
-                        minHeight: 36,
+                      prefixIconConstraints: const BoxConstraints.tightFor(
+                        width: 38,
+                        height: 36,
                       ),
                       suffixIcon: isSearching
                           ? IconButton(
                               tooltip: '清空搜索',
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints.tightFor(
+                                width: 36,
+                                height: 36,
+                              ),
+                              style: IconButton.styleFrom(
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
                               icon: const Icon(Icons.close_rounded, size: 18),
                               onPressed: () {
                                 searchController.clear();
@@ -1051,9 +1082,9 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                               },
                             )
                           : null,
-                      suffixIconConstraints: const BoxConstraints(
-                        minWidth: 36,
-                        minHeight: 36,
+                      suffixIconConstraints: const BoxConstraints.tightFor(
+                        width: 36,
+                        height: 36,
                       ),
                       filled: true,
                       fillColor: colorScheme.surfaceContainerHighest.withValues(
@@ -1071,24 +1102,32 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                     style: const TextStyle(fontSize: 13.5),
                   ),
                 ),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
+                Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                  child: Row(
-                    spacing: 8,
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
                     children: [
                       ChoiceChip(
                         label: const Text('全部'),
                         selected: selectedCategory == null,
+                        showCheckmark: false,
                         onSelected: (_) => selectCategory(null),
+                        labelPadding: const EdgeInsets.symmetric(horizontal: 6),
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
                         visualDensity: VisualDensity.compact,
                         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
                       for (final cat in BiliFeedPresetCategory.values)
                         ChoiceChip(
-                          label: Text(cat.label),
+                          label: Text(cat.shortGroupName),
                           selected: selectedCategory == cat,
+                          showCheckmark: false,
                           onSelected: (_) => selectCategory(cat),
+                          labelPadding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
                           visualDensity: VisualDensity.compact,
                           materialTapTargetSize:
                               MaterialTapTargetSize.shrinkWrap,
@@ -1096,71 +1135,6 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                     ],
                   ),
                 ),
-                if (!isSearching)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colorScheme.primaryContainer.withValues(
-                          alpha: 0.45,
-                        ),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            selectedCategory == null
-                                ? Icons.library_add_outlined
-                                : Icons.create_new_folder_outlined,
-                            size: 18,
-                            color: colorScheme.primary,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              selectedCategory == null
-                                  ? '按 ${BiliFeedPresetCategory.values.length} 个分类打包为一级分组（共 ${biliFeedPresetTemplates.length} 套）'
-                                  : '打包为一级分组「${selectedCategory!.shortGroupName}」（共 ${categoryTemplates.length} 套）',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: colorScheme.onSurface,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          FilledButton.tonal(
-                            key: ValueKey(
-                              selectedCategory == null
-                                  ? 'preset_batch_add_all'
-                                  : 'preset_batch_add_${selectedCategory!.name}',
-                            ),
-                            onPressed: isAddingCategory
-                                ? null
-                                : (selectedCategory == null
-                                      ? triggerAddAllCategories
-                                      : triggerAddCategory),
-                            style: FilledButton.styleFrom(
-                              visualDensity: VisualDensity.compact,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                              ),
-                            ),
-                            child: Text(
-                              isAddingCategory
-                                  ? '添加中…'
-                                  : (selectedCategory == null
-                                        ? '一键分组添加'
-                                        : '一键添加'),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
                 const Divider(height: 1),
                 Expanded(
                   child: visibleTemplates.isEmpty
@@ -1236,6 +1210,8 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                                       BiliFeedPresetCategory category,
                                       int count,
                                     })) {
+                                  final isThisAdding =
+                                      addingCategory == entry.category;
                                   return Padding(
                                     padding: EdgeInsets.only(
                                       top: index == 0 ? 0 : 14,
@@ -1254,14 +1230,52 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                                           ),
                                         ),
                                         const SizedBox(width: 7),
-                                        Text(
-                                          '${entry.category.label}（${entry.count}）',
-                                          style: TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w600,
-                                            color: colorScheme.onSurfaceVariant,
+                                        Expanded(
+                                          child: Text(
+                                            '${entry.category.label}（${entry.count}）',
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                              color:
+                                                  colorScheme.onSurfaceVariant,
+                                            ),
                                           ),
                                         ),
+                                        if (!isSearching)
+                                          TextButton.icon(
+                                            key: ValueKey(
+                                              'preset_batch_add_${entry.category.name}',
+                                            ),
+                                            onPressed: isBatchAdding
+                                                ? null
+                                                : () => triggerAddCategory(
+                                                    entry.category,
+                                                  ),
+                                            icon: const Icon(
+                                              Icons.create_new_folder_outlined,
+                                              size: 14,
+                                            ),
+                                            label: Text(
+                                              isThisAdding ? '添加中…' : '一键添加',
+                                            ),
+                                            style: TextButton.styleFrom(
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                              tapTargetSize:
+                                                  MaterialTapTargetSize
+                                                      .shrinkWrap,
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 8,
+                                                    vertical: 2,
+                                                  ),
+                                              minimumSize: const Size(0, 26),
+                                              textStyle: const TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                            ),
+                                          ),
                                       ],
                                     ),
                                   );
