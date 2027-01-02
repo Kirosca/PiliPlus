@@ -85,7 +85,7 @@
 - **已落地（✅）**：`BiliHistoryProgressService` 按 `mid` 隔离持久化本地缓存（上限 1500），冷启动增量同步（水位隔离 + 412 熔断）、账号/心跳账号切换自动同步、播放起播/拖动预热 + `VideoDetailPage.didPop` 退场第 0 帧零闪烁同步 + 按 `bvid` 细粒度刷新 + 节流落盘；UI 1:1 复用原版历史记录页 `VideoProgressIndicator` 与 `已看完`/`进度/总时长` 角标样式，可在「定制设置」内随时开关。
 
 ### ✅ 备忘需求 9：选推「预设频道模板库」与开箱即用体验（已完成）
-- **已落地（✅）**：新增 `lib/bili_feed/model/bili_feed_preset_templates.dart` 内置 8 套高质量精选模板（硬核科普 / AI前沿 / 数码评测 / 高分影评 / 历史人文 / 编程开发 / 纪录片 / 效率工具），并在「选推频道管理页」右上角接入「预设频道模板库」底部抽屉，支持预览规则与预设筛选并一键添加至首页 Tab 栏。
+- **已落地（✅）**：新增 `lib/bili_feed/model/bili_feed_preset_templates.dart` 并已持续扩充至 **10 大分类 / 76 套**防噪精选模板，在「选推频道管理页」右上角接入「预设频道模板库」底部抽屉（支持分类胶囊筛选、标题栏按需展开搜索、卡片规则预览、单套/分组/全部一键添加），并已补齐 `preset-templates.json` 防噪词库云端热更新与已添加频道按需同步（`cddb6b2fe`）。
 
 ### 🚧 备忘需求 10：选推频道与品质评分引擎深度融合（部分完成）
 - **已完成（✅）**：每个选推频道支持独立开关「仅精选」（持久化 `onlyCuratedQuality`，自动排除常规、样本不足与 `q-warning` 预警低质视频），可在频道规则页顶部与频道管理页 `⋮` 菜单一键切换并随「视频品质及打分」总开关自动联动显隐（左下角悬浮胶囊已于 2026-12-21 精简移除该快捷按钮，仅保留规则设置与旋转刷新/取消）。
@@ -95,9 +95,11 @@
 ### ✅ 备忘需求 11：定制配置接入 WebDAV 跨端云同步（已完成）
 - **已落地（✅）**：保持原有唯一的「WebDAV 设置 -> 备份设置 / 恢复设置」入口，全量备份自动涵盖全部原版设置与定制配置（选推频道与规则、单视频黑名单、品质评分与净化开关）；备份统一写入跨端共享文件 `piliplus_settings.json`，恢复时若云端尚无统一文件则自动向下兼容回退读取旧版 `piliplus_settings_<platform>.json`（老用户旧备份 100% 有效）；`GStorage.importAllJsonSettings` 已补充空节点防护并通过 `BiliCustomSync.reloadRuntimeState()` 实现恢复后内存状态即时生效。
 
-### 📌 备忘需求 12：公开分发基建（自更新闭环 + 新手语法速查）
+### 🚧 备忘需求 12：公开分发基建（自更新闭环 + 新手语法速查）（部分完成）
 - **目标**：完善面向社区公开发布的升级与上手体验。
-- **方案设计**：确认 App 内更新检测指向自有 GitHub Releases（配合 CI 自动产出 Android ARM64 + Windows 安装包）；在「定制设置」内补充简明「使用指南 / 筛选语法速查与品质说明卡」，减少重复答疑成本。
+- **进展**：
+  - ✅ **自更新闭环核心逻辑**：已修复版本判定死循环（`BuildConfig.releaseTag` + 语义/修订号三层比对 + 30 分钟编译缓冲）并补齐 Android / Windows / Linux / macOS 5 端多格式与双架构下载匹配（`1e0a8c74e`，待仓库更名时切换 `Kirosca/PiliPick` 地址）；
+  - ⬜ **新手语法速查**：在「定制设置」内补充简明「使用指南 / 筛选语法速查与品质说明卡」，减少重复答疑成本。
 
 ### ✅ 备忘需求 13：首页「选推」Tab 长按弹出「从第 1 页重新请求」（已通过其他方式实现 ✅）
 - **替代实现（✅）**：2026-12-13 已在选推页左下角随滚隐藏悬浮胶囊中提供刷新入口，并完成无损拆分（`e8a8bb6d5`）：
@@ -123,7 +125,7 @@
   2. **拉取与批内排序**：`BiliFeedController` 频道配置指纹与规则指纹纳入 `sortOrder`，每个 `_KeywordWorker` 将排序参数写入 `searchController.order`（`totalrank` 传 `''`，其余传枚举名）；新增纯函数 `lib/bili_feed/core/bili_feed_batch_sorter.dart`（`sortFeedBatch`），在 `_executeFetchBatch` 与 `_syncRulesIncrementally` 中对 `totalrank` 维持随机打散，非默认排序按对应指标稳定降序排列（`click`→`stat.view`、`pubdate`→`pubdate`、`dm`→`stat.danmu`、`stow`→`favorite`、`scores`→`reply`，缺失值排最后，同分按 `pubdate` 降序再按原始索引升序兜底）。
   3. **UI 联动**：规则管理页在「仅精选」与「内容筛选」之间无条件内嵌横向滚动 `ChoiceChip` 胶囊栏（立即持久化，退出时仅在最终排序相对进入页有变化时清缓存重载；改后切回原排序不误清缓存）；重置默认规则时一并重置排序方式并支持 5 秒一键撤回；单频道导入同步刷新排序状态；频道管理页卡片在非默认排序时展示高亮小徽标（如 `播放多`）；新增 `test/bili_feed/bili_feed_sort_order_test.dart`（18 项单测全绿）。
 
-### 📌 备忘需求 16：`PiliPick` v2.2.2-v5 发布冲刺与品牌更名方案
+### 🚧 备忘需求 16：`PiliPick` v2.2.2-v5 发布冲刺与品牌更名方案（进行中）
 - **已拍板品牌与包名（2026-12-24）**：
   - **正式名称**：**`PiliPick`**（突出「挑选 / 严选」，顺口好记）。
   - **全平台独立包名**：**`com.kirosca.pilipick`**（替代上游 `com.example.piliplus`，覆盖 Android `applicationId` / `FileProvider`、iOS `PRODUCT_BUNDLE_IDENTIFIER`、macOS `PRODUCT_BUNDLE_IDENTIFIER` & `PRODUCT_NAME`、Linux `APPLICATION_ID` & `BINARY_NAME`、Windows 窗口/安装配置），**实现与上游原版 `PiliPlus` 双开共存**，扫除原版用户尝鲜签名冲突障碍。
@@ -142,7 +144,8 @@
   - ✅ **私信撤回空内容与图片消息尺寸空值报错修复**（已完成，`d8ebf6813`）；
   - ✅ **上游 `upstream/main`（`2.2.2-pre3` / Flutter 3.50.4 / AGP 9.1.1）合并适配与本地中文路径真机构建修复**（已完成，`ad1028610`）。
 - **发版前收尾基建**：
-  - ⬜ **全平台更名 `PiliPick` 与独立包名 `com.kirosca.pilipick`**（5 端应用名/包名、`Api.latestApp`、`Constants.sourceCodeUrl`、5 端打包 workflow 及 `bili_update.dart` 核对）；
+  - ✅ **自更新版本判定死循环修复与 5 端多格式/双架构下载匹配**（已完成，`1e0a8c74e`）；
+  - ⬜ **全平台更名 `PiliPick` 与独立包名 `com.kirosca.pilipick`**（5 端应用名/包名、`Api.latestApp`、`Constants.sourceCodeUrl`、5 端打包 workflow 及 `bili_update.dart` 仓库链接切换）；
   - ⬜ **GitHub 现有 Fork 仓库重命名为 `Kirosca/PiliPick`**（保留 Fork 身份，无需建新仓与双仓导流）；
   - ⬜ **赞赏码接入**：App 内「定制设置」底部低打扰赞赏入口（微信/支付宝保存 + 爱发电 `afdian.com/a/Kirosca`）+ `README.md` 底部 + `.github/FUNDING.yml` Sponsor 按钮；
   - ⬜ **新版 `README.md`**：顶部 Hero（注明基于 `PiliPlus` 二次开发与 GPL-3.0 协议）+ 5 大定制模块 + 5 平台表 + `<details>` 折叠上游原版功能列表 + 赞赏区；
@@ -188,7 +191,7 @@
   1. **节点选择器与测速切换（独立、低耦合）**：
      - 参考 `PiliNara` 的 `sponsor_block_server_store.dart` + `server_select_dialog.dart`，内置 `BilibiliSponsorBlock/server_list`（对应 `servers.v4.json`）本地快照保底，支持多源回退手动刷新（jsDelivr / gh-proxy / raw），展示节点地区/主站或镜像/可读写与 IP 栈信息，支持单节点点按测延迟（带 `CancelToken`）、自定义输入及重置默认；
      - 连通探测先探 `/api/ready`，404 时兜底 `/api/status/uptime`；
-     - **顺手修复本仓隐患**：将 [sponsor_block.dart](lib/http/sponsor_block.dart) 第 23 行的 `extra: const {'account': NoAccount()}` 改为每次请求返回新非 `const` Map（`extra: {'account': const NoAccount()}`），避免 `RetryInterceptor` 写入 `_rt` 时修改常量 Map 报错。
+     - ✅ **本仓隐患已修复**：[sponsor_block.dart](lib/http/sponsor_block.dart) 第 23 行已改为非 `const` Map（`extra: {'account': const NoAccount()}`），避免 `RetryInterceptor` 写入 `_rt` 时修改常量 Map 报错。
   2. **播放器跳过引擎增强（`block_mixin.dart`）**：
      - 移除 `await player?.stream.buffer.first`（避免离线/已缓冲视频收不到无重放广播流而漏监听），直接监听 `position` 并校验 `duration > Duration.zero`；
      - 毫秒级 `_lastPosMs` + 倍速感知跨度窗口（`1000ms × max(1.0, rate)`）；
@@ -233,7 +236,10 @@
 - **进展**：
   1. ✅ **「大师课」与「演讲」按时长拆分为两套独立模板**：保留 `master_class`（「大师课」，名校公开课/大师课/学术讲座，`minDurationMinutes: 20`，排除 `-考研 -考公 -卖课 -鸡汤`），新增 `speech_talk`（「演讲」，TED/一席/高质量思想演讲，`minDurationMinutes: 8`，排除 `-卖课 -鸡汤 -情感`）；
   2. ✅ **默认「选推」规则优化**（`BiliFeedStorage.defaultKeywords`）：已更新为与 11 套模板零重合的 `['@影视飓风', '影评 | #影评 -解说 -几分钟', '历史 深度 -盘点 -野史']`，完整示范 `@`、`|`、`#`、`-` 语法；
-  3. ⬜ **清理其余预设模板中的 `|` 多词写法**：现有模板中的 `物理 | 化学 | 生物 讲解`、`BBC | NHK 纪录片`、`自然 | 地理 纪录片`、`人文 | 社会 纪录片`、`AI | 大模型 实测`、`Agent | 工作流 实战`、`Claude | Gemini | GPT 深度` 既受 `|` 优先级低于空格影响，又会被 `cleanKeyword()` 拼成一个多词查询拉低 B 站接口召回率；多主题并列待拆分为独立规则，`|` 仅保留同词+标签（如 `公开课 | #公开课`）。
+  3. ✅ **预设模板体系扩充、全量防噪加固与热更新能力**：已扩充至 10 组 76 套，补齐最低时长 `2 分钟` 刻度，并落地 `preset-templates.json` 防噪词库云端热更新与已添加频道按需同步（`694528512`、`08fc47cf6`、`cddb6b2fe`、`d7c63461e`）；
+  4. 🚧 **清理其余预设模板中的 `|` 多词写法（大部分已完成）**：
+     - ✅ 已清理/拆分 `物理 | 化学 | 生物 讲解`、`BBC | NHK 纪录片`、`自然 | 地理 纪录片`、`人文 | 社会 纪录片`、`AI | 大模型 实测`；
+     - ⬜ 仅余 `AI` 模板内 `Agent | 工作流 实战`、`Claude | Gemini | GPT 深度` 及 `数学` 模板内 `群论 | 拓扑` 共 3 处多词 `|`，后续按需拆分或保留观察。
 
 ### 📌 备忘需求 27：筛选语法增强——单层括号分组 `(...)` 与 `|` 多分支召回评估（⏸️ 按需推进）
 - **位置**：`lib/bili_feed/core/bili_filter_engine.dart`
@@ -256,4 +262,21 @@
 - **后续可选低风险改进方案（按需启用）**：
   1. **补齐显式字段与文案识别**：在 `lib/models/search/result.dart` 补读 `json['is_charge_video']` 与 `json['is_pay']`；在 `lib/bili_feed/core/bili_filter_engine.dart` 的 `isChargingVideo` 中扩充常见变体词（`专属充电`、`充电观看`、`充电可见`、`充电解锁`、`充电抢先`、`充电完整版`、`充电版`等）；并同步接入普通视频搜索页（`lib/pages/search_panel/video/controller.dart`）。
   2. **「点开即记住」零风控兜底**：进入视频详情页拿到 `is_upower_exclusive == true && is_upower_play != true` 时，自动将该 `bvid` 记入本地缓存/黑名单并从当前选推列表移除，避免二次踩坑且不产生额外风控请求。
+
+### 📌 备忘需求 29：选推预设模板库 `76 → 80` 整数收官备选清单（⏸️ 方案待拍板）
+- **背景与数量考量**（2027-01-02）：
+  - 当前预设模板库为 **10 组 / 76 套**（视野 8 / 学科 9 / 深度 9 / 财经 7 / 中哲 6 / 国风 10 / 世界 5 / 艺术 10 / 生活 7 / 安全 5），几乎无冗余水套，不建议硬删至 72；同时避开 81（大众易联想到“八十一难”，产生选择压迫感），后续优先考虑**补齐 4 套凑整至 80 套**（10 大领域 · 80 套精选模板，平均每组 8 套，顺带拉齐奇数分组的双列排版）。
+- **重点备选方向（4 个名额待拍板）**：
+  1. **体育 / 极限（奥林匹克、运动精神、世界之最与人类体能极限）**：
+     - 定位：填补当前 76 套偏脑力/审美/静修、缺少“身体意志与人类极限”叙事的空白；与偏日常锻炼的「健身」互补。
+     - 命名候选：`体育`（覆盖最全）或 `极限`（更聚焦世界纪录/人类天花板）；分组候选：`深度人文`（9→10，偏纪录片与体育史精神）、`生活治愈`（7→8，紧邻健身/旅行）或 `世界文明`（5→6，跨国人类盛事）。
+     - 后续落地防噪重点：避免裸搜“世界之最/吉尼斯”（防营销号十大盘点），锚定 `奥林匹克 纪录片/历史`、`体育精神/体育史`、`世界纪录 背后`、`人类极限 纪录片`，排除 `-盘点 -十大 -燃剪 -踩点 -集锦 -电竞 -游戏 -搞笑 -整活`。
+  2. **安全健康（5 → 6）**：首选 **`中医`**（黄帝内经/伤寒/本草/经络/节气科普，强排除神医带货与迷信，与现代「医学」中西互补）；备选 `营养`（膳食代谢/睡眠科学）。
+  3. **世界文明（5 → 6）**：候选 **`文学`**（世界名著精读/文学史，补齐九大艺术中唯一未单列的文学，与偏非虚构的「读书」错开）或 **`地缘`**（国际格局/地缘政治长视频）。
+  4. **其余高价值候选（拉齐奇数分组）**：
+     - `深度人文`（9 → 10）：**`人物`**（时代人物传记/深度人物志/长访谈）、`人类学`；
+     - `财经商业`（7 → 8）：**`产业`**（芯片/新能源/汽车/制造业产业链与供应链深扒，与商业/企业史成铁三角）、`职场`；
+     - `生活治愈`（7 → 8）：**`户外`**（徒步/露营/登山/山野纪实）、**`园艺`**（植物养护/生态造景/阳台种植）、`茶饮`。
+- **落地前约束**：拍板具体 4 套后，先逐条跑 B 站真实搜索样本验证召回与防噪（规避短 ASCII 排除词与 `cleanKeyword` 重复），再同步更新 `bili_feed_preset_templates.dart`、`preset-templates.json`、`docs/` 模板说明文档与单测。
+
 
