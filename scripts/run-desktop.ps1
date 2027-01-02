@@ -63,13 +63,33 @@ if (Test-Path -LiteralPath $cmakeCache) {
 }
 
 # Self-heal if windows\flutter\ephemeral wrapper sources are missing (e.g. deleted by stale-output cleanup)
+# or if build\.last_build_id points to an outputs.json recorded under a different path (e.g. non-ASCII path).
+$lastBuildIdPath = Join-Path $workDir 'build\.last_build_id'
+$flutterBuildDir = Join-Path $workDir '.dart_tool\flutter_build'
 $wrapperCore = Join-Path $workDir 'windows\flutter\ephemeral\cpp_client_wrapper\core_implementations.cc'
-if (-not (Test-Path -LiteralPath $wrapperCore)) {
-    $flutterBuildDir = Join-Path $workDir '.dart_tool\flutter_build'
+$needsUnpackReset = -not (Test-Path -LiteralPath $wrapperCore)
+if (-not $needsUnpackReset -and (Test-Path -LiteralPath $lastBuildIdPath)) {
+    $lastId = (Get-Content -LiteralPath $lastBuildIdPath -Raw -ErrorAction SilentlyContinue)
+    if ($lastId) {
+        $lastOutputs = Join-Path $flutterBuildDir "$($lastId.Trim())\outputs.json"
+        if (Test-Path -LiteralPath $lastOutputs) {
+            $escapedWorkDir = ($workDir -replace '\\', '\\\\')
+            $outputsRaw = Get-Content -LiteralPath $lastOutputs -Raw -ErrorAction SilentlyContinue
+            if ($outputsRaw -and ($outputsRaw.IndexOf($escapedWorkDir, [System.StringComparison]::OrdinalIgnoreCase) -lt 0)) {
+                $needsUnpackReset = $true
+            }
+        }
+    }
+}
+if ($needsUnpackReset) {
+    if (Test-Path -LiteralPath $lastBuildIdPath) {
+        Remove-Item -Force -LiteralPath $lastBuildIdPath -ErrorAction SilentlyContinue
+    }
     if (Test-Path -LiteralPath $flutterBuildDir) {
         Get-ChildItem -LiteralPath $flutterBuildDir -Recurse -Filter 'unpack_windows.stamp' -ErrorAction SilentlyContinue |
             Remove-Item -Force -ErrorAction SilentlyContinue
     }
+    Write-Host '[Env] Reset stale Flutter Windows unpack cache (.last_build_id & unpack_windows.stamp)' -ForegroundColor DarkGray
 }
 
 Push-Location $workDir
