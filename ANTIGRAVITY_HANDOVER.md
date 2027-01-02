@@ -240,3 +240,20 @@
 - **背景与设计要点**：
   1. **本地过滤支持单层括号分组**：当前 `|` 优先级低于空格（`A | B C` 解析为 `A OR (B AND C)`）；若需支持 `(A | B) C`（括号内任意命中且必须同时包含 `C`），可在 `parseSearchQuery` 中支持单层半角 `(...)` 与全角 `（...）` 分组并笛卡尔展开为现有 `branches`（同时保护引号内字面括号，未闭合括号平滑退化为普通文本）。
   2. **与 B 站搜索 API 的边界**：当前 `cleanKeyword()` 会将单条规则所有 `|` 分支的正向词去重后以空格拼接发送给 B 站接口；即使支持括号语法，单条规则塞入多个不相关词仍会降低搜索召回率（除非后续在选推侧支持按 OR 分支拆分子请求）。
+
+### 📌 备忘需求 28：充电专属视频（`upower`）搜索接口盲区实测记录与后续可选过滤方案（⏸️ 暂不改动，留档备忘）
+- **实测背景与典型样本**（2027-01-02）：
+  - 样本 `BV1fBsA6gEqh`（《防骗必看，100个骗局揭秘，123分钟》，出现于【反诈】选推）以及 `BV12y3Q6WEhh`、`BV1ai2YzSED9`、`BV1CnmuziEea` 均为新版包月充电专属试看视频，但在选推/搜索列表里仍会漏出。
+- **B 站各接口实测结论**：
+  1. **Web 分类搜索**（`/x/web-interface/wbi/search/type`，选推与搜索页当前使用）：对新版 `upower` 充电专属视频，返回的 `is_charge_video: 0`、`is_pay: 0`、`badgepay: false`、`corner: ""`、`biz_data: null`，且不返回 `is_upower_exclusive` 字段；若 UP 主未在标题/简介/标签中自写“充电”，列表数据与普通免费视频完全无异。
+  2. **Web 综合搜索**（`/x/web-interface/wbi/search/all/v2`）：数据源与字段表现与 `search/type` 一致，同样无充电标记。
+  3. **App 端搜索**（`app.bilibili.com/x/v2/search`）：实测 `BV1fBsA6gEqh` 的 `cover_badge: null`，无 `can_play` / `badges` / `is_upower_exclusive`；且不返回 `favorites`/`like`/`tag`/`description`，也不兼容 `-排除词` 语法（会把 `-小品` 当正向搜索词），无法替代 Web 搜索接口。
+  4. **批量查稿件接口**（`/x/article/archives`）：实测官方已 `403 Forbidden` 关停。
+  5. **单视频详情接口**（`/x/web-interface/view`）：唯一准确来源，明确返回 `is_upower_exclusive: true`、`is_upower_play: false`、`is_upower_preview: true`（而 `rights.pay / arc_pay / ugc_pay` 仍为 `0`）。
+- **社区对照结论**：
+  - 原版 `PiliPlus`（`bggRGjQaUbCoE/PiliPlus`）与过滤向衍生分支 `PiliNara`（`Starfallan/PiliNara`）能拦截充电专属，仅依赖 **App 端推荐流**（`can_play != 1`）、**动态流**、**热门/稍后再看/UP 空间**各自接口原生返回的字段；两者在 **Web 搜索接口**（`lib/models/search/result.dart`）上均未做充电专属识别或过滤。
+  - 浏览器油猴脚本若要在搜索页提前过滤，只能靠后台限流逐条调 `/x/web-interface/view` + 本地缓存，存在触发 `-412` 风控的成本，不适合客户端默认开启。
+- **后续可选低风险改进方案（按需启用）**：
+  1. **补齐显式字段与文案识别**：在 `lib/models/search/result.dart` 补读 `json['is_charge_video']` 与 `json['is_pay']`；在 `lib/bili_feed/core/bili_filter_engine.dart` 的 `isChargingVideo` 中扩充常见变体词（`专属充电`、`充电观看`、`充电可见`、`充电解锁`、`充电抢先`、`充电完整版`、`充电版`等）；并同步接入普通视频搜索页（`lib/pages/search_panel/video/controller.dart`）。
+  2. **「点开即记住」零风控兜底**：进入视频详情页拿到 `is_upower_exclusive == true && is_upower_play != true` 时，自动将该 `bvid` 记入本地缓存/黑名单并从当前选推列表移除，避免二次踩坑且不产生额外风控请求。
+
