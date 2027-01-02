@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:PiliPlus/bili_feed/core/bili_feed_request_scheduler.dart';
+import 'package:PiliPlus/bili_feed/core/bili_preset_templates_updater.dart';
 import 'package:PiliPlus/bili_feed/core/bili_route_history_observer.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_channel.dart';
 import 'package:PiliPlus/bili_feed/model/bili_feed_group.dart';
@@ -464,6 +465,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
   void _showPresetTemplatesSheet() {
     final addingIds = <String>{};
     bool isAddingAllCategories = false;
+    bool isCheckingUpdates = false;
     BiliFeedPresetCategory? addingCategory;
     BiliFeedPresetCategory? selectedCategory;
     bool showSearchBar = false;
@@ -480,7 +482,9 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
         maxHeight: MediaQuery.sizeOf(context).height * 0.9,
       ),
       builder: (sheetCtx) {
-        return StatefulBuilder(
+        return Obx(() {
+          BiliPresetTemplatesUpdater.stateVersion.value;
+          return StatefulBuilder(
           builder: (context, setSheetState) {
             final colorScheme = ColorScheme.of(context);
             final viewPadding = MediaQuery.viewPaddingOf(context);
@@ -600,7 +604,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
 
             Future<void> triggerAddCategory(BiliFeedPresetCategory cat) async {
               if (isBatchAdding) return;
-              final catCount = biliFeedPresetTemplates
+              final catCount = activeBiliFeedPresetTemplates
                   .where((t) => t.category == cat)
                   .length;
               final baseGroupName = cat.shortGroupName;
@@ -645,8 +649,9 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
             Future<void> triggerAddAllCategories() async {
               if (isBatchAdding) return;
               const allCats = BiliFeedPresetCategory.values;
+              final activeTemplates = activeBiliFeedPresetTemplates;
               int countOf(BiliFeedPresetCategory cat) =>
-                  biliFeedPresetTemplates.where((t) => t.category == cat).length;
+                  activeTemplates.where((t) => t.category == cat).length;
               String formatCats(Iterable<BiliFeedPresetCategory> cats) => cats
                   .map((c) => '${c.shortGroupName}(${countOf(c)})')
                   .join('、');
@@ -668,7 +673,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                 targetCats = allCats;
                 dialogTitle = '一键分组添加全部模板';
                 dialogContent =
-                    '将按 ${allCats.length} 个分类创建一级分组：${formatCats(allCats)}，共 ${biliFeedPresetTemplates.length} 套模板。确定添加吗？';
+                    '将按 ${allCats.length} 个分类创建一级分组：${formatCats(allCats)}，共 ${activeTemplates.length} 套模板。确定添加吗？';
                 confirmLabel = '确认添加';
               } else if (missingCats.isNotEmpty) {
                 targetCats = missingCats;
@@ -694,7 +699,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                 }
                 dialogTitle = '重复添加全部分类分组';
                 dialogContent =
-                    '全部 ${allCats.length} 个分类分组均已存在，再添加将分别新建编号副本（${nextNames.join('、')}，共 ${biliFeedPresetTemplates.length} 套），确定继续吗？';
+                    '全部 ${allCats.length} 个分类分组均已存在，再添加将分别新建编号副本（${nextNames.join('、')}，共 ${activeTemplates.length} 套），确定继续吗？';
                 confirmLabel = '全部再添加';
               }
 
@@ -1029,6 +1034,97 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
               );
             }
 
+            Future<void> triggerCheckTemplateUpdates() async {
+              if (isCheckingUpdates || isBatchAdding) return;
+              isCheckingUpdates = true;
+              setSheetState(() {});
+              try {
+                final result =
+                    await BiliPresetTemplatesUpdater.checkForUpdatesNow();
+                if (!sheetCtx.mounted) return;
+
+                final outdated = BiliPresetTemplatesUpdater.findOutdatedChannels(
+                  channels: channels,
+                  channelRules: _channelRules,
+                );
+
+                switch (result.status) {
+                  case PresetTemplatesCheckStatus.updated:
+                    SmartDialog.showToast(
+                      '模板防噪词库已热更新至 v${result.version}'
+                      '${result.sourceName != null ? '（${result.sourceName}）' : ''}',
+                    );
+                  case PresetTemplatesCheckStatus.alreadyLatest:
+                    if (outdated.isEmpty) {
+                      SmartDialog.showToast(
+                        '当前已是最新模板词库（v${result.version}）',
+                      );
+                    }
+                  case PresetTemplatesCheckStatus.failed:
+                    SmartDialog.showToast('检查模板更新失败，请稍后重试');
+                    return;
+                }
+
+                if (outdated.isEmpty || !mounted || !sheetCtx.mounted) return;
+
+                final previewNames = outdated
+                    .take(5)
+                    .map((e) => e.channel.name)
+                    .join('、');
+                final suffix = outdated.length > 5
+                    ? ' 等 ${outdated.length} 个频道'
+                    : '';
+                final confirmed = await showDialog<bool>(
+                  context: context,
+                  builder: (dialogCtx) => AlertDialog(
+                    title: const Text('同步最新防噪规则'),
+                    content: Text(
+                      '检测到已添加的预设频道「$previewNames$suffix」有新的防噪规则更新（v${result.version}）。\n\n'
+                      '同步后仅更新预设规则词，你手动添加的自定义规则与开关状态将完整保留。确定同步吗？',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.of(dialogCtx).pop(false),
+                        child: const Text('暂不同步'),
+                      ),
+                      FilledButton(
+                        onPressed: () => Navigator.of(dialogCtx).pop(true),
+                        child: const Text('同步防噪规则'),
+                      ),
+                    ],
+                  ),
+                );
+                if (confirmed != true || !mounted) return;
+
+                final syncResult = await BiliPresetTemplatesUpdater
+                    .syncChannelsWithActiveTemplates(channels: channels);
+                if (!mounted) return;
+                _refreshChannelRules();
+                for (final entry in outdated) {
+                  final tag = 'curated_${entry.channel.id}';
+                  if (Get.isRegistered<BiliFeedController>(tag: tag)) {
+                    Get.find<BiliFeedController>(tag: tag).markNeedReload();
+                  }
+                }
+                setState(() {});
+                if (sheetCtx.mounted) {
+                  setSheetState(() {});
+                }
+                SmartDialog.showToast(
+                  '已为 ${syncResult.updatedChannelCount} 个频道同步 ${syncResult.updatedRuleCount} 条防噪规则',
+                );
+              } finally {
+                isCheckingUpdates = false;
+                if (sheetCtx.mounted) {
+                  setSheetState(() {});
+                }
+              }
+            }
+
+            final templateVerText = BiliPresetTemplatesUpdater.isUsingCachedRules
+                ? 'v${BiliPresetTemplatesUpdater.activeVersion} 热更'
+                : 'v${BiliPresetTemplatesUpdater.activeVersion}';
+
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -1090,13 +1186,18 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                         onPressed: isBatchAdding
                             ? null
                             : triggerAddAllCategories,
-                        icon: const Icon(Icons.library_add_outlined, size: 15),
+                        icon: const Icon(
+                          Icons.library_add_outlined,
+                          size: 15,
+                        ),
                         label: Text(
                           isAddingAllCategories ? '添加中…' : '全部分组添加',
                         ),
                         style: FilledButton.styleFrom(
                           visualDensity: VisualDensity.compact,
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                          ),
                           textStyle: const TextStyle(fontSize: 12),
                         ),
                       ),
@@ -1264,8 +1365,80 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                                 16,
                                 16 + viewPadding.bottom,
                               ),
-                              itemCount: rows.length,
+                              itemCount: rows.length + 1,
                               itemBuilder: (context, index) {
+                                if (index == rows.length) {
+                                  return Padding(
+                                    padding: const EdgeInsets.only(
+                                      top: 16,
+                                      bottom: 4,
+                                    ),
+                                    child: Center(
+                                      child: InkWell(
+                                        key: const ValueKey(
+                                          'preset_check_update',
+                                        ),
+                                        borderRadius: BorderRadius.circular(
+                                          999,
+                                        ),
+                                        onTap:
+                                            isCheckingUpdates || isBatchAdding
+                                            ? null
+                                            : triggerCheckTemplateUpdates,
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 6,
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Text(
+                                                '预设模板词库 $templateVerText · '
+                                                '${isCheckingUpdates ? '检查更新中…' : '检查更新'}',
+                                                style: TextStyle(
+                                                  fontSize: 11.5,
+                                                  color:
+                                                      BiliPresetTemplatesUpdater
+                                                          .isUsingCachedRules
+                                                      ? colorScheme.primary
+                                                      : colorScheme
+                                                            .onSurfaceVariant,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 4),
+                                              SizedBox(
+                                                width: 15,
+                                                height: 15,
+                                                child: Center(
+                                                  child: isCheckingUpdates
+                                                      ? const SizedBox(
+                                                          width: 10.5,
+                                                          height: 10.5,
+                                                          child:
+                                                              CircularProgressIndicator(
+                                                                strokeWidth:
+                                                                    1.5,
+                                                                padding:
+                                                                    EdgeInsets
+                                                                        .zero,
+                                                              ),
+                                                        )
+                                                      : Icon(
+                                                          Icons.refresh_rounded,
+                                                          size: 15,
+                                                          color: colorScheme
+                                                              .primary,
+                                                        ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }
                                 final entry = rows[index];
                                 if (entry
                                     is ({
@@ -1386,6 +1559,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
             );
           },
         );
+        });
       },
     ).whenComplete(
       () => Future<void>.delayed(

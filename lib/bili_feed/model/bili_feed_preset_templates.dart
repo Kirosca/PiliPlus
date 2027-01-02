@@ -105,6 +105,21 @@ class BiliFeedPresetTemplate {
   }
 }
 
+/// 当前运行时生效的预设模板列表覆盖项（由 [BiliPresetTemplatesUpdater] 写入）
+List<BiliFeedPresetTemplate>? _activePresetTemplatesOverride;
+
+/// 当前生效的预设频道模板列表（未加载远端热更新时即编译期内置的 76 套常量列表）
+List<BiliFeedPresetTemplate> get activeBiliFeedPresetTemplates =>
+    _activePresetTemplatesOverride ?? biliFeedPresetTemplates;
+
+/// 更新运行时生效的预设模板列表（传 null 回退至编译期内置默认列表）
+void setActiveBiliFeedPresetTemplates(
+  List<BiliFeedPresetTemplate>? templates,
+) {
+  _activePresetTemplatesOverride =
+      templates == null ? null : List<BiliFeedPresetTemplate>.unmodifiable(templates);
+}
+
 /// 将指定预设分类下的全部模板一键新建为独立频道副本，并聚合成一个新的两字一级分组
 /// （如 `视野`、`学科`、`深度`、`财经`、`中哲`、`国风`、`世界`、`艺术`、`生活`、`安全`；重名分组与重名频道均自动追加数字后缀）。
 Future<({BiliFeedGroup group, List<BiliFeedChannel> addedChannels})>
@@ -139,7 +154,7 @@ addPresetCategoriesAsGroups(List<BiliFeedPresetCategory> categories) async {
   final addedChannels = <BiliFeedChannel>[];
 
   for (final category in categories) {
-    final categoryTemplates = biliFeedPresetTemplates
+    final categoryTemplates = activeBiliFeedPresetTemplates
         .where((t) => t.category == category)
         .toList(growable: false);
     if (categoryTemplates.isEmpty) continue;
@@ -196,11 +211,10 @@ List<BiliFeedPresetTemplate> filterPresetTemplates({
   BiliFeedPresetCategory? category,
   String query = '',
 }) {
+  final source = activeBiliFeedPresetTemplates;
   final base = category == null
-      ? biliFeedPresetTemplates
-      : biliFeedPresetTemplates
-            .where((t) => t.category == category)
-            .toList(growable: false);
+      ? source
+      : source.where((t) => t.category == category).toList(growable: false);
   final trimmed = query.trim().toLowerCase();
   if (trimmed.isEmpty) return base;
 
