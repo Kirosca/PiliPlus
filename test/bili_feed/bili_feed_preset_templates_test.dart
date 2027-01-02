@@ -349,6 +349,22 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('科普'), findsOneWidget);
 
+      // 默认收起搜索框，点击标题栏放大镜按需展开，再次点击收起并清空搜索词
+      expect(find.byType(TextField), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('preset_toggle_search')));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), '贝叶斯');
+      await tester.pumpAndSettle();
+      expect(find.text('统计'), findsOneWidget);
+      expect(find.text('科普'), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('preset_toggle_search')));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('科普'), findsOneWidget);
+
       await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox.shrink());

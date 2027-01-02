@@ -459,8 +459,10 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     bool isAddingAllCategories = false;
     BiliFeedPresetCategory? addingCategory;
     BiliFeedPresetCategory? selectedCategory;
+    bool showSearchBar = false;
     String searchQuery = '';
     final searchController = TextEditingController();
+    final searchFocusNode = FocusNode();
     final listController = ScrollController();
     showModalBottomSheet(
       context: context,
@@ -523,6 +525,30 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
               setSheetState(() {});
               if (listController.hasClients) {
                 listController.jumpTo(0);
+              }
+            }
+
+            void toggleSearchBar() {
+              showSearchBar = !showSearchBar;
+              if (showSearchBar) {
+                setSheetState(() {});
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (sheetCtx.mounted && showSearchBar) {
+                    searchFocusNode.requestFocus();
+                  }
+                });
+              } else {
+                searchFocusNode.unfocus();
+                final hadQuery =
+                    searchQuery.isNotEmpty || searchController.text.isNotEmpty;
+                if (hadQuery) {
+                  searchController.clear();
+                  searchQuery = '';
+                }
+                setSheetState(() {});
+                if (hadQuery && listController.hasClients) {
+                  listController.jumpTo(0);
+                }
               }
             }
 
@@ -1026,7 +1052,32 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                           ],
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 4),
+                      IconButton(
+                        key: const ValueKey('preset_toggle_search'),
+                        tooltip: showSearchBar ? '收起搜索' : '搜索模板',
+                        onPressed: toggleSearchBar,
+                        isSelected: showSearchBar,
+                        icon: Icon(
+                          showSearchBar
+                              ? Icons.search_off_rounded
+                              : Icons.search_rounded,
+                          size: 20,
+                        ),
+                        style: IconButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          foregroundColor: showSearchBar
+                              ? colorScheme.primary
+                              : colorScheme.onSurfaceVariant,
+                          backgroundColor: showSearchBar
+                              ? colorScheme.primaryContainer.withValues(
+                                  alpha: 0.55,
+                                )
+                              : null,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
                       FilledButton.tonalIcon(
                         key: const ValueKey('preset_batch_add_all'),
                         onPressed: isBatchAdding
@@ -1045,63 +1096,67 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                     ],
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                  child: TextField(
-                    controller: searchController,
-                    onChanged: updateSearchQuery,
-                    textInputAction: TextInputAction.search,
-                    textAlignVertical: TextAlignVertical.center,
-                    decoration: InputDecoration(
-                      isDense: true,
-                      hintText: '搜索模板名称、简介或关键词',
-                      hintStyle: TextStyle(
-                        fontSize: 13,
-                        color: colorScheme.onSurfaceVariant,
+                if (showSearchBar)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                    child: TextField(
+                      controller: searchController,
+                      focusNode: searchFocusNode,
+                      onChanged: updateSearchQuery,
+                      textInputAction: TextInputAction.search,
+                      textAlignVertical: TextAlignVertical.center,
+                      decoration: InputDecoration(
+                        isDense: true,
+                        hintText: '搜索模板名称、简介或关键词',
+                        hintStyle: TextStyle(
+                          fontSize: 13,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                        prefixIcon: const Icon(Icons.search_rounded, size: 19),
+                        prefixIconConstraints: const BoxConstraints.tightFor(
+                          width: 38,
+                          height: 36,
+                        ),
+                        suffixIcon: isSearching
+                            ? IconButton(
+                                tooltip: '清空搜索',
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints.tightFor(
+                                  width: 36,
+                                  height: 36,
+                                ),
+                                style: IconButton.styleFrom(
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                icon: const Icon(Icons.close_rounded, size: 18),
+                                onPressed: () {
+                                  searchController.clear();
+                                  updateSearchQuery('');
+                                },
+                              )
+                            : null,
+                        suffixIconConstraints: const BoxConstraints.tightFor(
+                          width: 36,
+                          height: 36,
+                        ),
+                        filled: true,
+                        fillColor: colorScheme.surfaceContainerHighest
+                            .withValues(
+                              alpha: 0.45,
+                            ),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: BorderSide.none,
+                        ),
                       ),
-                      prefixIcon: const Icon(Icons.search_rounded, size: 19),
-                      prefixIconConstraints: const BoxConstraints.tightFor(
-                        width: 38,
-                        height: 36,
-                      ),
-                      suffixIcon: isSearching
-                          ? IconButton(
-                              tooltip: '清空搜索',
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints.tightFor(
-                                width: 36,
-                                height: 36,
-                              ),
-                              style: IconButton.styleFrom(
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              ),
-                              icon: const Icon(Icons.close_rounded, size: 18),
-                              onPressed: () {
-                                searchController.clear();
-                                updateSearchQuery('');
-                              },
-                            )
-                          : null,
-                      suffixIconConstraints: const BoxConstraints.tightFor(
-                        width: 36,
-                        height: 36,
-                      ),
-                      filled: true,
-                      fillColor: colorScheme.surfaceContainerHighest.withValues(
-                        alpha: 0.45,
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: BorderSide.none,
-                      ),
+                      style: const TextStyle(fontSize: 13.5),
                     ),
-                    style: const TextStyle(fontSize: 13.5),
                   ),
-                ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
                   child: Wrap(
@@ -1330,6 +1385,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
         const Duration(milliseconds: 300),
         () {
           searchController.dispose();
+          searchFocusNode.dispose();
           listController.dispose();
         },
       ),
