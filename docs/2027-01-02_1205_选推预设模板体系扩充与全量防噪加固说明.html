@@ -1,0 +1,1280 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>选推预设模板体系扩充与全量防噪加固说明（2027-01-02）</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+
+      /* Raw tokens for fallback and light-dark() */
+      --bg-light: #f4f7fb;
+      --bg-dark: #0b1120;
+      --surface-light: #ffffff;
+      --surface-dark: #111827;
+      --surface-alt-light: #f1f5f9;
+      --surface-alt-dark: #1e293b;
+      --border-light: #e2e8f0;
+      --border-dark: #293548;
+      --text-light: #0f172a;
+      --text-dark: #f1f5f9;
+      --text-sub-light: #475569;
+      --text-sub-dark: #cbd5e1;
+      --text-muted-light: #64748b;
+      --text-muted-dark: #94a3b8;
+
+      --accent-light: #0284c7;
+      --accent-dark: #38bdf8;
+      --accent-bg-light: #e0f2fe;
+      --accent-bg-dark: rgba(56, 189, 248, 0.14);
+      --accent-border-light: #bae6fd;
+      --accent-border-dark: rgba(56, 189, 248, 0.36);
+
+      --ok-light: #15803d;
+      --ok-dark: #4ade80;
+      --ok-bg-light: #dcfce7;
+      --ok-bg-dark: rgba(74, 222, 128, 0.14);
+      --ok-border-light: #bbf7d0;
+      --ok-border-dark: rgba(74, 222, 128, 0.36);
+
+      --warn-light: #b45309;
+      --warn-dark: #fbbf24;
+      --warn-bg-light: #fef3c7;
+      --warn-bg-dark: rgba(251, 191, 36, 0.14);
+      --warn-border-light: #fde68a;
+      --warn-border-dark: rgba(251, 191, 36, 0.36);
+
+      --err-light: #b91c1c;
+      --err-dark: #f87171;
+      --err-bg-light: #fee2e2;
+      --err-bg-dark: rgba(248, 113, 113, 0.14);
+      --err-border-light: #fecaca;
+      --err-border-dark: rgba(248, 113, 113, 0.36);
+
+      --purple-light: #6d28d9;
+      --purple-dark: #c084fc;
+      --purple-bg-light: #f3e8ff;
+      --purple-bg-dark: rgba(192, 132, 252, 0.15);
+      --purple-border-light: #ddd6fe;
+      --purple-border-dark: rgba(192, 132, 252, 0.38);
+
+      --scroll-track-light: #e2e8f0;
+      --scroll-track-dark: #1e293b;
+      --scroll-thumb-light: #94a3b8;
+      --scroll-thumb-dark: #475569;
+
+      --shadow-light: 0 6px 24px rgba(15, 23, 42, 0.06);
+      --shadow-dark: 0 10px 28px rgba(0, 0, 0, 0.42);
+
+      /* Light defaults (fallback for browsers without light-dark()) */
+      --bg: var(--bg-light);
+      --surface: var(--surface-light);
+      --surface-alt: var(--surface-alt-light);
+      --border: var(--border-light);
+      --text: var(--text-light);
+      --text-sub: var(--text-sub-light);
+      --text-muted: var(--text-muted-light);
+      --accent: var(--accent-light);
+      --accent-bg: var(--accent-bg-light);
+      --accent-border: var(--accent-border-light);
+      --ok: var(--ok-light);
+      --ok-bg: var(--ok-bg-light);
+      --ok-border: var(--ok-border-light);
+      --warn: var(--warn-light);
+      --warn-bg: var(--warn-bg-light);
+      --warn-border: var(--warn-border-light);
+      --err: var(--err-light);
+      --err-bg: var(--err-bg-light);
+      --err-border: var(--err-border-light);
+      --purple: var(--purple-light);
+      --purple-bg: var(--purple-bg-light);
+      --purple-border: var(--purple-border-light);
+      --scroll-track: var(--scroll-track-light);
+      --scroll-thumb: var(--scroll-thumb-light);
+      --shadow: var(--shadow-light);
+
+      accent-color: var(--accent);
+      scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: var(--bg-dark);
+        --surface: var(--surface-dark);
+        --surface-alt: var(--surface-alt-dark);
+        --border: var(--border-dark);
+        --text: var(--text-dark);
+        --text-sub: var(--text-sub-dark);
+        --text-muted: var(--text-muted-dark);
+        --accent: var(--accent-dark);
+        --accent-bg: var(--accent-bg-dark);
+        --accent-border: var(--accent-border-dark);
+        --ok: var(--ok-dark);
+        --ok-bg: var(--ok-bg-dark);
+        --ok-border: var(--ok-border-dark);
+        --warn: var(--warn-dark);
+        --warn-bg: var(--warn-bg-dark);
+        --warn-border: var(--warn-border-dark);
+        --err: var(--err-dark);
+        --err-bg: var(--err-bg-dark);
+        --err-border: var(--err-border-dark);
+        --purple: var(--purple-dark);
+        --purple-bg: var(--purple-bg-dark);
+        --purple-border: var(--purple-border-dark);
+        --scroll-track: var(--scroll-track-dark);
+        --scroll-thumb: var(--scroll-thumb-dark);
+        --shadow: var(--shadow-dark);
+      }
+    }
+
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --bg: light-dark(var(--bg-light), var(--bg-dark));
+        --surface: light-dark(var(--surface-light), var(--surface-dark));
+        --surface-alt: light-dark(var(--surface-alt-light), var(--surface-alt-dark));
+        --border: light-dark(var(--border-light), var(--border-dark));
+        --text: light-dark(var(--text-light), var(--text-dark));
+        --text-sub: light-dark(var(--text-sub-light), var(--text-sub-dark));
+        --text-muted: light-dark(var(--text-muted-light), var(--text-muted-dark));
+        --accent: light-dark(var(--accent-light), var(--accent-dark));
+        --accent-bg: light-dark(var(--accent-bg-light), var(--accent-bg-dark));
+        --accent-border: light-dark(var(--accent-border-light), var(--accent-border-dark));
+        --ok: light-dark(var(--ok-light), var(--ok-dark));
+        --ok-bg: light-dark(var(--ok-bg-light), var(--ok-bg-dark));
+        --ok-border: light-dark(var(--ok-border-light), var(--ok-border-dark));
+        --warn: light-dark(var(--warn-light), var(--warn-dark));
+        --warn-bg: light-dark(var(--warn-bg-light), var(--warn-bg-dark));
+        --warn-border: light-dark(var(--warn-border-light), var(--warn-border-dark));
+        --err: light-dark(var(--err-light), var(--err-dark));
+        --err-bg: light-dark(var(--err-bg-light), var(--err-bg-dark));
+        --err-border: light-dark(var(--err-border-light), var(--err-border-dark));
+        --purple: light-dark(var(--purple-light), var(--purple-dark));
+        --purple-bg: light-dark(var(--purple-bg-light), var(--purple-bg-dark));
+        --purple-border: light-dark(var(--purple-border-light), var(--purple-border-dark));
+        --scroll-track: light-dark(var(--scroll-track-light), var(--scroll-track-dark));
+        --scroll-thumb: light-dark(var(--scroll-thumb-light), var(--scroll-thumb-dark));
+      }
+    }
+
+    @supports not (scrollbar-color: auto) {
+      ::-webkit-scrollbar {
+        width: 10px;
+        height: 10px;
+      }
+      ::-webkit-scrollbar-track {
+        background: var(--scroll-track);
+      }
+      ::-webkit-scrollbar-thumb {
+        background: var(--scroll-thumb);
+        border-radius: 999px;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.68;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 20px 64px;
+    }
+
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 28px 30px;
+      box-shadow: var(--shadow);
+      margin-bottom: 24px;
+    }
+
+    .hero-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+
+    .badge-accent { background: var(--accent-bg); color: var(--accent); border-color: var(--accent-border); }
+    .badge-ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok-border); }
+    .badge-warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn-border); }
+    .badge-err { background: var(--err-bg); color: var(--err); border-color: var(--err-border); }
+    .badge-purple { background: var(--purple-bg); color: var(--purple); border-color: var(--purple-border); }
+    .badge-neutral { background: var(--surface-alt); color: var(--text-sub); border-color: var(--border); }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: clamp(1.5rem, 2.5vw, 2rem);
+      line-height: 1.28;
+      letter-spacing: -0.01em;
+    }
+
+    .hero-desc {
+      margin: 0 0 20px;
+      color: var(--text-sub);
+      font-size: 0.96rem;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+    }
+
+    .kpi-card {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+
+    .kpi-value {
+      font-size: 1.45rem;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1.25;
+      margin-bottom: 4px;
+    }
+
+    .kpi-value span {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--accent);
+    }
+
+    .kpi-label {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .toc {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 24px;
+    }
+
+    .toc a {
+      text-decoration: none;
+      color: var(--text-sub);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      transition: border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .toc a:hover,
+    .toc a:focus-visible {
+      border-color: var(--accent);
+      color: var(--accent);
+      outline: none;
+    }
+
+    section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px 26px;
+      box-shadow: var(--shadow);
+      margin-bottom: 22px;
+    }
+
+    h2 {
+      margin: 0 0 8px;
+      font-size: 1.25rem;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .sec-lead {
+      margin: 0 0 18px;
+      color: var(--text-sub);
+      font-size: 0.92rem;
+    }
+
+    h3 {
+      margin: 22px 0 10px;
+      font-size: 1.02rem;
+      color: var(--text);
+    }
+
+    /* Filter chips for 9-group catalog */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .filter-btn {
+      appearance: none;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text-sub);
+      border-radius: 999px;
+      padding: 5px 13px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      font-family: inherit;
+    }
+
+    .filter-btn[aria-pressed="true"] {
+      background: var(--accent-bg);
+      color: var(--accent);
+      border-color: var(--accent-border);
+    }
+
+    .cat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 14px;
+    }
+
+    .cat-card {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 15px 16px;
+    }
+
+    .cat-card[hidden] {
+      display: none;
+    }
+
+    .cat-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .cat-title {
+      font-weight: 700;
+      font-size: 0.98rem;
+    }
+
+    .cat-note {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+    }
+
+    .pill-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .tpl-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 9px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    .tpl-pill.is-new {
+      background: var(--ok-bg);
+      border-color: var(--ok-border);
+      color: var(--ok);
+      font-weight: 600;
+    }
+
+    .tpl-pill.is-hardened {
+      background: var(--accent-bg);
+      border-color: var(--accent-border);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .tpl-pill.is-moved {
+      background: var(--purple-bg);
+      border-color: var(--purple-border);
+      color: var(--purple);
+      font-weight: 600;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 14px;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .timeline {
+      display: grid;
+      gap: 12px;
+    }
+
+    .stage-card {
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: 10px;
+      padding: 14px 16px;
+      background: var(--surface-alt);
+    }
+
+    .stage-card.ok { border-left-color: var(--ok); }
+    .stage-card.purple { border-left-color: var(--purple); }
+    .stage-card.warn { border-left-color: var(--warn); }
+
+    .stage-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .stage-title {
+      font-weight: 700;
+      font-size: 0.96rem;
+    }
+
+    .stage-body {
+      margin: 0;
+      color: var(--text-sub);
+      font-size: 0.89rem;
+    }
+
+    .stage-body ul {
+      margin: 6px 0 0;
+      padding-left: 20px;
+    }
+
+    .stage-body li {
+      margin-bottom: 4px;
+    }
+
+    /* Responsive semantic tables (per Modern Web Guidance) */
+    .table-wrapper {
+      overflow: auto;
+      max-inline-size: 100%;
+      max-block-size: min(640px, 78vh);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      container-type: inline-size;
+      margin-top: 10px;
+    }
+
+    .table-wrapper:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 0.86rem;
+    }
+
+    caption {
+      text-align: left;
+      padding: 10px 14px;
+      font-weight: 700;
+      font-size: 0.88rem;
+      color: var(--text-sub);
+      background: var(--surface-alt);
+      border-bottom: 1px solid var(--border);
+    }
+
+    thead {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 2;
+    }
+
+    thead th {
+      background: var(--surface-alt);
+      color: var(--text);
+      font-weight: 700;
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    tbody th,
+    tbody td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+      text-align: left;
+    }
+
+    tbody th {
+      position: sticky;
+      inset-inline-start: 0;
+      z-index: 1;
+      background: var(--surface);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    tbody tr:last-child th,
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    tbody tr:hover td,
+    tbody tr:hover th {
+      background: var(--surface-alt);
+    }
+
+    .t-tier1 {
+      --label-1: "模板";
+      --label-2: "门槛 / 分区";
+      --label-3: "实测抓出的真实噪声";
+      --label-4: "加固要点";
+    }
+
+    .t-tier2 {
+      --label-1: "模板";
+      --label-2: "涉及规则";
+      --label-3: "真实漏网噪声 / 召回问题";
+      --label-4: "实测加固结果";
+    }
+
+    .t-falsepos {
+      --label-1: "模板规则";
+      --label-2: "误杀短词";
+      --label-3: "无词边界子串误杀样例";
+      --label-4: "修正方案";
+    }
+
+    @container (width < 600px) {
+      .table-wrapper {
+        max-block-size: none;
+      }
+
+      table, thead, tbody, tr, th, td {
+        display: block;
+      }
+
+      thead {
+        display: none;
+      }
+
+      tr {
+        margin: 10px;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        overflow: hidden;
+        background: var(--surface);
+      }
+
+      tbody th {
+        position: sticky;
+        inset-block-start: 0;
+        z-index: 2;
+        background: var(--surface-alt);
+        border-bottom: 1px solid var(--border);
+      }
+
+      tbody td {
+        border-bottom: 1px solid var(--border);
+      }
+
+      tbody td:nth-child(2)::before { content: var(--label-2) "："; font-weight: 700; color: var(--text-muted); }
+      tbody td:nth-child(3)::before { content: var(--label-3) "："; font-weight: 700; color: var(--text-muted); }
+      tbody td:nth-child(4)::before { content: var(--label-4) "："; font-weight: 700; color: var(--text-muted); }
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Cascadia Mono", monospace;
+      font-size: 0.82em;
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      word-break: break-word;
+    }
+
+    .callout {
+      border-radius: 12px;
+      padding: 14px 16px;
+      border: 1px solid var(--border);
+      margin-top: 14px;
+      font-size: 0.9rem;
+    }
+
+    .callout-warn {
+      background: var(--warn-bg);
+      border-color: var(--warn-border);
+      color: var(--text);
+    }
+
+    .callout-ok {
+      background: var(--ok-bg);
+      border-color: var(--ok-border);
+      color: var(--text);
+    }
+
+    .callout-accent {
+      background: var(--accent-bg);
+      border-color: var(--accent-border);
+      color: var(--text);
+    }
+
+    .callout strong {
+      display: inline-block;
+      margin-bottom: 4px;
+    }
+
+    .check-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .check-item {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 0.88rem;
+    }
+
+    .check-item h4 {
+      margin: 0 0 6px;
+      font-size: 0.92rem;
+    }
+
+    .check-item p {
+      margin: 0;
+      color: var(--text-sub);
+    }
+
+    footer {
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.82rem;
+      margin-top: 28px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="hero">
+      <div class="hero-top">
+        <span class="badge badge-accent">PiliPlus Custom · 选推预设模板体系</span>
+        <span class="badge badge-ok">B 站实测验噪完成</span>
+        <span class="badge badge-purple">分支 dev-sync-2.2.2</span>
+        <span class="badge badge-neutral">2027-01-02</span>
+      </div>
+      <h1>选推预设模板体系扩充与全量防噪加固说明</h1>
+      <p class="hero-desc">
+        本轮围绕「九大艺术补全」「商业财经独立分组」「反消费主义与防洗脑思辨」「东方静坐 / 现代冥想双轨」及「全量 63 套模板实测防噪加固」展开，经多轮 B 站 WBI 搜索真实样本验噪与多 Agent Swarm 独立复核，并顺带修复了美食分区 ID（<code>221 → 211</code>）与 Windows 联结目录构建缓存缺陷。
+      </p>
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-value">8 → 9 <span>大分组</span></div>
+          <div class="kpi-label">新增「商业财经（财经）」，顶部平铺胶囊 5+5 对称</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-value">47 → 63 <span>套模板</span></div>
+          <div class="kpi-label">净增 16 套实测模板，覆盖艺文/财经/思辨/身心</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-value">23 <span>套加固</span></div>
+          <div class="kpi-label">14 套早期模板 + 8 套二梯队补漏 + 萌宠专项防引战</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-value">82+ <span>条压测词</span></div>
+          <div class="kpi-label">拦截 4 处短英文子串误杀，修复 7 条召回过窄规则</div>
+        </div>
+      </div>
+    </header>
+
+    <nav class="toc" aria-label="文档目录">
+      <a href="#catalog">一、9 大分组 / 63 套全景</a>
+      <a href="#stages">二、分阶段扩充与结构调整</a>
+      <a href="#tier1">三、早期 14 套深度加固明细</a>
+      <a href="#tier2">四、二梯队 8 套 + 萌宠补漏</a>
+      <a href="#engine">五、引擎避坑与顺带 Bug 修复</a>
+      <a href="#verify">六、校验结果与待办备忘</a>
+    </nav>
+
+    <!-- Section 1 -->
+    <section id="catalog">
+      <h2>一、9 大分组 / 63 套预设模板全景地图 <span class="badge badge-accent">顶部胶囊 5 + 5 对称</span></h2>
+      <p class="sec-lead">
+        全部模板均定义在 <code>lib/bili_feed/model/bili_feed_preset_templates.dart</code>，顺序已按认知梯度、媒介光谱与动静层次重新理顺。可点击下方胶囊按组快速浏览。
+      </p>
+
+      <div class="filter-bar" role="group" aria-label="按分组筛选模板地图">
+        <button type="button" class="filter-btn" data-cat="all" aria-pressed="true">全部（9 组 · 63 套）</button>
+        <button type="button" class="filter-btn" data-cat="knowledge" aria-pressed="false">知识（4）</button>
+        <button type="button" class="filter-btn" data-cat="depth" aria-pressed="false">深度（9）</button>
+        <button type="button" class="filter-btn" data-cat="finance" aria-pressed="false">财经（7）</button>
+        <button type="button" class="filter-btn" data-cat="philosophy" aria-pressed="false">中哲（6）</button>
+        <button type="button" class="filter-btn" data-cat="guofeng" aria-pressed="false">国风（10）</button>
+        <button type="button" class="filter-btn" data-cat="world" aria-pressed="false">世界（5）</button>
+        <button type="button" class="filter-btn" data-cat="art" aria-pressed="false">艺术（10）</button>
+        <button type="button" class="filter-btn" data-cat="life" aria-pressed="false">生活（7）</button>
+        <button type="button" class="filter-btn" data-cat="safety" aria-pressed="false">安全（5）</button>
+      </div>
+
+      <div class="cat-grid" id="catGrid">
+        <article class="cat-card" data-cat="knowledge">
+          <div class="cat-head">
+            <span class="cat-title">1. 知识视野（简称：知识）</span>
+            <span class="badge badge-neutral">4 套</span>
+          </div>
+          <div class="cat-note">纯科学、地理、工程与前沿 AI（大师课迁深度、财经独立）</div>
+          <div class="pill-list">
+            <span class="tpl-pill is-hardened">科普</span>
+            <span class="tpl-pill">地理</span>
+            <span class="tpl-pill">工程</span>
+            <span class="tpl-pill is-hardened">AI</span>
+          </div>
+        </article>
+
+        <article class="cat-card" data-cat="depth">
+          <div class="cat-head">
+            <span class="cat-title">2. 深度人文（简称：深度）</span>
+            <span class="badge badge-ok">9 套 · +4</span>
+          </div>
+          <div class="cat-note">长时长载体打头，补齐社会学 / 批判性思维 / 媒介传播防洗脑三件套</div>
+          <div class="pill-list">
+            <span class="tpl-pill is-hardened">纪录片</span>
+            <span class="tpl-pill is-moved">大师课</span>
+            <span class="tpl-pill is-hardened">演讲</span>
+            <span class="tpl-pill is-hardened">播客</span>
+            <span class="tpl-pill">读书</span>
+            <span class="tpl-pill">心理</span>
+            <span class="tpl-pill is-new">社会</span>
+            <span class="tpl-pill is-new">逻辑</span>
+            <span class="tpl-pill is-new">传播</span>
+          </div>
+        </article>
+
+        <article class="cat-card" data-cat="finance">
+          <div class="cat-head">
+            <span class="cat-title">3. 商业财经（简称：财经）</span>
+            <span class="badge badge-ok">7 套 · 新分组</span>
+          </div>
+          <div class="cat-note">全组锁定知识区、反割韭菜、重底层经济/货币/博弈与反消费主义</div>
+          <div class="pill-list">
+            <span class="tpl-pill is-new">经济</span>
+            <span class="tpl-pill is-new">货币</span>
+            <span class="tpl-pill is-new">博弈</span>
+            <span class="tpl-pill is-moved">商业</span>
+            <span class="tpl-pill is-new">企业史</span>
+            <span class="tpl-pill is-new">消费</span>
+            <span class="tpl-pill is-new">理财</span>
+          </div>
+        </article>
+
+        <article class="cat-card" data-cat="philosophy">
+          <div class="cat-head">
+            <span class="cat-title">4. 中哲典籍（简称：中哲）</span>
+            <span class="badge badge-neutral">6 套</span>
+          </div>
+          <div class="cat-note">保持「器 → 道」脉络（文字/史/兵 → 儒/道/佛）</div>
+          <div class="pill-list">
+            <span class="tpl-pill">文字</span>
+            <span class="tpl-pill">历史</span>
+            <span class="tpl-pill">兵法</span>
+            <span class="tpl-pill">儒学</span>
+            <span class="tpl-pill">道家</span>
+            <span class="tpl-pill">佛禅</span>
+          </div>
+        </article>
+
+        <article class="cat-card" data-cat="guofeng">
+          <div class="cat-head">
+            <span class="cat-title">5. 国风雅韵（简称：国风）</span>
+            <span class="badge badge-ok">10 套 · +2</span>
+          </div>
+          <div class="cat-note">新增「戏曲」与「静坐」，末尾形成「静坐 → 导引 → 武学」极静到刚健梯度</div>
+          <div class="pill-list">
+            <span class="tpl-pill is-hardened">非遗</span>
+            <span class="tpl-pill is-hardened">文博</span>
+            <span class="tpl-pill is-hardened">国乐</span>
+            <span class="tpl-pill is-new">戏曲</span>
+            <span class="tpl-pill">诗词</span>
+            <span class="tpl-pill is-hardened">书画</span>
+            <span class="tpl-pill">民俗</span>
+            <span class="tpl-pill is-new">静坐</span>
+            <span class="tpl-pill">导引</span>
+            <span class="tpl-pill">武学</span>
+          </div>
+        </article>
+
+        <article class="cat-card" data-cat="world">
+          <div class="cat-head">
+            <span class="cat-title">6. 世界文明（简称：世界）</span>
+            <span class="badge badge-neutral">5 套</span>
+          </div>
+          <div class="cat-note">将「神话」前移紧贴「古文明」，顺时间线推进至通史/西哲/古典</div>
+          <div class="pill-list">
+            <span class="tpl-pill">古文明</span>
+            <span class="tpl-pill">神话</span>
+            <span class="tpl-pill">世界史</span>
+            <span class="tpl-pill">西哲</span>
+            <span class="tpl-pill">古典</span>
+          </div>
+        </article>
+
+        <article class="cat-card" data-cat="art">
+          <div class="cat-head">
+            <span class="cat-title">7. 艺术美学（简称：艺术）</span>
+            <span class="badge badge-ok">10 套 · +4</span>
+          </div>
+          <div class="cat-note">补齐九大艺术 + 动画，按「造型空间 → 舞台表演 → 视听交互」排布</div>
+          <div class="pill-list">
+            <span class="tpl-pill">绘画</span>
+            <span class="tpl-pill is-new">雕塑</span>
+            <span class="tpl-pill">建筑</span>
+            <span class="tpl-pill">摄影</span>
+            <span class="tpl-pill is-hardened">设计</span>
+            <span class="tpl-pill is-new">舞蹈</span>
+            <span class="tpl-pill is-new">戏剧</span>
+            <span class="tpl-pill is-hardened">电影</span>
+            <span class="tpl-pill is-new">动画</span>
+            <span class="tpl-pill is-hardened">游戏</span>
+          </div>
+        </article>
+
+        <article class="cat-card" data-cat="life">
+          <div class="cat-head">
+            <span class="cat-title">8. 生活治愈（简称：生活）</span>
+            <span class="badge badge-ok">7 套 · +1</span>
+          </div>
+          <div class="cat-note">由居家轻解压过渡到户外与身心调节，以「健身 / 冥想」一动一静收尾</div>
+          <div class="pill-list">
+            <span class="tpl-pill is-hardened">美食</span>
+            <span class="tpl-pill is-hardened">萌宠</span>
+            <span class="tpl-pill is-hardened">音乐</span>
+            <span class="tpl-pill">手作</span>
+            <span class="tpl-pill">旅行</span>
+            <span class="tpl-pill is-hardened">健身</span>
+            <span class="tpl-pill is-new">冥想</span>
+          </div>
+        </article>
+
+        <article class="cat-card" data-cat="safety">
+          <div class="cat-head">
+            <span class="cat-title">9. 安全健康（简称：安全）</span>
+            <span class="badge badge-neutral">5 套</span>
+          </div>
+          <div class="cat-note">前 3 法治防身（普法/维权/反诈）+ 后 2 生命健康（急救/医学）</div>
+          <div class="pill-list">
+            <span class="tpl-pill is-hardened">普法</span>
+            <span class="tpl-pill is-hardened">维权</span>
+            <span class="tpl-pill is-hardened">反诈</span>
+            <span class="tpl-pill">急救</span>
+            <span class="tpl-pill">医学</span>
+          </div>
+        </article>
+      </div>
+
+      <div class="legend">
+        <span><span class="tpl-pill is-new">绿底</span> 本轮新增模板（含新组子类）</span>
+        <span><span class="tpl-pill is-hardened">蓝底</span> 本轮重点防噪加固的既有模板</span>
+        <span><span class="tpl-pill is-moved">紫底</span> 跨组迁移或由旧模板升格（大师课、商业）</span>
+      </div>
+    </section>
+
+    <!-- Section 2 -->
+    <section id="stages">
+      <h2>二、分阶段扩充与结构演进</h2>
+      <p class="sec-lead">每一套新增模板均先在 B 站 WBI 搜索接口做实测采样与真实噪声清洗后再落库。</p>
+
+      <div class="timeline">
+        <div class="stage-card ok">
+          <div class="stage-head">
+            <span class="stage-title">阶段 1 · 补齐九大艺术与国风戏曲（47 → 52 套，已提交 <code>4202010e7</code>）</span>
+            <span class="badge badge-ok">+5 套</span>
+          </div>
+          <div class="stage-body">
+            <ul>
+              <li><strong>国风雅韵 +<code>戏曲</code></strong>：京剧、昆曲、越剧、黄梅戏、评弹 5 条零重叠规则；同步移除原 <code>国乐</code> 中的 <code>戏曲 | #戏曲</code> 改为 <code>国乐 | #国乐</code>，与 <code>艺术 · 戏剧</code>（话剧/音乐剧）及 <code>世界 · 古典</code>（西方歌剧）形成三界分明。</li>
+              <li><strong>艺术美学 +<code>雕塑 / 舞蹈 / 戏剧 / 动画</code></strong>：重构 10 套为媒介演进光谱；<code>舞蹈</code> 最低时长定为 <code>≥3分钟</code> 以兼容桃李杯等专业独舞剧目；实测排除战舰世界米开朗基罗巡洋舰、跨晚主播 reaction、光遇音乐剧、手机系统 UI 动画等跨界噪声。</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="stage-card purple">
+          <div class="stage-head">
+            <span class="stage-title">阶段 2 · 4 组内部理顺 + 独立「商业财经（财经）」分组（52 → 55 套，已提交 <code>28821eed1</code>）</span>
+            <span class="badge badge-purple">8 组 → 9 组</span>
+          </div>
+          <div class="stage-body">
+            <ul>
+              <li><strong><code>大师课</code> 迁入 <code>深度人文</code></strong>：与 <code>纪录片 / 演讲 / 播客 / 读书 / 心理</code> 组成完整的长时长深度载体队列；同步理顺 <code>知识 / 深度 / 世界 / 生活</code> 4 组内部顺序。</li>
+              <li><strong>独立第 9 分组 <code>商业财经（财经）</code></strong>：首批落地 <code>经济 / 商业（沿用 finance_business ID）/ 企业史 / 理财</code>，全组锁定知识区、反荐股反割韭菜，顶部 2 行胶囊由 5+4 变为 5+5 视觉对称。</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="stage-card ok">
+          <div class="stage-head">
+            <span class="stage-title">阶段 3 · 补齐「钱的本质」「博弈」「反消费主义」与「防洗脑三件套」（55 → 61 套）</span>
+            <span class="badge badge-ok">+6 套</span>
+          </div>
+          <div class="stage-body">
+            <ul>
+              <li><strong>商业财经 +<code>货币 / 博弈 / 消费</code></strong>：<code>货币</code> 专讲货币本质、货币史、通胀、布雷顿森林与美联储机制；<code>博弈</code> 覆盖博弈论、囚徒困境、纳什均衡、行为经济学与信息不对称；<code>消费</code> 主打反消费主义、消费心理、品牌溢价与智商税拆解。</li>
+              <li><strong>深度人文 +<code>社会 / 逻辑 / 传播</code></strong>：构建完整「看穿消费社会与舆论洗脑」免疫体系——<code>社会</code>（社会学/鲍德里亚/福柯/景观社会/项飙戴锦华）、<code>逻辑</code>（逻辑学/批判性思维/逻辑谬误/幸存者偏差/伪科学）、<code>传播</code>（传播学/乌合之众/娱乐至死/信息茧房/舆论）。</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="stage-card warn">
+          <div class="stage-head">
+            <span class="stage-title">阶段 4 · 身心静修双轨补全 + 萌宠专项防引战（61 → 63 套）</span>
+            <span class="badge badge-warn">+2 套 · 1 专项</span>
+          </div>
+          <div class="stage-body">
+            <ul>
+              <li><strong><code>国风 · 静坐</code> vs <code>生活 · 冥想</code></strong>：延续「东方传统 vs 现代日常」对称设计。<code>静坐</code>（静坐/打坐/禅坐/数息，排除 <code>-冥想 -正念</code> 与黑神话悟空打坐蒲团）紧贴 <code>导引 / 武学</code>；<code>冥想</code>（正念冥想/引导冥想/身体扫描/呼吸冥想，排除水晶/脉轮/紫火/丰盛显化）紧贴 <code>健身</code> 收尾。</li>
+              <li><strong><code>萌宠</code> 专项加固</strong>：针对 <code>BV161UxBtEgQ</code> 极端引战口吻视频混入动物圈的问题，经实测补齐防虐宠引战（<code>-畜生 -不喂 -虐待 -遗弃 -弃养 -曝光 -避雷</code>）、防异宠短剧（<code>-蛇 -爬宠 -异宠 -寄生虫 -短剧 -解说</code>）及防带货测评，且实测确认未误杀高赞治愈视频。</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3 -->
+    <section id="tier1">
+      <h2>三、Swarm 全量审计：第一梯队 14 套早期模板加固明细</h2>
+      <p class="sec-lead">
+        静态审计发现 14 套早期模板普遍存在 0~3 个排除词、缺失最低时长门槛或召回过窄问题；经单通道限速 82 词 B 站实测后全部完成加固。
+      </p>
+
+      <div tabindex="0" role="region" aria-labelledby="cap-tier1" class="table-wrapper">
+        <table class="t-tier1">
+          <caption id="cap-tier1">第一梯队（14 套早期零/低防噪模板）实测加固清单</caption>
+          <thead>
+            <tr>
+              <th scope="col">模板</th>
+              <th scope="col">门槛 / 分区</th>
+              <th scope="col">实测抓出的真实噪声</th>
+              <th scope="col">加固要点</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">科普</th>
+              <td>新增 <code>≥5m</code><br>知识区</td>
+              <td>1~4 分钟短营销、MC 种子、修仙/神识、风水、七年级新课标、儿童 STEM</td>
+              <td>重构零召回 R2 <code>科学 实验</code> → <code>趣味实验 | #科学实验</code>；4 条补齐 K12/早教/玄学/游戏/带货排除</td>
+            </tr>
+            <tr>
+              <th scope="row">AI</th>
+              <td>新增 <code>≥5m</code><br>科技区 · 半年</td>
+              <td>IT 培训班（保姆级教程/薪资翻倍/附资料）、白嫖 token 短视频、猫娘整活短剧、会员代充</td>
+              <td>R1-R4 补齐培训班/引流/整活 tag（<code>-#AI整活放映厅 -#猫娘 -#小剧场</code>）过滤</td>
+            </tr>
+            <tr>
+              <th scope="row">纪录片</th>
+              <td>保持 <code>≥20m</code><br>纪录片区</td>
+              <td>英语/日语听力磨耳朵、助眠纯享、4K 风景演示片、解说速看</td>
+              <td>严格保留单测锁 R1 <code>纪录片 -大型</code>；加固 BBC / NHK / 自然 / 历史 4 条规则</td>
+            </tr>
+            <tr>
+              <th scope="row">大师课</th>
+              <td>保持 <code>≥20m</code><br>知识区</td>
+              <td>乐器考级大师课、情感/理财/玄学讲座、高考报志愿、直播回放</td>
+              <td>3 条规则均补齐垂直噪声排除，守住高校公开课与严肃学术讲座</td>
+            </tr>
+            <tr>
+              <th scope="row">演讲</th>
+              <td>保持 <code>≥8m</code><br>知识区</td>
+              <td>TED 英语精听/考研磨耳朵、口才培训课、高中朗诵、脱口秀/发布会切片</td>
+              <td>修复零召回 R2 <code>一席 演讲</code> → <code>一席 | #一席</code>（召回跃升至 17 条）；3 条全面去噪</td>
+            </tr>
+            <tr>
+              <th scope="row">播客</th>
+              <td>保持 <code>≥15m</code><br>全部分区</td>
+              <td>外语听力播客、助眠白噪音、明星娱乐八卦、VTB 切片、带货直播</td>
+              <td>原 3 条均为 0 排除词，实测确认原正向词无召回饥饿后补齐完整负向防线</td>
+            </tr>
+            <tr>
+              <th scope="row">非遗</th>
+              <td>保持 <code>≥3m</code><br>全部分区</td>
+              <td>打卡 vlog、变装、游戏联动、DIY 材料包带货、AI 农村创业短剧</td>
+              <td>R2 <code>传统工艺 | #传统手工艺</code> 扩召回为 <code>传统手工艺 | #传统手工艺</code>；3 条补齐排除词</td>
+            </tr>
+            <tr>
+              <th scope="row">文博</th>
+              <td>保持 <code>≥3m</code><br>知识区</td>
+              <td>古建筑 MC/我的世界复刻、乐高积木、旅游攻略 vlog、文创开箱、盗墓奇闻</td>
+              <td>重点补齐原 0 排除的 R1 <code>古建筑</code>，并加固 R2 文物 / R3 博物馆规则</td>
+            </tr>
+            <tr>
+              <th scope="row">国乐</th>
+              <td>新增 <code>≥2m</code><br>音乐区</td>
+              <td>助眠纯音乐 BGM、古琴/古筝考级教学、卖琴带货、原神/王者游戏二创翻奏</td>
+              <td>原 3 条均为 0 排除词，补齐 tag 级 <code>-#王者荣耀 -#原神</code> 与教学/助眠/带货过滤</td>
+            </tr>
+            <tr>
+              <th scope="row">电影</th>
+              <td>保持 <code>≥8m</code><br>影视区</td>
+              <td>剪辑软件卖课（PR/AE 教程）、一口气速看、短剧/漫剧、reaction、预告片</td>
+              <td>R1 <code>影评</code> 升级为 <code>深度影评 | #影评</code>（万播高质由 4 → 13）；R3 <code>拉片</code> 补齐教程/切片排除</td>
+            </tr>
+            <tr>
+              <th scope="row">游戏</th>
+              <td>保持 <code>≥8m</code><br>游戏区</td>
+              <td>Unity/UE4/UE5 开发卖课、实况试玩、外设开箱恰饭、主播挂人节奏</td>
+              <td>全 5 条补全，重点加固原仅 2 排除的 <code>游戏文化</code> / <code>游戏史</code> 与 <code>关卡设计</code></td>
+            </tr>
+            <tr>
+              <th scope="row">美食</th>
+              <td>新增 <code>≥2m</code><br>全部分区</td>
+              <td>隐性吃播/ASMR 咀嚼音、预制菜测评带货、摆摊卖课、美食短剧</td>
+              <td>严格保留单测锁 R1 与零 <code>探店</code> 字样；R2-R3 补齐 <code>-#吃播 -#咀嚼音</code> 等过滤；暂不切换美食区</td>
+            </tr>
+            <tr>
+              <th scope="row">健身</th>
+              <td>新增 <code>≥3m</code><br>运动区</td>
+              <td>划船机/跑步机带货、教练培训卖课、增高骗局、八段锦/太极/广场舞串台、直播回放</td>
+              <td>3 条全面加固，并隔离传统导引（<code>-八段锦 -太极 -广场舞</code>）与 <code>-#回放</code></td>
+            </tr>
+            <tr>
+              <th scope="row">音乐</th>
+              <td>新增 <code>≥2m</code><br>音乐区</td>
+              <td>显化/好运玄学歌单、<code>#AI音乐</code>、翻车现场盘点、维也纳新年音乐会串台、86 分钟 reaction、MV 弃稿八卦/排行榜</td>
+              <td>原 4 条均为 0 排除词；全面去噪并用 <code>-#"AI MV 大赛"</code> 精确屏蔽，同时与 <code>国乐 / 古典</code> 隔离防重叠</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Section 4 -->
+    <section id="tier2">
+      <h2>四、第二梯队 8 套精准补漏（实测抓出的真实跨界噪声）</h2>
+      <p class="sec-lead">
+        即便已有排除词的较新模板，经过 B 站全量抽查仍抓出了多起意料之外的高播跨界漏网视频与窄查询召回问题。
+      </p>
+
+      <div tabindex="0" role="region" aria-labelledby="cap-tier2" class="table-wrapper">
+        <table class="t-tier2">
+          <caption id="cap-tier2">第二梯队 8 套模板精准补漏与召回修复</caption>
+          <thead>
+            <tr>
+              <th scope="col">模板</th>
+              <th scope="col">涉及规则</th>
+              <th scope="col">真实漏网噪声 / 召回问题</th>
+              <th scope="col">实测加固结果</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">普法</th>
+              <td>R4 <code>合同 避坑</code></td>
+              <td>混入 31.8 万播放的<strong>线性代数网课</strong>《等价、相似、合同》</td>
+              <td>补齐 <code>-线性代数 -线代 -二次型 -矩阵 -相似 -数学</code> 及短剧/带货</td>
+            </tr>
+            <tr>
+              <th scope="row">反诈</th>
+              <td>R2-R4</td>
+              <td>R4 混入 18 万播放<strong>宝宝巴士儿歌动画</strong>与 882 分钟 <code>#web安全</code> 课；R3 混入剑网 3 GMV</td>
+              <td>补齐 <code>-#儿童 -#宝宝巴士 -#早教 -#web安全 -剑网3 -GMV</code> 与搞笑/鬼畜 tag</td>
+            </tr>
+            <tr>
+              <th scope="row">设计</th>
+              <td>R1 <code>设计史 | #包豪斯</code></td>
+              <td>混入 2 条「包豪斯台灯 DIY 配件包」带货 + 2 条考研速通急救课</td>
+              <td>补齐 <code>-台灯 -配件包 -组装 -DIY -速通 -考前 -急救 -专题课 -备考</code></td>
+            </tr>
+            <tr>
+              <th scope="row">维权</th>
+              <td>R2-R4</td>
+              <td>R2 混入「高考政治商事仲裁与劳动仲裁」；R4 混入 <code>#26考研</code> 租房视频</td>
+              <td>补齐 <code>-高考 -高中 -政治 -#26考研 -英语 -中介 -短剧 -演绎</code></td>
+            </tr>
+            <tr>
+              <th scope="row">书画</th>
+              <td>R2 <code>宋画</code></td>
+              <td>原仅 3 个排除词，混入「白描步骤图 20 套」「工笔花鸟勾线示范」</td>
+              <td>补齐 <code>-白描 -勾线 -步骤 -示范 -临摹 -课程 -绘画过程 -跟画 -AI动画</code></td>
+            </tr>
+            <tr>
+              <th scope="row">社会</th>
+              <td>R5 <code>项飙 | #戴锦华</code></td>
+              <td>混入英文专访外刊精读英语教学视频</td>
+              <td>补齐 <code>-外刊 -精读 -英语学习 -雅思 -托福</code></td>
+            </tr>
+            <tr>
+              <th scope="row">逻辑</th>
+              <td>R5 <code>伪科学</code></td>
+              <td>原 <code>科学方法 | #伪科学</code> 双词过窄，仅召回 3 条</td>
+              <td>收束为 <code>伪科学 | #伪科学</code>，召回由 3 → 5 条且全为高质思辨</td>
+            </tr>
+            <tr>
+              <th scope="row">传播</th>
+              <td>R4 / R5</td>
+              <td>原 <code>信息茧房 | #回音室</code>（3 条）、<code>舆论 | #宣传学</code>（4 条）双词过窄，且 R5 混入蛋仔派对/公关课</td>
+              <td>重构为 <code>信息茧房 | #信息茧房</code>（3 → 8 条）与 <code>舆论 | #舆论</code>（4 → 15 条），同步清除带货/创业/公关课/游戏</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Section 5 -->
+    <section id="engine">
+      <h2>五、引擎避坑、独立复核拦截与顺带修复的 2 个系统 Bug</h2>
+      <p class="sec-lead">
+        结合 <code>lib/bili_feed/core/bili_filter_engine.dart</code> 的真实匹配机制，本轮复核拦截了 4 处极隐蔽的短英文误杀风险，并定位修复了 2 个跨模块既有问题。
+      </p>
+
+      <h3>1. 独立复核拦截的 4 处「短英文无词边界子串误杀」</h3>
+      <p class="sec-lead" style="margin-bottom: 10px;">
+        由于 <code>BiliFilterEngine.filterSearchVideos</code> 对标题执行小写子串包含检查（<code>videoTitle.contains(ex.val)</code>，无英文词边界），极短的 2~3 位英文负向词会大面积误杀中英双语高质视频（此前也已验证绝不可使用裸 <code>-re</code>，否则会误杀 <code>Doremifa</code>）。
+      </p>
+
+      <div tabindex="0" role="region" aria-labelledby="cap-fp" class="table-wrapper">
+        <table class="t-falsepos">
+          <caption id="cap-fp">复核阶段拦截并修正的 4 处短英文子串误杀</caption>
+          <thead>
+            <tr>
+              <th scope="col">模板规则</th>
+              <th scope="col">误杀短词</th>
+              <th scope="col">无词边界子串误杀样例</th>
+              <th scope="col">修正方案</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">非遗 R2</th>
+              <td><code>-AI</code></td>
+              <td><code>porcel<b>ai</b>n</code> / <code>mos<b>ai</b>c</code> / <code>det<b>ai</b>l</code> / <code>Shangh<b>ai</b></code></td>
+              <td>改为 <code>-AI生成 -AI剧情 -AIGC</code></td>
+            </tr>
+            <tr>
+              <th scope="row">游戏 R3</th>
+              <td><code>-UE</code></td>
+              <td><code>rog<b>ue</b>like</code> / <code>q<b>ue</b>st</code> / <code>plag<b>ue</b></code> / <code>seq<b>ue</b>l</code> / <code>dialog<b>ue</b></code></td>
+              <td>改为 <code>-UE4 -UE5 -虚幻引擎 -虚幻</code></td>
+            </tr>
+            <tr>
+              <th scope="row">音乐 R4</th>
+              <td><code>-TOP</code></td>
+              <td><code>Don't S<b>top</b> Me Now</code> / <code>U<b>top</b>ia</code> / <code>Nons<b>top</b></code></td>
+              <td>改为 <code>-TOP10 -TOP20 -TOP30 -TOP50 -TOP100</code></td>
+            </tr>
+            <tr>
+              <th scope="row">电影 R3</th>
+              <td><code>-PR -AE</code></td>
+              <td><code>The <b>Pr</b>estige</code> / <code><b>Pr</b>isoners</code> / <code><b>Pr</b>ide</code> / <code><b>ae</b>sthetic</code> / <code>Mich<b>ae</b>l</code></td>
+              <td>改为 <code>-PR教程 -AE教程 -Premiere -剪辑教程</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout callout-warn">
+        <strong>2. 顺带修复的系统级既有 Bug：<code>VideoZoneType.food</code> 分区 ID 勘误（修掉但不强切）</strong><br>
+        实测 <code>lib/models/common/search/video_search_type.dart</code> 中原有的 <code>food('美食', tids: 221)</code> 时发现，B 站 <code>tids=221</code> 实际对应的是<strong>野生动物</strong>分区（熊猫、鬣狗、眼镜蛇等），导致 <code>家常菜</code> 仅有 218 条异常召回；B 站真正的美食主分区 ID 为 <strong><code>211</code></strong>。<br>
+        本次已将枚举值勘误为 <code>food('美食', tids: 211)</code>，同时遵照约定保持 <code>authentic_food</code>（美食模板）继续使用 <code>VideoZoneType.all</code>，不强制切换分区，供用户在筛选面板自由选用。
+      </div>
+
+      <div class="callout callout-accent">
+        <strong>3. 顺带修复的本地 Windows 联结目录构建缓存冲突</strong><br>
+        修复了 <code>scripts/run-desktop.ps1</code> 在中文路径与 ASCII 联结路径（<code>F:\dev\tmp\piliplus_work</code>）混跑后，因残留 <code>build\.last_build_id</code> 导致 Flutter 解压完 <code>cpp_client_wrapper\*.cc</code> 又立刻触发过期产物自删的 <code>error C1083</code> 问题。
+      </div>
+    </section>
+
+    <!-- Section 6 -->
+    <section id="verify">
+      <h2>六、校验结论与后续备忘</h2>
+
+      <div class="check-grid">
+        <div class="check-item">
+          <h4>静态分析（<code>dart analyze</code>）</h4>
+          <p>涵盖 <code>bili_feed_preset_templates.dart</code>、<code>video_search_type.dart</code>、<code>bili_feed_preset_templates_test.dart</code> 与 <code>bili_feed_groups_test.dart</code>，全部 <strong>No issues found!</strong></p>
+        </div>
+        <div class="check-item">
+          <h4>全量 63 套语法与不变量校验</h4>
+          <p>ID/名称唯一、宽度均 ≤ 3 全角、简介零负面词（排除/过滤/屏蔽）、引号平衡、无孤立 <code>-</code>/<code>-#</code>/<code>-@</code>、无重复大小写冗余词、<code>-#"AI MV 大赛"</code> 精确标签解析验证通过。</p>
+        </div>
+        <div class="check-item">
+          <h4>全部单测锁兼容</h4>
+          <p><code>documentary</code> 首条、<code>authentic_food</code> 首条及不含 <code>探店</code>、<code>filterPresetTemplates</code> 唯一检索断言、9 大分组简称与一键添加数量断言全部同步且一致。</p>
+        </div>
+        <div class="check-item">
+          <h4>待办备忘（暂不纳入本批）</h4>
+          <p>1. <code>知识视野</code> 备选扩容 4 套（<code>数学 / 物理 / 生物 / 计算机</code>）；<br>2. <code>scripts/check-and-patch.ps1</code> 补齐 UTF-8 BOM 以兼容 PowerShell 5.1。</p>
+        </div>
+      </div>
+
+      <div class="callout callout-ok">
+        <strong>变更文件清单（本轮累计）</strong>：
+        <code>lib/bili_feed/model/bili_feed_preset_templates.dart</code> ·
+        <code>lib/models/common/search/video_search_type.dart</code> ·
+        <code>test/bili_feed/bili_feed_preset_templates_test.dart</code> ·
+        <code>test/bili_feed/bili_feed_groups_test.dart</code> ·
+        <code>scripts/run-desktop.ps1</code> ·
+        <code>docs/2027-01-02_1205_选推预设模板体系扩充与全量防噪加固说明.html</code>
+      </div>
+    </section>
+
+    <footer>
+      PiliPlus Custom · 选推预设模板体系改动与加固档案 · 生成于 2027-01-02
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      const buttons = document.querySelectorAll('.filter-btn');
+      const cards = document.querySelectorAll('#catGrid .cat-card');
+      buttons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = btn.dataset.cat;
+          buttons.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+          cards.forEach((card) => {
+            card.hidden = target !== 'all' && card.dataset.cat !== target;
+          });
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
