@@ -6,6 +6,7 @@ import 'package:PiliPlus/bili_feed/model/bili_feed_rule.dart';
 import 'package:PiliPlus/bili_feed/page/bili_feed_channels_view.dart';
 import 'package:PiliPlus/bili_feed/page/bili_feed_setting_view.dart';
 import 'package:PiliPlus/models/common/search/video_search_type.dart';
+import 'package:PiliPlus/pages/search_panel/video/widgets/video_search_filter_sheet.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -72,6 +73,19 @@ void main() {
         expect(tpl.keywords.length, greaterThanOrEqualTo(3));
         for (final kw in tpl.keywords) {
           expect(kw.trim().isNotEmpty, isTrue);
+        }
+        if (tpl.minDurationMinutes != null) {
+          final bounds = VideoSearchFilterHelper.minDurationStopBounds(
+            durationType: tpl.durationType,
+          );
+          final allowedStops = VideoSearchFilterHelper.customMinDurationStops
+              .sublist(bounds.minIndex + 1, bounds.maxIndex + 1);
+          expect(
+            allowedStops,
+            contains(tpl.minDurationMinutes),
+            reason:
+                '模板 ${tpl.name}(${tpl.id}) 的最低时长 ${tpl.minDurationMinutes} 分钟不在手动滑块刻度 $allowedStops 内',
+          );
         }
         categoryCounts[tpl.category] = (categoryCounts[tpl.category] ?? 0) + 1;
       }

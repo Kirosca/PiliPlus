@@ -923,60 +923,62 @@ void main() {
     });
 
     test('选推本地最低时长固定 0~60 刻度、各档位区间锁定、合并文案与持久化导入导出往返一致', () async {
-      // 1. 固定 0~60 总刻度表：15 档（14 格）
+      // 1. 固定 0~60 总刻度表：16 档（15 格）
       expect(
         VideoSearchFilterHelper.customMinDurationStops,
-        [0, 3, 5, 8, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60],
+        [0, 2, 3, 5, 8, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60],
       );
       expect(VideoSearchFilterHelper.normalizeMinDurationMinutes(null), isNull);
       expect(VideoSearchFilterHelper.normalizeMinDurationMinutes(0), isNull);
       expect(VideoSearchFilterHelper.normalizeMinDurationMinutes(-5), isNull);
+      expect(VideoSearchFilterHelper.normalizeMinDurationMinutes(2), 2);
       expect(VideoSearchFilterHelper.normalizeMinDurationMinutes(3), 3);
       expect(VideoSearchFilterHelper.normalizeMinDurationMinutes(90), 60);
       expect(VideoSearchFilterHelper.minDurationStopIndex(null), 0);
-      expect(VideoSearchFilterHelper.minDurationStopIndex(3), 1);
-      expect(VideoSearchFilterHelper.minDurationStopIndex(8), 3);
-      expect(VideoSearchFilterHelper.minDurationStopIndex(10), 4);
-      expect(VideoSearchFilterHelper.minDurationStopIndex(30), 8);
-      expect(VideoSearchFilterHelper.minDurationStopIndex(60), 14);
+      expect(VideoSearchFilterHelper.minDurationStopIndex(2), 1);
+      expect(VideoSearchFilterHelper.minDurationStopIndex(3), 2);
+      expect(VideoSearchFilterHelper.minDurationStopIndex(8), 4);
+      expect(VideoSearchFilterHelper.minDurationStopIndex(10), 5);
+      expect(VideoSearchFilterHelper.minDurationStopIndex(30), 9);
+      expect(VideoSearchFilterHelper.minDurationStopIndex(60), 15);
 
       // 各原生档位允许拖动的区间边界
       expect(
         VideoSearchFilterHelper.minDurationStopBounds(
           durationType: VideoDurationType.all,
         ),
-        (minIndex: 0, maxIndex: 6),
+        (minIndex: 0, maxIndex: 7),
       );
       expect(
         VideoSearchFilterHelper.minDurationStopBounds(
           durationType: VideoDurationType.tenMins,
         ),
-        (minIndex: 0, maxIndex: 3),
+        (minIndex: 0, maxIndex: 4),
       );
       expect(
         VideoSearchFilterHelper.minDurationStopBounds(
           durationType: VideoDurationType.halfHour,
         ),
-        (minIndex: 4, maxIndex: 7),
+        (minIndex: 5, maxIndex: 8),
       );
       expect(
         VideoSearchFilterHelper.minDurationStopBounds(
           durationType: VideoDurationType.hour,
         ),
-        (minIndex: 8, maxIndex: 13),
+        (minIndex: 9, maxIndex: 14),
       );
       expect(
         VideoSearchFilterHelper.minDurationStopBounds(
           durationType: VideoDurationType.hourPlus,
         ),
-        (minIndex: 14, maxIndex: 14),
+        (minIndex: 15, maxIndex: 15),
       );
       expect(
         VideoSearchFilterHelper.minDurationStopBounds(
           durationType: VideoDurationType.all,
           upSpaceFreeRange: true,
         ),
-        (minIndex: 0, maxIndex: 14),
+        (minIndex: 0, maxIndex: 15),
       );
 
       // 2. matchesDurationFilter：支持原生档位叠加本地最低时长
@@ -1039,6 +1041,13 @@ void main() {
           minDurationMinutes: 5,
         ),
         '≥5分钟',
+      );
+      expect(
+        VideoSearchFilterHelper.formatDurationTag(
+          durationType: VideoDurationType.tenMins,
+          minDurationMinutes: 2,
+        ),
+        '2-10分钟',
       );
       expect(
         VideoSearchFilterHelper.formatDurationTag(
@@ -1226,36 +1235,36 @@ void main() {
       expect(find.text('最低时长（本地筛选）'), findsOneWidget);
       expect(find.text('≥3分钟'), findsOneWidget);
       final slider0 = tester.widget<Slider>(find.byType(Slider));
-      expect(slider0.divisions, 13);
-      expect(slider0.value, 1.0);
+      expect(slider0.divisions, 15);
+      expect(slider0.value, 2.0);
 
-      // 点 10-30分钟：滑块自动跳到下限 10（index=3）
+      // 点 10-30分钟：滑块自动跳到下限 10（index=5）
       await tester.tap(find.text('10-30分钟'));
       await tester.pumpAndSettle();
-      expect(tester.widget<Slider>(find.byType(Slider)).value, 3.0);
+      expect(tester.widget<Slider>(find.byType(Slider)).value, 5.0);
 
-      // 在 10-30分钟 下点滑块最右端，应被钳制到本档允许上限 25（index=6，显示 25-30分钟）
+      // 在 10-30分钟 下点滑块最右端，应被钳制到本档允许上限 25（index=8，显示 25-30分钟）
       final sliderRect = tester.getRect(find.byType(Slider));
       await tester.tapAt(Offset(sliderRect.right - 2, sliderRect.center.dy));
       await tester.pumpAndSettle();
-      expect(tester.widget<Slider>(find.byType(Slider)).value, 6.0);
+      expect(tester.widget<Slider>(find.byType(Slider)).value, 8.0);
       expect(find.text('25-30分钟'), findsOneWidget);
 
-      // 点 60分钟+：滑块锁死在 60（index=13，onChanged == null）
+      // 点 60分钟+：滑块锁死在 60（index=15，onChanged == null）
       await tester.tap(find.text('60分钟+'));
       await tester.pumpAndSettle();
       final lockedSlider = tester.widget<Slider>(find.byType(Slider));
-      expect(lockedSlider.value, 13.0);
+      expect(lockedSlider.value, 15.0);
       expect(lockedSlider.onChanged, isNull);
       expect(find.text('60分钟+（已锁定）'), findsOneWidget);
 
-      // 切回 30-60分钟 并点最右端钳制到 55（index=12，返回 55-60分钟）
+      // 切回 30-60分钟 并点最右端钳制到 55（index=14，返回 55-60分钟）
       await tester.tap(find.text('30-60分钟'));
       await tester.pumpAndSettle();
-      expect(tester.widget<Slider>(find.byType(Slider)).value, 7.0);
+      expect(tester.widget<Slider>(find.byType(Slider)).value, 9.0);
       await tester.tapAt(Offset(sliderRect.right - 2, sliderRect.center.dy));
       await tester.pumpAndSettle();
-      expect(tester.widget<Slider>(find.byType(Slider)).value, 12.0);
+      expect(tester.widget<Slider>(find.byType(Slider)).value, 14.0);
       expect(find.text('55-60分钟'), findsOneWidget);
 
       await tester.tap(find.text('完成'));
@@ -1294,7 +1303,7 @@ void main() {
       final upSliderRect = tester.getRect(find.byType(Slider));
       await tester.tapAt(Offset(upSliderRect.right - 2, upSliderRect.center.dy));
       await tester.pumpAndSettle();
-      expect(tester.widget<Slider>(find.byType(Slider)).value, 13.0);
+      expect(tester.widget<Slider>(find.byType(Slider)).value, 15.0);
       expect(find.text('≥60分钟'), findsOneWidget);
 
       await tester.tap(find.text('完成'));
