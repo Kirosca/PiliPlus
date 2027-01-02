@@ -158,7 +158,7 @@ void main() {
           .toList();
       expect(
         humanitiesNames,
-        ['纪录片', '大师课', '演讲', '播客', '读书', '心理', '社会', '逻辑', '传播'],
+        ['纪录片', '大师课', '演讲', '播客', '读书', '逻辑', '心理', '社会', '传播'],
       );
 
       final financeNames = biliFeedPresetTemplates

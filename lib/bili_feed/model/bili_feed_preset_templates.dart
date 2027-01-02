@@ -281,7 +281,7 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     zoneType: VideoZoneType.tech,
   ),
 
-  // 二、深度人文（9 套：纪录片 → 大师课 → 演讲 → 播客 → 读书 → 心理 → 社会 → 逻辑 → 传播）
+  // 二、深度人文（9 套：纪录片 → 大师课 → 演讲 → 播客 → 读书 → 逻辑 → 心理 → 社会 → 传播）
   BiliFeedPresetTemplate(
     id: 'documentary',
     name: '纪录片',
@@ -350,6 +350,21 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     zoneType: VideoZoneType.knowledge,
   ),
   BiliFeedPresetTemplate(
+    id: 'critical_thinking',
+    name: '逻辑',
+    description: '逻辑学基础、批判性思维、常见逻辑谬误、认知偏差与科学方法',
+    category: BiliFeedPresetCategory.deepHumanities,
+    keywords: [
+      '逻辑学 | #逻辑学 -考研 -管综 -199 -考公 -公考 -行测 -判断推理 -真题 -刷题 -背诵 -期末 -速通 -网课 -卖课',
+      '批判性思维 | #批判性思维 -考研 -考公 -行测 -写作 -英语 -雅思 -托福 -卖课 -网课 -鸡汤',
+      '逻辑谬误 | #诡辩 -考研 -管综 -考公 -行测 -高中 -语文 -必修 -刷题 -卖课 -鬼畜 -搞笑',
+      '幸存者偏差 | #认知偏差 -考研 -考公 -行测 -卖课 -鸡汤 -情感 -恋爱',
+      '伪科学 | #伪科学 -考研 -高中 -高考 -初中 -中考 -小学 -英语 -真题 -卖课 -鬼畜 -搞笑',
+    ],
+    minDurationMinutes: 5,
+    zoneType: VideoZoneType.knowledge,
+  ),
+  BiliFeedPresetTemplate(
     id: 'psychology_depth',
     name: '心理',
     description: '普通心理学、认知与社会心理学及精神分析深度解析',
@@ -376,21 +391,6 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
       '项飙 | #戴锦华 -切片 -短视频 -鬼畜 -搞笑 -考研 -卖课 -外刊 -精读 -英语学习 -雅思 -托福',
     ],
     minDurationMinutes: 8,
-    zoneType: VideoZoneType.knowledge,
-  ),
-  BiliFeedPresetTemplate(
-    id: 'critical_thinking',
-    name: '逻辑',
-    description: '逻辑学基础、批判性思维、常见逻辑谬误、认知偏差与科学方法',
-    category: BiliFeedPresetCategory.deepHumanities,
-    keywords: [
-      '逻辑学 | #逻辑学 -考研 -管综 -199 -考公 -公考 -行测 -判断推理 -真题 -刷题 -背诵 -期末 -速通 -网课 -卖课',
-      '批判性思维 | #批判性思维 -考研 -考公 -行测 -写作 -英语 -雅思 -托福 -卖课 -网课 -鸡汤',
-      '逻辑谬误 | #诡辩 -考研 -管综 -考公 -行测 -高中 -语文 -必修 -刷题 -卖课 -鬼畜 -搞笑',
-      '幸存者偏差 | #认知偏差 -考研 -考公 -行测 -卖课 -鸡汤 -情感 -恋爱',
-      '伪科学 | #伪科学 -考研 -高中 -高考 -初中 -中考 -小学 -英语 -真题 -卖课 -鬼畜 -搞笑',
-    ],
-    minDurationMinutes: 5,
     zoneType: VideoZoneType.knowledge,
   ),
   BiliFeedPresetTemplate(

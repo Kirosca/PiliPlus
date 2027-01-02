@@ -1715,8 +1715,8 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                       textInputAction: TextInputAction.done,
                       onSubmitted: (_) => submit(),
                       decoration: InputDecoration(
-                        labelText: '一级 Tab 名称',
-                        hintText: '例如：知识、国风',
+                        labelText: '分组名称（最多 3 个字）',
+                        hintText: '例如：知识、国风、自选',
                         counterText: _formatNameCounter(value.text),
                         border: const OutlineInputBorder(),
                       ),
@@ -2039,7 +2039,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                         inputFormatters: const [_FullWidthNameInputFormatter()],
                         decoration: InputDecoration(
                           labelText: '新分组名称（最多 3 个字）',
-                          hintText: '例如：知识、人文、自选',
+                          hintText: '例如：知识、国风、自选',
                           errorText: errorText,
                           counterText: _formatNameCounter(nameController.text),
                           border: const OutlineInputBorder(),
@@ -2556,8 +2556,8 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                             textInputAction: TextInputAction.done,
                             decoration: InputDecoration(
                               isDense: true,
-                              labelText: '新一级 Tab 名称',
-                              hintText: '例如：知识、国风',
+                              labelText: '新分组名称（最多 3 个字）',
+                              hintText: '例如：知识、国风、自选',
                               counterText: _formatNameCounter(value.text),
                               border: const OutlineInputBorder(),
                             ),
@@ -2789,8 +2789,8 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                           textInputAction: TextInputAction.done,
                           decoration: InputDecoration(
                             isDense: true,
-                            labelText: '新一级 Tab 名称',
-                            hintText: '例如：知识、国风',
+                            labelText: '新分组名称（最多 3 个字）',
+                            hintText: '例如：知识、国风、自选',
                             counterText: _formatNameCounter(value.text),
                             border: const OutlineInputBorder(),
                           ),
