@@ -582,6 +582,13 @@
       --label-4: "修正方案";
     }
 
+    .t-expansion {
+      --label-1: "模板";
+      --label-2: "所属分组 / 门槛";
+      --label-3: "实测拦截的典型跨界噪声";
+      --label-4: "策略亮点";
+    }
+
     @container (width < 600px) {
       .table-wrapper {
         max-block-size: none;
@@ -705,47 +712,49 @@
       </div>
       <h1>选推预设模板体系扩充与全量防噪加固说明</h1>
       <p class="hero-desc">
-        本轮围绕「九大艺术补全」「商业财经独立分组」「反消费主义与防洗脑思辨」「东方静坐 / 现代冥想双轨」及「全量 63 套模板实测防噪加固」展开，经多轮 B 站 WBI 搜索真实样本验噪与多 Agent Swarm 独立复核，并顺带修复了美食分区 ID（<code>221 → 211</code>）与 Windows 联结目录构建缓存缺陷。
+        本轮围绕「九大艺术补全」「商业财经独立分组」「反消费主义与防洗脑思辨」「东方静坐 / 现代冥想双轨」「全量防噪加固」「知识视野改称视野并扩容 4 套」「系统学科 9 套直觉原理模板」以及「2 分钟最低时长刻度 + 按需搜索栏」展开，累计完成 <strong>10 大分组 / 76 套</strong>模板的 B 站 WBI 真实采样验噪，并顺带修复了美食分区 ID（<code>221 → 211</code>）、Windows 构建缓存与脚本 BOM、批量删除防御性刷新及播放器构建期 <code>setState</code> 红字。
       </p>
       <div class="kpi-grid">
         <div class="kpi-card">
-          <div class="kpi-value">8 → 9 <span>大分组</span></div>
-          <div class="kpi-label">新增「商业财经（财经）」，顶部平铺胶囊 5+5 对称</div>
+          <div class="kpi-value">8 → 10 <span>大分组</span></div>
+          <div class="kpi-label">新增「系统学科（学科）」与「商业财经（财经）」，原「知识」改称「视野」</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-value">47 → 63 <span>套模板</span></div>
-          <div class="kpi-label">净增 16 套实测模板，覆盖艺文/财经/思辨/身心</div>
+          <div class="kpi-value">47 → 76 <span>套模板</span></div>
+          <div class="kpi-label">累计净增 29 套 B 站实测模板，覆盖视野/学科/深度/财经/艺文/身心</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-value">23 <span>套加固</span></div>
-          <div class="kpi-label">14 套早期模板 + 8 套二梯队补漏 + 萌宠专项防引战</div>
+          <div class="kpi-value">23 <span>套加固</span> · 16 <span>档刻度</span></div>
+          <div class="kpi-label">既有模板全量防噪加固，滑块补齐 2 分钟刻度并与 76 套模板严格对齐</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-value">82+ <span>条压测词</span></div>
-          <div class="kpi-label">拦截 4 处短英文子串误杀，修复 7 条召回过窄规则</div>
+          <div class="kpi-value">140+ <span>条实测词</span></div>
+          <div class="kpi-label">拦截 4 处短英文子串误杀，修复 8 条过窄查询并清除跨界噪声</div>
         </div>
       </div>
     </header>
 
     <nav class="toc" aria-label="文档目录">
-      <a href="#catalog">一、9 大分组 / 63 套全景</a>
-      <a href="#stages">二、分阶段扩充与结构调整</a>
-      <a href="#tier1">三、早期 14 套深度加固明细</a>
-      <a href="#tier2">四、二梯队 8 套 + 萌宠补漏</a>
-      <a href="#engine">五、引擎避坑与顺带 Bug 修复</a>
-      <a href="#verify">六、校验结果与待办备忘</a>
+      <a href="#catalog">一、10 大分组 / 76 套全景</a>
+      <a href="#stages">二、分阶段扩充与交互打磨</a>
+      <a href="#vision-disc">三、视野扩容 + 系统学科 13 套验噪</a>
+      <a href="#tier1">四、早期 14 套深度加固明细</a>
+      <a href="#tier2">五、二梯队 8 套 + 萌宠补漏</a>
+      <a href="#engine">六、引擎避坑与系统修复</a>
+      <a href="#verify">七、校验结论与变更清单</a>
     </nav>
 
     <!-- Section 1 -->
     <section id="catalog">
-      <h2>一、9 大分组 / 63 套预设模板全景地图 <span class="badge badge-accent">顶部胶囊 5 + 5 对称</span></h2>
+      <h2>一、10 大分组 / 76 套预设模板全景地图 <span class="badge badge-accent">顶部两行平铺胶囊 · 搜索按需展开</span></h2>
       <p class="sec-lead">
-        全部模板均定义在 <code>lib/bili_feed/model/bili_feed_preset_templates.dart</code>，顺序已按认知梯度、媒介光谱与动静层次重新理顺。可点击下方胶囊按组快速浏览。
+        全部模板均定义在 <code>lib/bili_feed/model/bili_feed_preset_templates.dart</code>，顺序已按认知梯度、学科体系、媒介光谱与动静层次理顺；模板库顶部搜索框改为默认折叠、点标题栏放大镜图标按需展开。可点击下方胶囊按组快速浏览。
       </p>
 
       <div class="filter-bar" role="group" aria-label="按分组筛选模板地图">
-        <button type="button" class="filter-btn" data-cat="all" aria-pressed="true">全部（9 组 · 63 套）</button>
-        <button type="button" class="filter-btn" data-cat="knowledge" aria-pressed="false">知识（4）</button>
+        <button type="button" class="filter-btn" data-cat="all" aria-pressed="true">全部（10 组 · 76 套）</button>
+        <button type="button" class="filter-btn" data-cat="knowledge" aria-pressed="false">视野（8）</button>
+        <button type="button" class="filter-btn" data-cat="disciplines" aria-pressed="false">学科（9）</button>
         <button type="button" class="filter-btn" data-cat="depth" aria-pressed="false">深度（9）</button>
         <button type="button" class="filter-btn" data-cat="finance" aria-pressed="false">财经（7）</button>
         <button type="button" class="filter-btn" data-cat="philosophy" aria-pressed="false">中哲（6）</button>
@@ -759,40 +768,63 @@
       <div class="cat-grid" id="catGrid">
         <article class="cat-card" data-cat="knowledge">
           <div class="cat-head">
-            <span class="cat-title">1. 知识视野（简称：知识）</span>
-            <span class="badge badge-neutral">4 套</span>
+            <span class="cat-title">1. 知识视野（简称：视野）</span>
+            <span class="badge badge-ok">8 套 · +4</span>
           </div>
-          <div class="cat-note">纯科学、地理、工程与前沿 AI（大师课迁深度、财经独立）</div>
+          <div class="cat-note">简称由「知识」改「视野」，聚焦拓宽眼界：宇宙/博物/地理/工程/前沿/AI/见闻</div>
           <div class="pill-list">
             <span class="tpl-pill is-hardened">科普</span>
-            <span class="tpl-pill">地理</span>
+            <span class="tpl-pill is-new">宇宙</span>
+            <span class="tpl-pill is-new">博物</span>
+            <span class="tpl-pill is-hardened">地理</span>
             <span class="tpl-pill">工程</span>
+            <span class="tpl-pill is-new">前沿</span>
             <span class="tpl-pill is-hardened">AI</span>
+            <span class="tpl-pill is-new">见闻</span>
+          </div>
+        </article>
+
+        <article class="cat-card" data-cat="disciplines">
+          <div class="cat-head">
+            <span class="cat-title">2. 系统学科（简称：学科）</span>
+            <span class="badge badge-ok">9 套 · 新分组</span>
+          </div>
+          <div class="cat-note">专注「学科直觉 + 原理精讲」，6 门核心基础学科 + 脑科学/材料/语言，去应试留名校公开课</div>
+          <div class="pill-list">
+            <span class="tpl-pill is-new">数学</span>
+            <span class="tpl-pill is-new">统计</span>
+            <span class="tpl-pill is-new">物理</span>
+            <span class="tpl-pill is-new">化学</span>
+            <span class="tpl-pill is-new">材料</span>
+            <span class="tpl-pill is-new">生物</span>
+            <span class="tpl-pill is-new">脑科学</span>
+            <span class="tpl-pill is-new">计算机</span>
+            <span class="tpl-pill is-new">语言</span>
           </div>
         </article>
 
         <article class="cat-card" data-cat="depth">
           <div class="cat-head">
-            <span class="cat-title">2. 深度人文（简称：深度）</span>
+            <span class="cat-title">3. 深度人文（简称：深度）</span>
             <span class="badge badge-ok">9 套 · +4</span>
           </div>
-          <div class="cat-note">长时长载体打头，补齐社会学 / 批判性思维 / 媒介传播防洗脑三件套</div>
+          <div class="cat-note">长时长载体打头，将「逻辑」前置至「心理」前，形成思维武器 → 心理/社会/舆论链路</div>
           <div class="pill-list">
             <span class="tpl-pill is-hardened">纪录片</span>
             <span class="tpl-pill is-moved">大师课</span>
             <span class="tpl-pill is-hardened">演讲</span>
             <span class="tpl-pill is-hardened">播客</span>
             <span class="tpl-pill">读书</span>
+            <span class="tpl-pill is-new">逻辑</span>
             <span class="tpl-pill">心理</span>
             <span class="tpl-pill is-new">社会</span>
-            <span class="tpl-pill is-new">逻辑</span>
             <span class="tpl-pill is-new">传播</span>
           </div>
         </article>
 
         <article class="cat-card" data-cat="finance">
           <div class="cat-head">
-            <span class="cat-title">3. 商业财经（简称：财经）</span>
+            <span class="cat-title">4. 商业财经（简称：财经）</span>
             <span class="badge badge-ok">7 套 · 新分组</span>
           </div>
           <div class="cat-note">全组锁定知识区、反割韭菜、重底层经济/货币/博弈与反消费主义</div>
@@ -809,7 +841,7 @@
 
         <article class="cat-card" data-cat="philosophy">
           <div class="cat-head">
-            <span class="cat-title">4. 中哲典籍（简称：中哲）</span>
+            <span class="cat-title">5. 中哲典籍（简称：中哲）</span>
             <span class="badge badge-neutral">6 套</span>
           </div>
           <div class="cat-note">保持「器 → 道」脉络（文字/史/兵 → 儒/道/佛）</div>
@@ -825,7 +857,7 @@
 
         <article class="cat-card" data-cat="guofeng">
           <div class="cat-head">
-            <span class="cat-title">5. 国风雅韵（简称：国风）</span>
+            <span class="cat-title">6. 国风雅韵（简称：国风）</span>
             <span class="badge badge-ok">10 套 · +2</span>
           </div>
           <div class="cat-note">新增「戏曲」与「静坐」，末尾形成「静坐 → 导引 → 武学」极静到刚健梯度</div>
@@ -845,7 +877,7 @@
 
         <article class="cat-card" data-cat="world">
           <div class="cat-head">
-            <span class="cat-title">6. 世界文明（简称：世界）</span>
+            <span class="cat-title">7. 世界文明（简称：世界）</span>
             <span class="badge badge-neutral">5 套</span>
           </div>
           <div class="cat-note">将「神话」前移紧贴「古文明」，顺时间线推进至通史/西哲/古典</div>
@@ -860,7 +892,7 @@
 
         <article class="cat-card" data-cat="art">
           <div class="cat-head">
-            <span class="cat-title">7. 艺术美学（简称：艺术）</span>
+            <span class="cat-title">8. 艺术美学（简称：艺术）</span>
             <span class="badge badge-ok">10 套 · +4</span>
           </div>
           <div class="cat-note">补齐九大艺术 + 动画，按「造型空间 → 舞台表演 → 视听交互」排布</div>
@@ -880,7 +912,7 @@
 
         <article class="cat-card" data-cat="life">
           <div class="cat-head">
-            <span class="cat-title">8. 生活治愈（简称：生活）</span>
+            <span class="cat-title">9. 生活治愈（简称：生活）</span>
             <span class="badge badge-ok">7 套 · +1</span>
           </div>
           <div class="cat-note">由居家轻解压过渡到户外与身心调节，以「健身 / 冥想」一动一静收尾</div>
@@ -897,7 +929,7 @@
 
         <article class="cat-card" data-cat="safety">
           <div class="cat-head">
-            <span class="cat-title">9. 安全健康（简称：安全）</span>
+            <span class="cat-title">10. 安全健康（简称：安全）</span>
             <span class="badge badge-neutral">5 套</span>
           </div>
           <div class="cat-note">前 3 法治防身（普法/维权/反诈）+ 后 2 生命健康（急救/医学）</div>
@@ -965,7 +997,7 @@
 
         <div class="stage-card warn">
           <div class="stage-head">
-            <span class="stage-title">阶段 4 · 身心静修双轨补全 + 萌宠专项防引战（61 → 63 套）</span>
+            <span class="stage-title">阶段 4 · 身心静修双轨补全 + 萌宠专项防引战（61 → 63 套，已提交 <code>2becdc532</code>）</span>
             <span class="badge badge-warn">+2 套 · 1 专项</span>
           </div>
           <div class="stage-body">
@@ -975,12 +1007,136 @@
             </ul>
           </div>
         </div>
+
+        <div class="stage-card">
+          <div class="stage-head">
+            <span class="stage-title">阶段 5 · 脚本 BOM 修复、分组弹窗统一与「逻辑」前置（已提交 <code>5081bdebc</code>）</span>
+            <span class="badge badge-neutral">细节打磨</span>
+          </div>
+          <div class="stage-body">
+            <ul>
+              <li><strong><code>深度人文</code> 末尾微调</strong>：将 <code>逻辑</code> 前置到 <code>心理</code> 之前（<code>读书 → 逻辑 → 心理 → 社会 → 传播</code>），先建立思维武器再观照心理、社会与舆论机制。</li>
+              <li><strong>交互与工程整理</strong>：统一 4 处新建分组弹窗提示文案，并为 <code>scripts/check-and-patch.ps1</code> 与 <code>scripts/env/default.ps1</code> 补齐 UTF-8 BOM，彻底消除 PowerShell 5.1 中文乱码语法错。</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="stage-card ok">
+          <div class="stage-head">
+            <span class="stage-title">阶段 6 · 「视野」扩容 4 套 + 独立「系统学科（学科）」9 套（63 → 76 套，已提交 <code>694528512</code>）</span>
+            <span class="badge badge-ok">9 组 → 10 组 · +13 套</span>
+          </div>
+          <div class="stage-body">
+            <ul>
+              <li><strong><code>知识视野</code> 简称改为 <code>视野</code> 并补齐 4 套视野向模板</strong>：新增 <code>宇宙 / 博物 / 前沿 / 见闻</code>，并将 <code>地理</code> 第 4 条天文规则置换为 <code>中国地理 | #中国地理</code>（与 <code>宇宙</code> 分工清晰）；4 处分组弹窗示例文案同步更新为 <code>例如：视野、国风、自选</code>。</li>
+              <li><strong>新增第 10 分组 <code>系统学科（学科）</code></strong>：紧随 <code>视野</code> 之后，落库 9 套聚焦「学科直觉 + 原理精讲」的系统学科模板——6 门核心基础学科（<code>数学 / 统计 / 物理 / 化学 / 生物 / 计算机</code>）+ 3 门高质延伸学科（<code>材料 / 脑科学 / 语言</code>）。全组过滤应试速通与 K12 刷题，但谨慎保留哈工大/国防科大/湖科大/北大等名校公开课。</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="stage-card purple">
+          <div class="stage-head">
+            <span class="stage-title">阶段 7 · 最低时长新增 2 分钟刻度 + 按需展开搜索栏 + 防御性小修（已提交 <code>08fc47cf6</code> / <code>6fae6a180</code>）</span>
+            <span class="badge badge-purple">体验收口</span>
+          </div>
+          <div class="stage-body">
+            <ul>
+              <li><strong>本地最低时长滑块新增 <code>2 分钟</code> 刻度</strong>：实测验证 2~3 分钟区间是独奏国乐、快手家常菜与流行 MV 的高密优质带（<code>&lt;2m</code> 才以短视频噪声为主）。将 <code>customMinDurationStops</code> 由 15 档扩至 <strong>16 档</strong>（<code>0, 2, 3, 5, 8, 10...60</code>），让全部 76 套模板（含 <code>国乐 / 美食 / 音乐</code> 的 <code>≥2m</code>）与手动刻度 100% 对齐，并在单测中新增永久刻度一致性校验。</li>
+              <li><strong>模板库搜索栏改为标题栏图标按需展开</strong>：分类两行平铺后浏览直达成本极低，默认折叠顶部搜索输入框，点标题栏放大镜按钮再自动聚焦展开，收起时自动清空检索并回顶，显著释放视口空间。</li>
+              <li><strong>两处防御性加固</strong>：为频道批量删除/重置及 <code>_saveState</code> 的 <code>_syncHomeTabs()</code> 补齐 <code>try/finally</code> 界面必刷新防护；同步修复播放器上游 <code>ToolbarAnimMixin.initState</code> 在构建期改写 <code>toolbarAnimCtr.value</code> 引发的 Debug 红字。</li>
+            </ul>
+          </div>
+        </div>
       </div>
     </section>
 
-    <!-- Section 3 -->
+    <!-- Section 3 (New) -->
+    <section id="vision-disc">
+      <h2>三、「视野」扩容 4 套 + 「系统学科」9 套实测验噪亮点</h2>
+      <p class="sec-lead">
+        阶段 6 新增的 13 套模板全部经 B 站 WBI 搜索真实采样与离线规则引擎模拟，重点清理游戏/玄学/网文/应试速成跨界噪声，同时严守名校公开课与科普长视频召回。
+      </p>
+
+      <div tabindex="0" role="region" aria-labelledby="cap-expansion" class="table-wrapper">
+        <table class="t-expansion">
+          <caption id="cap-expansion">阶段 6 新增 13 套模板（视野 4 套 + 系统学科 9 套）B 站实测验噪要点</caption>
+          <thead>
+            <tr>
+              <th scope="col">模板</th>
+              <th scope="col">所属分组 / 门槛</th>
+              <th scope="col">实测拦截的典型跨界噪声</th>
+              <th scope="col">策略亮点</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">宇宙</th>
+              <td>视野 · <code>≥8m</code><br>全部分区</td>
+              <td>天文学助眠/催眠、四六级词汇听力、坎巴拉太空计划/无人深空实况、C4D 黑洞渲染教程、老高玄学</td>
+              <td>覆盖天文学、宇宙演化、黑洞、航天与深空探测 5 条规则，与 <code>地理</code>（换入中国地理）零重叠</td>
+            </tr>
+            <tr>
+              <th scope="row">博物</th>
+              <td>视野 · <code>≥5m</code><br>全部分区</td>
+              <td>博物馆/文博考研串台、古生物拟人/沙盒经营游戏、多肉带货、斑马百科/熊猫博士低幼动画</td>
+              <td>将 <code>博物学</code> 与 <code>文博</code> 明确切分，贯通古生物演化、植物、海洋与昆虫自然史</td>
+            </tr>
+            <tr>
+              <th scope="row">前沿</th>
+              <td>视野 · <code>≥5m</code><br>全部分区</td>
+              <td>基因编辑混入植物大战僵尸2（<code>植2</code>/<code>pvz2</code>）、可控核聚变混入 AI 爽文（<code>龙国</code>/<code>小孩哥</code>）、人形机器人概念股与整活</td>
+              <td>聚焦具身智能、人形机器人、量子计算、可控核聚变与基因编辑，严守不抢占 <code>工程</code>（光刻机）与 <code>AI</code>（大模型）检索锁</td>
+            </tr>
+            <tr>
+              <th scope="row">见闻</th>
+              <td>视野 · <code>≥8m</code><br>全部分区</td>
+              <td>「环球纪实」混入 C 罗环球足球奖、「一线纪实」混入刑侦法制、「实地探访」混入灵探/看房/盲盒、「跟着UP主看世界」混入老外财富密码</td>
+              <td>实测迭代两轮，定型为实地探访 / 跟着UP主看世界 / 环球旅行 / 人文纪实 4 条高纯度纪实规则</td>
+            </tr>
+            <tr>
+              <th scope="row">数学 / 统计</th>
+              <td>学科 · <code>≥5m</code><br>知识区</td>
+              <td>小学奥数、高数帮期末速通、考研严选题、因果推断混入佛法轮回与算卦玄学</td>
+              <td>直指微积分/线代几何本质、群论拓扑、概率直觉、贝叶斯与因果推断，屏蔽刷题速成</td>
+            </tr>
+            <tr>
+              <th scope="row">物理 / 化学</th>
+              <td>学科 · <code>≥8m</code> / <code>≥5m</code><br>知识区</td>
+              <td><code>化学 原理</code> 混入「文[化学]原理」、量子/相对论学术助眠、初高中同步选修与竞赛习题课、Gaussian 教程</td>
+              <td>分别构建量子/相对论/热力学/电磁学与化学原理/元素/有机/分子结构 4+4 直觉体系</td>
+            </tr>
+            <tr>
+              <th scope="row">材料</th>
+              <td>学科 · <code>≥5m</code><br>全部分区</td>
+              <td><code>超导 原理</code> 混入原神「星超导」与《缺氧》游戏、材料考研复试调剂、概念股推荐</td>
+              <td>离线仿真拦截 <code>晶体 结构 科普 | #晶体结构</code> 4 词过窄零召回，收束为 <code>晶体 结构 | #晶体</code> 后召回跃升至 6/14</td>
+            </tr>
+            <tr>
+              <th scope="row">生物 / 脑科学</th>
+              <td>学科 · <code>≥5m</code> / <code>≥8m</code><br>知识区</td>
+              <td>执业医/人卫考点带背、外星人创造论、最强大脑/21天潜能卖课、灵性显化与量子修行、楞严经串台</td>
+              <td><code>生物</code> 覆盖细胞/分子/进化/免疫，<code>脑科学</code> 衔接生物与心理，深挖神经机制与意识认知</td>
+            </tr>
+            <tr>
+              <th scope="row">计算机</th>
+              <td>学科 · <code>≥5m</code><br>全部分区</td>
+              <td>自考 <code>04741</code>、王道 <code>408</code>、培训机构保过班、计算机设计大赛省二展示、数据图表可视化</td>
+              <td><strong>去 <code>-#考研</code> 标签锁、仅留标题 <code>-考研</code></strong>，成功保留哈工大编译原理、国防科大编译原理、湖科大计网微课堂等传奇公开课</td>
+            </tr>
+            <tr>
+              <th scope="row">语言</th>
+              <td>学科 · <code>≥5m</code><br>知识区</td>
+              <td>汉硕考研、英语教资/教招、雅思托福口语发音课、方言听歌向/段子整活</td>
+              <td>专注语言学原理、世界语系演化、语音音韵学与方言流变，与 <code>中哲 · 文字</code> 形成中外互补</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Section 4 -->
     <section id="tier1">
-      <h2>三、Swarm 全量审计：第一梯队 14 套早期模板加固明细</h2>
+      <h2>四、Swarm 全量审计：第一梯队 14 套早期模板加固明细</h2>
       <p class="sec-lead">
         静态审计发现 14 套早期模板普遍存在 0~3 个排除词、缺失最低时长门槛或召回过窄问题；经单通道限速 82 词 B 站实测后全部完成加固。
       </p>
@@ -1086,9 +1242,9 @@
       </div>
     </section>
 
-    <!-- Section 4 -->
+    <!-- Section 5 -->
     <section id="tier2">
-      <h2>四、第二梯队 8 套精准补漏（实测抓出的真实跨界噪声）</h2>
+      <h2>五、第二梯队 8 套精准补漏（实测抓出的真实跨界噪声）</h2>
       <p class="sec-lead">
         即便已有排除词的较新模板，经过 B 站全量抽查仍抓出了多起意料之外的高播跨界漏网视频与窄查询召回问题。
       </p>
@@ -1158,16 +1314,16 @@
       </div>
     </section>
 
-    <!-- Section 5 -->
+    <!-- Section 6 -->
     <section id="engine">
-      <h2>五、引擎避坑、独立复核拦截与顺带修复的 2 个系统 Bug</h2>
+      <h2>六、引擎避坑、独立复核拦截与顺带修复的系统问题</h2>
       <p class="sec-lead">
-        结合 <code>lib/bili_feed/core/bili_filter_engine.dart</code> 的真实匹配机制，本轮复核拦截了 4 处极隐蔽的短英文误杀风险，并定位修复了 2 个跨模块既有问题。
+        结合 <code>lib/bili_feed/core/bili_filter_engine.dart</code> 的真实匹配机制，本轮复核总结出 3 条核心避坑铁律，并顺带修复了 5 处跨模块工程/运行时缺陷。
       </p>
 
       <h3>1. 独立复核拦截的 4 处「短英文无词边界子串误杀」</h3>
       <p class="sec-lead" style="margin-bottom: 10px;">
-        由于 <code>BiliFilterEngine.filterSearchVideos</code> 对标题执行小写子串包含检查（<code>videoTitle.contains(ex.val)</code>，无英文词边界），极短的 2~3 位英文负向词会大面积误杀中英双语高质视频（此前也已验证绝不可使用裸 <code>-re</code>，否则会误杀 <code>Doremifa</code>）。
+        由于 <code>BiliFilterEngine.filterSearchVideos</code> 对标题执行小写子串包含检查（<code>videoTitle.contains(ex.val)</code>，无英文词边界），极短的 2~3 位英文负向词会大面积误杀中英双语高质视频（此前也已验证绝不可使用裸 <code>-re</code>，否则会误杀 <code>Doremifa</code>）。此外，<code>cleanKeyword</code> 会把同一条规则内所有 <code>|</code> 分支的去重正向词拼成一个 B 站搜索串，因此应避免 <code>A B | #AB</code> 导致 3~4 词过窄召回，并慎用 <code>-#考研</code> 标签排除以免误伤高校公开课。
       </p>
 
       <div tabindex="0" role="region" aria-labelledby="cap-fp" class="table-wrapper">
@@ -1217,47 +1373,58 @@
       </div>
 
       <div class="callout callout-accent">
-        <strong>3. 顺带修复的本地 Windows 联结目录构建缓存冲突</strong><br>
-        修复了 <code>scripts/run-desktop.ps1</code> 在中文路径与 ASCII 联结路径（<code>F:\dev\tmp\piliplus_work</code>）混跑后，因残留 <code>build\.last_build_id</code> 导致 Flutter 解压完 <code>cpp_client_wrapper\*.cc</code> 又立刻触发过期产物自删的 <code>error C1083</code> 问题。
+        <strong>3. 顺带修复的 Windows 构建缓存、脚本 BOM 与两处运行时防御</strong><br>
+        · <strong>Windows 联结目录构建缓存</strong>：修复 <code>scripts/run-desktop.ps1</code> 在中文路径与 ASCII 联结路径（<code>F:\dev\tmp\piliplus_work</code>）混跑后，因残留 <code>build\.last_build_id</code> 触发过期产物自删导致的 <code>error C1083</code>；<br>
+        · <strong>PowerShell 5.1 UTF-8 BOM</strong>：为 <code>scripts/check-and-patch.ps1</code> 与 <code>scripts/env/default.ps1</code> 补齐 UTF-8 BOM，解决中文提示词语法解析报错；<br>
+        · <strong>频道批量删除/重置防卡死</strong>：在 <code>bili_feed_channels_view.dart</code> 中为 <code>_saveState</code> 的 <code>_syncHomeTabs()</code> 增加异常捕获，并在批量删除/清空重置路径包裹 <code>try/finally</code>，保证极端异常下界面必定刷新；<br>
+        · <strong>播放器构建期 <code>setState</code> 红字修复</strong>：修复上游 <code>ToolbarAnimMixin.initState</code>（<code>lib/pages/video/widgets/time_battery_mixin.dart</code>）在 <code>SlideTransition</code> 父节点构建期间同步改写 <code>toolbarAnimCtr.value</code> 的问题，并在 <code>VideoDetailController</code> / <code>LiveRoomPageState</code> 初始化动画控制器时直接传入初始显隐值。
       </div>
     </section>
 
-    <!-- Section 6 -->
+    <!-- Section 7 -->
     <section id="verify">
-      <h2>六、校验结论与后续备忘</h2>
+      <h2>七、校验结论与变更清单</h2>
 
       <div class="check-grid">
         <div class="check-item">
           <h4>静态分析（<code>dart analyze</code>）</h4>
-          <p>涵盖 <code>bili_feed_preset_templates.dart</code>、<code>video_search_type.dart</code>、<code>bili_feed_preset_templates_test.dart</code> 与 <code>bili_feed_groups_test.dart</code>，全部 <strong>No issues found!</strong></p>
+          <p>涵盖模板库、筛选滑块、频道管理页、视频/直播播放器及全部关联测试文件，均为 <strong>No issues found!</strong></p>
         </div>
         <div class="check-item">
-          <h4>全量 63 套语法与不变量校验</h4>
-          <p>ID/名称唯一、宽度均 ≤ 3 全角、简介零负面词（排除/过滤/屏蔽）、引号平衡、无孤立 <code>-</code>/<code>-#</code>/<code>-@</code>、无重复大小写冗余词、<code>-#"AI MV 大赛"</code> 精确标签解析验证通过。</p>
+          <h4>全量 76 套语法与不变量校验</h4>
+          <p>ID/名称唯一、宽度均 ≤ 3 全角、简介零负面词（排除/过滤/屏蔽）、引号平衡、无孤立 <code>-</code>/<code>-#</code>/<code>-@</code>、无短英文误杀词、<code>minDurationMinutes</code> 全部落入 16 档滑块合法刻度。</p>
         </div>
         <div class="check-item">
-          <h4>全部单测锁兼容</h4>
-          <p><code>documentary</code> 首条、<code>authentic_food</code> 首条及不含 <code>探店</code>、<code>filterPresetTemplates</code> 唯一检索断言、9 大分组简称与一键添加数量断言全部同步且一致。</p>
+          <h4>全部单测锁与滑块用例兼容</h4>
+          <p><code>documentary</code> / <code>authentic_food</code> 首条锁、<code>filterPresetTemplates</code> 唯一检索锁、10 大分组简称与一键添加数量、16 档滑块（15 格）与搜索栏默认折叠交互断言全部同步。</p>
         </div>
         <div class="check-item">
-          <h4>待办备忘（暂不纳入本批）</h4>
-          <p>1. <code>知识视野</code> 备选扩容 4 套（<code>数学 / 物理 / 生物 / 计算机</code>）；<br>2. <code>scripts/check-and-patch.ps1</code> 补齐 UTF-8 BOM 以兼容 PowerShell 5.1。</p>
+          <h4>原备忘项已全部闭环</h4>
+          <p>前期记录的「学科向模板扩容」与「PowerShell 脚本补齐 UTF-8 BOM」已分别在阶段 5、阶段 6 全部完成，当前无遗留必改阻塞项。</p>
         </div>
       </div>
 
       <div class="callout callout-ok">
-        <strong>变更文件清单（本轮累计）</strong>：
+        <strong>变更文件清单（全周期累计）</strong>：
         <code>lib/bili_feed/model/bili_feed_preset_templates.dart</code> ·
+        <code>lib/bili_feed/page/bili_feed_channels_view.dart</code> ·
+        <code>lib/pages/search_panel/video/widgets/video_search_filter_sheet.dart</code> ·
         <code>lib/models/common/search/video_search_type.dart</code> ·
+        <code>lib/pages/video/widgets/time_battery_mixin.dart</code> ·
+        <code>lib/pages/video/controller.dart</code> ·
+        <code>lib/pages/live_room/view.dart</code> ·
         <code>test/bili_feed/bili_feed_preset_templates_test.dart</code> ·
         <code>test/bili_feed/bili_feed_groups_test.dart</code> ·
+        <code>test/bili_feed/bili_feed_search_filter_test.dart</code> ·
         <code>scripts/run-desktop.ps1</code> ·
+        <code>scripts/check-and-patch.ps1</code> ·
+        <code>scripts/env/default.ps1</code> ·
         <code>docs/2027-01-02_1205_选推预设模板体系扩充与全量防噪加固说明.html</code>
       </div>
     </section>
 
     <footer>
-      PiliPlus Custom · 选推预设模板体系改动与加固档案 · 生成于 2027-01-02
+      PiliPlus Custom · 选推预设模板体系改动与加固档案 · 同步更新于 2027-01-02（10 组 / 76 套）
     </footer>
   </div>
 
