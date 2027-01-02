@@ -16,6 +16,7 @@ import 'package:PiliPlus/pages/home/controller.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
@@ -352,7 +353,13 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
     _expandedGroupIds.removeWhere((id) => !validGroupIds.contains(id));
     final validChannelIds = channels.map((c) => c.id).toSet();
     _selectedBatchChannelIds.removeWhere((id) => !validChannelIds.contains(id));
-    _syncHomeTabs();
+    try {
+      _syncHomeTabs();
+    } catch (e, st) {
+      if (kDebugMode) {
+        debugPrint('BiliFeedChannelsPage _syncHomeTabs failed: $e\n$st');
+      }
+    }
   }
 
   void _openChannelRules(BiliFeedChannel channel) {
@@ -2004,30 +2011,42 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                             Navigator.of(dialogCtx).pop();
                           }
                           if (deleteAll) {
-                            await _resetAllChannelsToBlankDefault();
-                            if (mounted) {
-                              setState(() {});
-                              SmartDialog.showToast('已清空全部频道并重置为默认选推');
+                            try {
+                              await _resetAllChannelsToBlankDefault();
+                              if (mounted) {
+                                SmartDialog.showToast('已清空全部频道并重置为默认选推');
+                              }
+                            } finally {
+                              if (mounted) {
+                                setState(() {});
+                              }
                             }
                             return;
                           }
-                          final result = BiliFeedGroupOps.removeChannels(
-                            currentTopItems: _topLevelItems,
-                            channelIdsToRemove: selectedIds,
-                          );
-                          for (final id in result.removedChannelIds) {
-                            _channelRules.remove(id);
-                            _deletedChannelIds.add(id);
-                            BiliFeedRequestScheduler.instance.cancelChannel(id);
-                            await BiliFeedStorage.deleteChannelData(id);
-                          }
-                          _selectedBatchChannelIds.clear();
-                          await _saveState(topItems: result.topItems);
-                          if (mounted) {
-                            setState(() {});
-                            SmartDialog.showToast(
-                              '已删除 ${result.removedChannelIds.length} 个频道',
+                          try {
+                            final result = BiliFeedGroupOps.removeChannels(
+                              currentTopItems: _topLevelItems,
+                              channelIdsToRemove: selectedIds,
                             );
+                            for (final id in result.removedChannelIds) {
+                              _channelRules.remove(id);
+                              _deletedChannelIds.add(id);
+                              BiliFeedRequestScheduler.instance.cancelChannel(
+                                id,
+                              );
+                              await BiliFeedStorage.deleteChannelData(id);
+                            }
+                            _selectedBatchChannelIds.clear();
+                            await _saveState(topItems: result.topItems);
+                            if (mounted) {
+                              SmartDialog.showToast(
+                                '已删除 ${result.removedChannelIds.length} 个频道',
+                              );
+                            }
+                          } finally {
+                            if (mounted) {
+                              setState(() {});
+                            }
                           }
                         },
                   child: Text(deleteAll ? '清空并重置' : '删除'),

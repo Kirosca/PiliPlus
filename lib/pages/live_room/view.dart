@@ -99,6 +99,11 @@ class _LiveRoomPageState extends State<LiveRoomPage>
       _toolbarAnimCtr ??= AnimationController(
         vsync: this,
         duration: const Duration(milliseconds: 100),
+        value:
+            plPlayerController.showControls.rawValue &&
+                !plPlayerController.controlsLock.rawValue
+            ? 1
+            : 0,
       );
 
   late bool isPortrait;
