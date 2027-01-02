@@ -1,5 +1,6 @@
 param(
-    [string]$Arg = ''
+    [string]$Arg = '',
+    [string]$Tag = ''
 )
 
 try {
@@ -8,6 +9,18 @@ try {
     $versionCode = [int](git rev-list --count HEAD).Trim()
 
     $commitHash = (git rev-parse HEAD).Trim()
+
+    $releaseTag = $Tag.Trim()
+    if ([string]::IsNullOrWhiteSpace($releaseTag) -and
+        $env:GITHUB_REF_TYPE -eq 'tag' -and
+        -not [string]::IsNullOrWhiteSpace($env:GITHUB_REF_NAME)) {
+        $releaseTag = $env:GITHUB_REF_NAME.Trim()
+    }
+    elseif ([string]::IsNullOrWhiteSpace($releaseTag) -and
+        -not [string]::IsNullOrWhiteSpace($env:GITHUB_REF) -and
+        $env:GITHUB_REF.StartsWith('refs/tags/')) {
+        $releaseTag = $env:GITHUB_REF.Substring('refs/tags/'.Length).Trim()
+    }
 
     $updatedContent = foreach ($line in (Get-Content -Path 'pubspec.yaml' -Encoding UTF8)) {
         if ($line -match '^\s*version:\s*([\d\.]+)') {
@@ -35,6 +48,7 @@ try {
         'pili.code' = $versionCode
         'pili.hash' = $commitHash
         'pili.time' = $buildTime
+        'pili.tag'  = $releaseTag
     }
 
     $data | ConvertTo-Json -Compress | Out-File 'pili_release.json' -Encoding UTF8
