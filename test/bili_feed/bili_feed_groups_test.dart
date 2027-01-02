@@ -75,8 +75,12 @@ void main() {
       expect(BiliFeedChannel.isNameWithinLimit(suffixed), isTrue);
     });
 
-    test('预设模板 9 个分类两字默认分组名配置正确', () {
-      expect(BiliFeedPresetCategory.knowledgeVision.shortGroupName, '知识');
+    test('预设模板 10 个分类两字默认分组名配置正确', () {
+      expect(BiliFeedPresetCategory.knowledgeVision.shortGroupName, '视野');
+      expect(
+        BiliFeedPresetCategory.systematicDisciplines.shortGroupName,
+        '学科',
+      );
       expect(BiliFeedPresetCategory.deepHumanities.shortGroupName, '深度');
       expect(BiliFeedPresetCategory.businessFinance.shortGroupName, '财经');
       expect(BiliFeedPresetCategory.chinesePhilosophy.shortGroupName, '中哲');
@@ -124,13 +128,13 @@ void main() {
       expect(groupItems[1].channels.length, 10);
     });
 
-    test('批量一键添加全部分类，按 9 大类创建 9 个独立分组与全部频道，再次添加自动编号副本', () async {
+    test('批量一键添加全部分类，按 10 大类创建 10 个独立分组与全部频道，再次添加自动编号副本', () async {
       final first = await addPresetCategoriesAsGroups(
         BiliFeedPresetCategory.values,
       );
       expect(
         first.groups.map((g) => g.name).toList(),
-        ['知识', '深度', '财经', '中哲', '国风', '世界', '艺术', '生活', '安全'],
+        ['视野', '学科', '深度', '财经', '中哲', '国风', '世界', '艺术', '生活', '安全'],
       );
       expect(first.addedChannels.length, biliFeedPresetTemplates.length);
 
@@ -139,7 +143,7 @@ void main() {
       );
       expect(
         second.groups.map((g) => g.name).toList(),
-        ['知识2', '深度2', '财经2', '中哲2', '国风2', '世界2', '艺术2', '生活2', '安全2'],
+        ['视野2', '学科2', '深度2', '财经2', '中哲2', '国风2', '世界2', '艺术2', '生活2', '安全2'],
       );
       expect(second.addedChannels.length, biliFeedPresetTemplates.length);
     });

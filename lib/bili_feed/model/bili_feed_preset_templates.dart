@@ -6,7 +6,8 @@ import 'package:PiliPlus/pages/search_panel/video/widgets/video_search_filter_sh
 
 /// 预设频道模板分类
 enum BiliFeedPresetCategory {
-  knowledgeVision('知识视野', '知识'),
+  knowledgeVision('知识视野', '视野'),
+  systematicDisciplines('系统学科', '学科'),
   deepHumanities('深度人文', '深度'),
   businessFinance('商业财经', '财经'),
   chinesePhilosophy('中哲典籍', '中哲'),
@@ -18,7 +19,7 @@ enum BiliFeedPresetCategory {
 
   final String label;
 
-  /// 分类一键添加为一级分组及胶囊筛选时的两字简称（知识 / 深度 / 财经 / 中哲 / 国风 / 世界 / 艺术 / 生活 / 安全）
+  /// 分类一键添加为一级分组及胶囊筛选时的两字简称（视野 / 学科 / 深度 / 财经 / 中哲 / 国风 / 世界 / 艺术 / 生活 / 安全）
   final String shortGroupName;
 
   const BiliFeedPresetCategory(this.label, this.shortGroupName);
@@ -105,7 +106,7 @@ class BiliFeedPresetTemplate {
 }
 
 /// 将指定预设分类下的全部模板一键新建为独立频道副本，并聚合成一个新的两字一级分组
-/// （如 `知识`、`深度`、`财经`、`中哲`、`国风`、`世界`、`艺术`、`生活`、`安全`；重名分组与重名频道均自动追加数字后缀）。
+/// （如 `视野`、`学科`、`深度`、`财经`、`中哲`、`国风`、`世界`、`艺术`、`生活`、`安全`；重名分组与重名频道均自动追加数字后缀）。
 Future<({BiliFeedGroup group, List<BiliFeedChannel> addedChannels})>
 addPresetCategoryAsGroup(BiliFeedPresetCategory category) async {
   final result = await addPresetCategoriesAsGroups([category]);
@@ -219,9 +220,9 @@ List<BiliFeedPresetTemplate> filterPresetTemplates({
       .toList(growable: false);
 }
 
-/// 内置 63 套开箱即用的高质量选推预设频道模板
+/// 内置 76 套开箱即用的高质量选推预设频道模板
 const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
-  // 一、知识视野（4 套：科普 → 地理 → 工程 → AI）
+  // 一、知识视野（8 套：科普 → 宇宙 → 博物 → 地理 → 工程 → 前沿 → AI → 见闻）
   BiliFeedPresetTemplate(
     id: 'hardcore_science',
     name: '科普',
@@ -237,15 +238,43 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     zoneType: VideoZoneType.knowledge,
   ),
   BiliFeedPresetTemplate(
+    id: 'cosmos_space',
+    name: '宇宙',
+    description: '天文学、宇宙演化、黑洞深空与航天探测科普',
+    category: BiliFeedPresetCategory.knowledgeVision,
+    keywords: [
+      '天文学 | #天文学 -玄学 -助眠 -#助眠 -入眠 -睡眠 -睡前 -催眠 -四级 -六级 -英语听力 -英语词汇 -词汇 -张雪峰 -原创音乐 -歌曲 -考研 -高考 -高中 -初中 -中考 -儿童 -幼儿 -动画 -绘本 -老高',
+      '宇宙 科普 | #宇宙 -儿童 -孩子 -育儿 -幼儿 -早教 -启蒙 -小学生 -动画 -绘本 -助眠 -#助眠 -入眠 -睡眠 -睡前 -催眠 -老高 -科幻电影 -解说 -高中 -高考 -初中 -中考',
+      '黑洞 宇宙 | #黑洞 -助眠 -#助眠 -入眠 -睡眠 -睡前 -催眠 -C4D -渲染 -教程 -电影解说 -影视剪辑 -手游 -搞笑 -流量 -老高',
+      '航天 科普 | #航天 -儿童 -孩子 -幼儿 -早教 -启蒙 -亲子 -动画 -考公 -省考 -国考 -公务员 -常识 -情感 -杀猪盘 -坎巴拉 -#坎巴拉太空计划 -异星工厂 -我的世界 -Minecraft -MC -游戏 -股票 -A股',
+      '深空探测 | #深空探测 -无人深空 -游戏实况 -手游 -航天模拟器 -独立游戏 -沙盒游戏 -催眠 -助眠 -#助眠 -睡眠 -睡前 -情感 -杀猪盘 -摄影器材',
+    ],
+    minDurationMinutes: 8,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'natural_history',
+    name: '博物',
+    description: '博物学、古生物演化、植物生态、海洋与昆虫自然科普',
+    category: BiliFeedPresetCategory.knowledgeVision,
+    keywords: [
+      '博物学 | #博物学 -博物馆 -文博 -文物 -考研 -真题 -张雪峰 -儿童 -孩子 -幼儿 -早教 -启蒙 -助眠 -#助眠 -睡眠 -睡前',
+      '古生物 | #古生物 -拟人 -模拟器 -沙盒 -游戏 -修仙 -奇幻脑洞 -动物园 -经营 -大脚怪 -外星生物 -诡异 -速成 -不挂科 -猎奇 -盘点 -影视剪辑 -搞笑 -儿童 -幼儿 -宝宝 -启蒙 -卡通',
+      '植物 科普 | #植物 -儿童 -孩子 -幼儿 -宝宝 -早教 -启蒙 -斑马百科 -土豆逗 -动画 -绘本 -睡前 -助眠 -#助眠 -虚拟主播 -多肉 -植物大战僵尸 -卖货 -带货',
+      '海洋生物 科普 | 海洋生物 | #海洋生物 -儿童 -孩子 -小学生 -幼儿 -早教 -启蒙 -动画 -老高 -睡眠 -助眠 -#助眠 -睡前 -水怪 -神话生物 -盘点 -奇闻 -猎奇',
+      '昆虫 科普 | #昆虫 -儿童 -宝宝 -幼儿 -孩子 -小学生 -早教 -启蒙 -动画 -熊猫博士 -英语 -老高 -睡前 -助眠 -#助眠 -世界之最 -盘点 -斗虫',
+    ],
+    minDurationMinutes: 5,
+  ),
+  BiliFeedPresetTemplate(
     id: 'geography_astronomy',
     name: '地理',
-    description: '人文地理、自然地理、地理格局推演与宇宙天文科普',
+    description: '人文地理、自然地理、中国地理与区域地貌科普',
     category: BiliFeedPresetCategory.knowledgeVision,
     keywords: [
       '人文地理 | #人文地理 -高中 -高考 -高一 -高二 -高三 -必修 -课堂实录 -初中 -中考 -一轮复习 -考研 -选择题 -网课 -背诵 -刷题',
       '自然地理 | #自然地理 -高中 -高考 -高一 -高二 -高三 -必修 -课堂实录 -期中 -期末 -速通 -突袭课 -急救包 -初中 -中考 -一轮复习 -考研 -选择题 -网课 -背诵 -刷题',
       '地理科普 | #地理科普 -高中 -高考 -高一 -高二 -高三 -初中 -中考 -一轮复习 -考研 -选择题 -网课 -背诵 -刷题 -启蒙 -动画 -孩子',
-      '天文学 | #宇宙 -高中 -高考 -初中 -中考 -儿童 -幼儿 -动画 -绘本 -老高 -催眠 -助眠 -入眠 -科幻电影 -解说 -考研 -英语词汇 -词汇',
+      '中国地理 | #中国地理 -高中 -#高中地理 -高考 -#高考地理 -高一 -高二 -高三 -必修 -初中 -#初中地理 -中考 -#中考地理 -八年级 -八上 -八下 -同步课 -课堂实录 -一轮复习 -考研 -专升本 -选择题 -网课 -背诵 -刷题 -逆袭 -救命课 -启蒙 -孩子 -儿童 -动画 -英语',
     ],
     minDurationMinutes: 8,
     zoneType: VideoZoneType.knowledge,
@@ -265,6 +294,20 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     minDurationMinutes: 5,
   ),
   BiliFeedPresetTemplate(
+    id: 'frontier_tech',
+    name: '前沿',
+    description: '具身智能、人形机器人、量子计算、可控核聚变与基因编辑等前沿科技',
+    category: BiliFeedPresetCategory.knowledgeVision,
+    keywords: [
+      '具身智能 | #具身智能 -卖课 -培训 -招聘 -岗位 -求职 -实训中心 -实训平台 -洛克王国 -睡前故事 -搞笑 -整活 -股票 -A股 -概念股 -带货 -广告',
+      '人形机器人 | #人形机器人 -搞笑 -整活 -沙雕 -馆长 -直播完整版 -直播录像 -游戏 -玩具 -乐高 -股票 -A股 -概念股 -外网评论 -韩网评论 -卖课 -培训 -带货 -广告',
+      '量子计算 | #量子计算 -影视剪辑 -#影视剪辑 -电影解说 -#电影解说 -科幻电影 -综艺 -股票 -A股 -基金 -量子波动 -玄学 -卖课 -培训 -带货 -广告',
+      '可控核聚变 | #可控核聚变 -小孩哥 -漫说 -爽文 -龙国 -小说 -听书 -推文 -影视剪辑 -#影视剪辑 -电影剪辑 -#电影剪辑 -架空世界 -游戏 -股票 -A股 -基金 -概念股 -卖课 -带货 -广告',
+      '基因编辑 | #基因编辑 -植物大战僵尸 -#植物大战僵尸2 -植2 -pvz2 -#pvz2 -游戏测评 -#游戏测评 -游戏杂谈 -#游戏杂谈 -萌新必看 -金卡 -加强离谱 -人气排名 -高中 -高考 -二轮复习 -初中 -中考 -考研 -雅思 -托福 -外刊 -英语听力 -豆包工作 -卖课',
+    ],
+    minDurationMinutes: 5,
+  ),
+  BiliFeedPresetTemplate(
     id: 'ai_frontier',
     name: 'AI',
     description: '大模型、Agent 工作流实测与开源 AI 工具',
@@ -280,8 +323,148 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     minDurationMinutes: 5,
     zoneType: VideoZoneType.tech,
   ),
+  BiliFeedPresetTemplate(
+    id: 'world_fieldnotes',
+    name: '见闻',
+    description: '全球实拍、实地探访、环球旅行与深度人文纪实',
+    category: BiliFeedPresetCategory.knowledgeVision,
+    keywords: [
+      '实地 探访 | 探访 -灵异 -#灵异 -靈異 -鬼故事 -都市传说 -#都市传说 -都市傳說 -靈探 -废弃建筑 -禁地 -恐怖片 -灭门案 -案发地 -豪宅 -大平层 -楼盘 -买房 -看房 -探店 -盲盒 -酒店测评 -#酒店测评 -搞笑 -#搞笑 -外综 -#外综 -娱乐资讯 -#娱乐资讯 -明星盘点',
+      '跟着UP主看世界 | #跟着UP主看世界 -熊猫博士 -儿童 -幼儿 -早教 -动画 -盲盒 -搞笑 -诡异 -恐怖 -外星人 -直播录像 -#直播录像 -录屏 -#录屏 -歪果仁 -#歪果仁 -老外在中国 -#老外在中国 -外国人看中国 -#外国人看中国 -商务舱 -吃货',
+      '环球旅行 | #环球旅行 -环球旅行小姐 -总决赛 -游戏 -游戏实况 -#游戏实况 -模拟驾驶 -#模拟驾驶 -搞笑 -沙雕 -#沙雕 -盲盒 -商务舱 -儿童 -吃播 -歪果仁 -#歪果仁 -老外看中国 -#老外看中国 -直播录像',
+      '人文 纪实 | #纪实 -扫黑 -黑社会 -黑老大 -刑侦 -#刑侦 -命案 -犯罪 -#犯罪 -法制节目 -#法制节目 -狂飙 -高考 -街拍 -扫街 -宣传片 -毕业设计 -电视剧',
+    ],
+    minDurationMinutes: 8,
+  ),
 
-  // 二、深度人文（9 套：纪录片 → 大师课 → 演讲 → 播客 → 读书 → 逻辑 → 心理 → 社会 → 传播）
+  // 二、系统学科（9 套：数学 → 统计 → 物理 → 化学 → 材料 → 生物 → 脑科学 → 计算机 → 语言）
+  BiliFeedPresetTemplate(
+    id: 'math_intuition',
+    name: '数学',
+    description: '微积分与线性代数几何直觉、群论拓扑与数学原理精讲',
+    category: BiliFeedPresetCategory.systematicDisciplines,
+    keywords: [
+      '数学 科普 | #数学 -小学 -一年级 -二年级 -三年级 -四年级 -五年级 -六年级 -奥数 -初中 -中考 -高中 -高考 -同步课堂 -课件 -教案 -考研 -雅思 -托福 -四六级 -卖课 -培训',
+      '微积分 本质 | #微积分 -考研 -#考研数学 -期末 -速通 -不挂科 -刷题 -真题 -高数帮 -卖课 -培训',
+      '线性代数 本质 | #线性代数 -考研 -#考研数学 -期末 -速通 -不挂科 -刷题 -真题 -高数帮 -小美小帅 -卖课 -培训',
+      '群论 | 拓扑 -考研 -期末 -速成 -速通 -刷题 -卖课 -培训',
+    ],
+    minDurationMinutes: 5,
+    zoneType: VideoZoneType.knowledge,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'statistics_probability',
+    name: '统计',
+    description: '概率论直觉、贝叶斯思维、因果推断与统计学核心原理',
+    category: BiliFeedPresetCategory.systematicDisciplines,
+    keywords: [
+      '概率论 科普 | #概率论 -自考 -专升本 -考研 -#考研数学 -强化 -严选题 -复习 -例题 -答疑 -期末 -速通 -不挂科 -刷题 -真题 -题库 -卖课 -培训',
+      '贝叶斯 | #贝叶斯 -考研 -#考研数学 -期末 -速通 -不挂科 -刷题 -真题 -卖课 -培训',
+      '统计学 科普 | #统计学 -期末 -急救 -速通 -不挂科 -考研 -专升本 -自考 -统计师 -留学 -选专业 -英语听力 -卖课 -培训',
+      '因果推断 | #因果推断 -玄学 -算卦 -佛法 -佛学 -佛教 -轮回 -修行 -因果录 -因果不虚 -考研 -期末 -卖课 -培训',
+    ],
+    minDurationMinutes: 5,
+    zoneType: VideoZoneType.knowledge,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'physics_principles',
+    name: '物理',
+    description: '量子力学、相对论、热力学与电磁学物理直觉精讲',
+    category: BiliFeedPresetCategory.systematicDisciplines,
+    keywords: [
+      '量子力学 科普 | #量子力学 -助眠 -#助眠 -睡前 -催眠 -考研 -#考研课程 -期末 -速通 -不挂科 -高中 -高考 -初中 -中考 -玄学 -修仙 -老高 -卖课 -培训',
+      '相对论 科普 | #相对论 -助眠 -#助眠 -睡前 -入眠 -催眠 -少儿 -儿童 -启蒙 -动画片 -高中 -#高中物理 -高考 -必修 -初中 -中考 -alevel -考研 -老高 -卖课',
+      '热力学 科普 | #热力学 -助眠 -#助眠 -睡前 -催眠 -考研 -#考研 -专升本 -命题规律 -英文无字幕 -期末 -速通 -刷题 -高中 -高考 -初中 -中考 -卖课',
+      '电磁学 科普 | #电磁学 -高中 -#高中物理 -高考 -#高考物理 -初中 -#初中物理 -初二 -初三 -中考 -考前复习 -期末 -速通 -物理竞赛 -考研 -刷题 -卖课',
+    ],
+    minDurationMinutes: 8,
+    zoneType: VideoZoneType.knowledge,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'chemistry_principles',
+    name: '化学',
+    description: '化学反应原理、元素演化、有机机理与分子结构科普',
+    category: BiliFeedPresetCategory.systematicDisciplines,
+    keywords: [
+      '化学 原理 | #化学 -文化学 -高中 -#高中化学 -高考 -#高考化学 -高一 -高二 -高三 -选择性必修 -必修 -初中 -#初中化学 -初三 -九年级 -中考 -同步精讲 -同步课堂 -考研 -导学课 -期末 -速通 -真题 -卖课',
+      '化学元素 科普 | #化学元素 -儿童 -#儿童科普 -孩子 -幼儿 -启蒙 -动画片 -初三 -初中 -中考 -高中 -高考 -卖课',
+      '有机化学 科普 | #有机化学 -高中 -#高中化学 -高考 -选修五 -选修 -初中 -中考 -考研 -#有机化学考研 -期末 -速通 -刷题 -卖课',
+      '分子结构 化学 | #分子结构 -高中 -#高中化学 -高考 -#高考化学 -高一 -高二 -高三 -选择性必修 -必修 -初中 -中考 -竞赛 -化竞 -微课大赛 -同步课堂 -期末 -速通 -速成 -习题课 -高斯软件 -Gaussian -考研 -直播录像 -卖课',
+    ],
+    minDurationMinutes: 5,
+    zoneType: VideoZoneType.knowledge,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'materials_science',
+    name: '材料',
+    description: '材料科学基础、超导机制、半导体器件与晶体微观结构原理',
+    category: BiliFeedPresetCategory.systematicDisciplines,
+    keywords: [
+      '材料科学 | #材料科学 -期末 -速成 -速通 -不挂科 -考点 -真题 -考研 -#材料考研 -复试 -扫盲 -上岸 -专升本 -卖课 -培训',
+      '超导 原理 | #超导 -原神 -#原神 -#原神UP主激励计划 -星超导 -缺氧 -沙盒游戏 -单机游戏 -手游 -攻略 -高中 -#高中物理 -高考 -初中 -中考 -股票 -A股 -概念股 -卖课',
+      '半导体 原理 | #半导体 -考研 -期末 -速成 -速通 -岗位 -职业规划 -股票 -A股 -概念股 -基金 -卖课 -培训',
+      '晶体 结构 | #晶体 -高中 -#高中化学 -高考 -#高考化学 -高一 -高二 -高三 -选择性必修 -必修 -初中 -中考 -竞赛 -化竞 -秒杀 -绝杀 -复习 -直播回放 -考研 -期末 -速成 -卖课',
+    ],
+    minDurationMinutes: 5,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'biology_mechanisms',
+    name: '生物',
+    description: '细胞生物、分子遗传、进化论与免疫系统底层生命机制',
+    category: BiliFeedPresetCategory.systematicDisciplines,
+    keywords: [
+      '细胞生物学 | #细胞生物学 -期末 -速成 -速通 -不挂科 -突击 -抢分 -考研 -#考研 -#生物考研 -专升本 -人卫 -执业医 -带背 -考点 -真题 -高中 -高考 -初中 -中考 -竞赛 -卖课',
+      '分子生物学 | #分子生物学 -期末 -速成 -速通 -不挂科 -突击 -抢分 -考研 -#考研 -调剂 -复试 -专升本 -执业医 -人卫 -考点 -真题 -检验技术 -卖课',
+      '进化论 科普 | #进化论 -老高 -睡眠 -助眠 -#助眠 -睡前 -科学骗局 -外星人创造论 -高中 -#高中生物 -高考 -#高考生物 -一轮复习 -初中 -中考 -儿童 -动画 -卖课',
+      '免疫系统 科普 | #免疫系统 -高中 -#高中生物 -高考 -选必 -初中 -#初中生物 -中考 -考点 -儿童 -幼儿 -动画片 -卖课 -带货',
+    ],
+    minDurationMinutes: 5,
+    zoneType: VideoZoneType.knowledge,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'neuroscience_cognition',
+    name: '脑科学',
+    description: '脑科学、神经机制、意识奥秘与认知科学底层原理',
+    category: BiliFeedPresetCategory.systematicDisciplines,
+    keywords: [
+      '脑科学 | #脑科学 -黄翔 -学霸 -最强大脑 -21天 -潜能 -专注力 -吸引力法则 -显化 -灵性 -量子修行 -助眠 -#助眠 -卖课 -培训',
+      '神经科学 | #神经科学 -学术助眠 -助眠 -#助眠 -灵性 -量子修行 -无明 -阴谋论 -伪科学 -期末 -速成 -突击 -高顿 -考点 -题库 -考研 -卖课 -培训',
+      '意识 大脑 科学 | 意识 大脑 -楞严经 -灵魂真相 -心灵觉醒 -灵性 -显化 -助眠 -#助眠 -玄学 -老高 -影视剪辑 -美剧',
+      '认知科学 | #认知科学 -老高 -美本 -留学 -大学排名 -就业前景 -性教育 -自慰 -速成课 -卖课 -培训',
+    ],
+    minDurationMinutes: 8,
+    zoneType: VideoZoneType.knowledge,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'computer_science',
+    name: '计算机',
+    description: '计算机科学通识、算法可视化、操作系统、计算机网络与编译原理',
+    category: BiliFeedPresetCategory.systematicDisciplines,
+    keywords: [
+      '计算机科学 科普 | #计算机科学 -儿童 -#儿童科普 -孩子 -幼儿 -动画片 -C语言 -计算机二级 -专升本 -考研 -保研 -岗位 -就业 -期末速成 -卖课 -培训',
+      '算法 可视化 | #算法 -数据可视化 -图表制作 -计算机设计大赛 -大赛 -省二 -上岸 -考研 -408 -期末 -卖课 -培训',
+      '操作系统 原理 | #操作系统 -考研 -408 -#408 -王道 -自考 -#自考 -专升本 -期末 -速成 -速通 -不挂科 -考点 -真题 -高考 -高中 -培训 -卖课',
+      '计算机网络 科普 | #计算机网络 -考研 -408 -#408 -王道 -自考 -#自考 -04741 -专升本 -中职 -期末 -速成 -速通 -不挂科 -调剂 -复试 -绩满满 -黑马程序员 -尚德 -韩顺平 -Java -卖课 -培训',
+      '编译原理 | #编译原理 -期末 -速成 -速通 -不挂科 -保过 -突击 -复习 -考研 -复试 -调剂 -专升本 -绩满满 -考点 -真题 -讲义 -卖课 -培训',
+    ],
+    minDurationMinutes: 5,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'linguistics_principles',
+    name: '语言',
+    description: '语言学原理、世界语系演化、语音音韵学与汉语方言流变',
+    category: BiliFeedPresetCategory.systematicDisciplines,
+    keywords: [
+      '语言学 科普 | #语言学 -考研 -#考研 -汉硕 -教资 -教师资格证 -雅思 -托福 -英语口语 -夸克AI -卖课 -培训',
+      '语系 科普 | #语系 -考研 -雅思 -托福 -英语口语 -卖课 -培训',
+      '语音学 | #语音学 -英语语音学 -英語語音學 -英语口语 -发音练习 -听力 -教资 -#英语教资 -教师资格证 -教招 -选择题 -考研 -#考研 -卖课 -培训',
+      '方言 科普 | #方言 -听歌向 -歌曲 -搞笑 -段子 -整活 -卖课 -带货',
+    ],
+    minDurationMinutes: 5,
+    zoneType: VideoZoneType.knowledge,
+  ),
+
+  // 三、深度人文（9 套：纪录片 → 大师课 → 演讲 → 播客 → 读书 → 逻辑 → 心理 → 社会 → 传播）
   BiliFeedPresetTemplate(
     id: 'documentary',
     name: '纪录片',
@@ -409,7 +592,7 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     zoneType: VideoZoneType.knowledge,
   ),
 
-  // 三、商业财经（7 套：经济 → 货币 → 博弈 → 商业 → 企业史 → 消费 → 理财）
+  // 四、商业财经（7 套：经济 → 货币 → 博弈 → 商业 → 企业史 → 消费 → 理财）
   BiliFeedPresetTemplate(
     id: 'macro_economics',
     name: '经济',
@@ -513,7 +696,7 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     zoneType: VideoZoneType.knowledge,
   ),
 
-  // 四、中哲典籍（6 套：文字 → 历史 → 兵法 → 儒学 → 道家 → 佛禅）
+  // 五、中哲典籍（6 套：文字 → 历史 → 兵法 → 儒学 → 道家 → 佛禅）
   BiliFeedPresetTemplate(
     id: 'chinese_etymology',
     name: '文字',
@@ -599,7 +782,7 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     zoneType: VideoZoneType.knowledge,
   ),
 
-  // 五、国风雅韵（10 套：非遗 → 文博 → 国乐 → 戏曲 → 诗词 → 书画 → 民俗 → 静坐 → 导引 → 武学）
+  // 六、国风雅韵（10 套：非遗 → 文博 → 国乐 → 戏曲 → 诗词 → 书画 → 民俗 → 静坐 → 导引 → 武学）
   BiliFeedPresetTemplate(
     id: 'intangible_heritage',
     name: '非遗',
@@ -735,7 +918,7 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     minDurationMinutes: 5,
   ),
 
-  // 六、世界文明（5 套：古文明 → 神话 → 世界史 → 西哲 → 古典）
+  // 七、世界文明（5 套：古文明 → 神话 → 世界史 → 西哲 → 古典）
   BiliFeedPresetTemplate(
     id: 'ancient_civilizations',
     name: '古文明',
@@ -807,7 +990,7 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     zoneType: VideoZoneType.music,
   ),
 
-  // 七、艺术美学（10 套：绘画 → 雕塑 → 建筑 → 摄影 → 设计 → 舞蹈 → 戏剧 → 电影 → 动画 → 游戏）
+  // 八、艺术美学（10 套：绘画 → 雕塑 → 建筑 → 摄影 → 设计 → 舞蹈 → 戏剧 → 电影 → 动画 → 游戏）
   BiliFeedPresetTemplate(
     id: 'painting_art_history',
     name: '绘画',
@@ -946,7 +1129,7 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     zoneType: VideoZoneType.game,
   ),
 
-  // 八、生活治愈（7 套：美食 → 萌宠 → 音乐 → 手作 → 旅行 → 健身 → 冥想）
+  // 九、生活治愈（7 套：美食 → 萌宠 → 音乐 → 手作 → 旅行 → 健身 → 冥想）
   BiliFeedPresetTemplate(
     id: 'authentic_food',
     name: '美食',
@@ -1038,7 +1221,7 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     minDurationMinutes: 5,
   ),
 
-  // 九、安全健康（5 套）
+  // 十、安全健康（5 套）
   BiliFeedPresetTemplate(
     id: 'law_popularization',
     name: '普法',

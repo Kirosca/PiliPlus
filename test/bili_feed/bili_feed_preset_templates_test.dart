@@ -42,7 +42,7 @@ void main() {
 
   group('选推预设频道模板库校验与持久化', () {
     test('全部预设模板 ID 唯一、分类完整、名称 2~3 字且规则均非空', () {
-      expect(biliFeedPresetTemplates.length, 63);
+      expect(biliFeedPresetTemplates.length, 76);
       final ids = <String>{};
       final names = <String>{};
       final categoryCounts = <BiliFeedPresetCategory, int>{};
@@ -76,7 +76,8 @@ void main() {
         categoryCounts[tpl.category] = (categoryCounts[tpl.category] ?? 0) + 1;
       }
 
-      expect(categoryCounts[BiliFeedPresetCategory.knowledgeVision], 4);
+      expect(categoryCounts[BiliFeedPresetCategory.knowledgeVision], 8);
+      expect(categoryCounts[BiliFeedPresetCategory.systematicDisciplines], 9);
       expect(categoryCounts[BiliFeedPresetCategory.deepHumanities], 9);
       expect(categoryCounts[BiliFeedPresetCategory.businessFinance], 7);
       expect(categoryCounts[BiliFeedPresetCategory.chinesePhilosophy], 6);
@@ -141,7 +142,21 @@ void main() {
           .where((t) => t.category == BiliFeedPresetCategory.knowledgeVision)
           .map((t) => t.name)
           .toList();
-      expect(knowledgeNames, ['科普', '地理', '工程', 'AI']);
+      expect(
+        knowledgeNames,
+        ['科普', '宇宙', '博物', '地理', '工程', '前沿', 'AI', '见闻'],
+      );
+
+      final disciplinesNames = biliFeedPresetTemplates
+          .where(
+            (t) => t.category == BiliFeedPresetCategory.systematicDisciplines,
+          )
+          .map((t) => t.name)
+          .toList();
+      expect(
+        disciplinesNames,
+        ['数学', '统计', '物理', '化学', '材料', '生物', '脑科学', '计算机', '语言'],
+      );
 
       final engTpl = biliFeedPresetTemplates.firstWhere(
         (t) => t.id == 'engineering_principles',
@@ -284,7 +299,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('全部'), findsOneWidget);
-      expect(find.text('知识'), findsOneWidget);
+      expect(find.text('视野'), findsOneWidget);
+      expect(find.text('学科'), findsOneWidget);
       expect(find.text('生活'), findsOneWidget);
       expect(find.text('科普'), findsOneWidget);
 
@@ -295,11 +311,24 @@ void main() {
       expect(find.text('健身'), findsOneWidget);
       expect(find.text('科普'), findsNothing);
 
-      await tester.tap(find.text('知识'));
+      await tester.tap(find.text('视野'));
       await tester.pumpAndSettle();
-      expect(find.text('知识视野（4）'), findsOneWidget);
+      expect(find.text('知识视野（8）'), findsOneWidget);
       expect(find.text('科普'), findsOneWidget);
+      expect(find.text('宇宙'), findsOneWidget);
+      expect(find.text('博物'), findsOneWidget);
+      expect(find.text('前沿'), findsOneWidget);
+      expect(find.text('见闻'), findsOneWidget);
       expect(find.text('工程'), findsOneWidget);
+      expect(find.text('美食'), findsNothing);
+
+      await tester.tap(find.text('学科'));
+      await tester.pumpAndSettle();
+      expect(find.text('系统学科（9）'), findsOneWidget);
+      expect(find.text('数学'), findsOneWidget);
+      expect(find.text('脑科学'), findsOneWidget);
+      expect(find.text('计算机'), findsOneWidget);
+      expect(find.text('语言'), findsOneWidget);
       expect(find.text('美食'), findsNothing);
 
       await tester.tap(find.text('全部'));

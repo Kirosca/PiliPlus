@@ -1716,7 +1716,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                       onSubmitted: (_) => submit(),
                       decoration: InputDecoration(
                         labelText: '分组名称（最多 3 个字）',
-                        hintText: '例如：知识、国风、自选',
+                        hintText: '例如：视野、国风、自选',
                         counterText: _formatNameCounter(value.text),
                         border: const OutlineInputBorder(),
                       ),
@@ -2039,7 +2039,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                         inputFormatters: const [_FullWidthNameInputFormatter()],
                         decoration: InputDecoration(
                           labelText: '新分组名称（最多 3 个字）',
-                          hintText: '例如：知识、国风、自选',
+                          hintText: '例如：视野、国风、自选',
                           errorText: errorText,
                           counterText: _formatNameCounter(nameController.text),
                           border: const OutlineInputBorder(),
@@ -2557,7 +2557,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                             decoration: InputDecoration(
                               isDense: true,
                               labelText: '新分组名称（最多 3 个字）',
-                              hintText: '例如：知识、国风、自选',
+                              hintText: '例如：视野、国风、自选',
                               counterText: _formatNameCounter(value.text),
                               border: const OutlineInputBorder(),
                             ),
@@ -2790,7 +2790,7 @@ class _BiliFeedChannelsPageState extends State<BiliFeedChannelsPage> {
                           decoration: InputDecoration(
                             isDense: true,
                             labelText: '新分组名称（最多 3 个字）',
-                            hintText: '例如：知识、国风、自选',
+                            hintText: '例如：视野、国风、自选',
                             counterText: _formatNameCounter(value.text),
                             border: const OutlineInputBorder(),
                           ),
