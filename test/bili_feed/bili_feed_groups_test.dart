@@ -77,11 +77,11 @@ void main() {
 
     test('预设模板 8 个分类两字默认分组名严格取前两字', () {
       expect(BiliFeedPresetCategory.knowledgeVision.shortGroupName, '知识');
-      expect(BiliFeedPresetCategory.deepHumanities.shortGroupName, '深度');
+      expect(BiliFeedPresetCategory.deepHumanities.shortGroupName, '人文');
       expect(BiliFeedPresetCategory.chinesePhilosophy.shortGroupName, '中哲');
       expect(BiliFeedPresetCategory.guofeng.shortGroupName, '国风');
       expect(BiliFeedPresetCategory.worldCivilization.shortGroupName, '世界');
-      expect(BiliFeedPresetCategory.aestheticArts.shortGroupName, '审美');
+      expect(BiliFeedPresetCategory.aestheticArts.shortGroupName, '艺术');
       expect(BiliFeedPresetCategory.lifeHealing.shortGroupName, '生活');
       expect(BiliFeedPresetCategory.safetyGuard.shortGroupName, '安全');
     });
@@ -129,7 +129,7 @@ void main() {
       );
       expect(
         first.groups.map((g) => g.name).toList(),
-        ['知识', '深度', '中哲', '国风', '世界', '审美', '生活', '安全'],
+        ['知识', '人文', '中哲', '国风', '世界', '艺术', '生活', '安全'],
       );
       expect(first.addedChannels.length, biliFeedPresetTemplates.length);
 
@@ -138,7 +138,7 @@ void main() {
       );
       expect(
         second.groups.map((g) => g.name).toList(),
-        ['知识2', '深度2', '中哲2', '国风2', '世界2', '审美2', '生活2', '安全2'],
+        ['知识2', '人文2', '中哲2', '国风2', '世界2', '艺术2', '生活2', '安全2'],
       );
       expect(second.addedChannels.length, biliFeedPresetTemplates.length);
     });

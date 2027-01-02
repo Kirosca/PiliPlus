@@ -7,18 +7,18 @@ import 'package:PiliPlus/pages/search_panel/video/widgets/video_search_filter_sh
 /// 预设频道模板分类
 enum BiliFeedPresetCategory {
   knowledgeVision('知识视野'),
-  deepHumanities('深度人文'),
+  deepHumanities('人文深度'),
   chinesePhilosophy('中哲典籍'),
   guofeng('国风雅韵'),
   worldCivilization('世界文明'),
-  aestheticArts('审美艺趣'),
+  aestheticArts('艺术美学'),
   lifeHealing('生活治愈'),
   safetyGuard('安全健康');
 
   final String label;
   const BiliFeedPresetCategory(this.label);
 
-  /// 分类一键添加为一级分组时的默认两字名称（知识 / 深度 / 中哲 / 国风 / 世界 / 审美 / 生活 / 安全）
+  /// 分类一键添加为一级分组时的默认两字名称（知识 / 人文 / 中哲 / 国风 / 世界 / 艺术 / 生活 / 安全）
   String get shortGroupName => label.length >= 2 ? label.substring(0, 2) : label;
 }
 
@@ -103,7 +103,7 @@ class BiliFeedPresetTemplate {
 }
 
 /// 将指定预设分类下的全部模板一键新建为独立频道副本，并聚合成一个新的两字一级分组
-/// （如 `知识`、`深度`、`中哲`、`国风`、`世界`、`审美`、`生活`、`安全`；重名分组与重名频道均自动追加数字后缀）。
+/// （如 `知识`、`人文`、`中哲`、`国风`、`世界`、`艺术`、`生活`、`安全`；重名分组与重名频道均自动追加数字后缀）。
 Future<({BiliFeedGroup group, List<BiliFeedChannel> addedChannels})>
 addPresetCategoryAsGroup(BiliFeedPresetCategory category) async {
   final result = await addPresetCategoriesAsGroups([category]);
@@ -302,7 +302,7 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     zoneType: VideoZoneType.knowledge,
   ),
 
-  // 二、深度人文（7 套）
+  // 二、人文深度（5 套）
   BiliFeedPresetTemplate(
     id: 'speech_talk',
     name: '演讲',
@@ -342,34 +342,6 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
       '对谈 | #播客',
     ],
     minDurationMinutes: 15,
-  ),
-  BiliFeedPresetTemplate(
-    id: 'film_critique',
-    name: '影评',
-    description: '深度电影解析、专业拉片与导演风格赏析',
-    category: BiliFeedPresetCategory.deepHumanities,
-    keywords: [
-      '影评 | #影评 -解说 -几分钟 -速看 -盘点',
-      '电影 解析 | #电影解析 -解说 -几分钟 -速看',
-      '拉片 | #拉片 -解说',
-    ],
-    minDurationMinutes: 8,
-    zoneType: VideoZoneType.cinephile,
-  ),
-  BiliFeedPresetTemplate(
-    id: 'game_critique',
-    name: '游评',
-    description: '深度游戏评测、关卡设计拆解、游戏史与文化杂谈',
-    category: BiliFeedPresetCategory.deepHumanities,
-    keywords: [
-      '游戏评测 | #游戏评测 -攻略 -抽卡 -切片 -直播回放 -盘点 -开箱 -手柄',
-      '游戏杂谈 | #游戏杂谈 -攻略 -抽卡 -切片 -直播回放 -盘点',
-      '关卡设计 | #关卡设计 -教程 -入门 -教学 -开发日志',
-      '游戏文化 | #游戏文化 -盘点 -切片',
-      '游戏史 | #游戏史 -盘点 -速看',
-    ],
-    minDurationMinutes: 8,
-    zoneType: VideoZoneType.game,
   ),
   BiliFeedPresetTemplate(
     id: 'psychology_depth',
@@ -666,7 +638,7 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
     zoneType: VideoZoneType.music,
   ),
 
-  // 六、审美艺趣（4 套）
+  // 六、艺术美学（6 套）
   BiliFeedPresetTemplate(
     id: 'photography_aesthetics',
     name: '摄影',
@@ -719,6 +691,34 @@ const List<BiliFeedPresetTemplate> biliFeedPresetTemplates = [
       '空间美学 | #空间设计 -全屋定制 -避坑 -报价 -材料 -施工 -水电 -带货 -广告 -卖课 -软装清单',
     ],
     minDurationMinutes: 5,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'film_critique',
+    name: '电影',
+    description: '深度电影解析、专业拉片与导演风格赏析',
+    category: BiliFeedPresetCategory.aestheticArts,
+    keywords: [
+      '影评 | #影评 -解说 -几分钟 -速看 -盘点',
+      '电影 解析 | #电影解析 -解说 -几分钟 -速看',
+      '拉片 | #拉片 -解说',
+    ],
+    minDurationMinutes: 8,
+    zoneType: VideoZoneType.cinephile,
+  ),
+  BiliFeedPresetTemplate(
+    id: 'game_critique',
+    name: '游戏',
+    description: '深度游戏评测、关卡设计拆解、游戏史与文化杂谈',
+    category: BiliFeedPresetCategory.aestheticArts,
+    keywords: [
+      '游戏评测 | #游戏评测 -攻略 -抽卡 -切片 -直播回放 -盘点 -开箱 -手柄',
+      '游戏杂谈 | #游戏杂谈 -攻略 -抽卡 -切片 -直播回放 -盘点',
+      '关卡设计 | #关卡设计 -教程 -入门 -教学 -开发日志',
+      '游戏文化 | #游戏文化 -盘点 -切片',
+      '游戏史 | #游戏史 -盘点 -速看',
+    ],
+    minDurationMinutes: 8,
+    zoneType: VideoZoneType.game,
   ),
 
   // 七、生活治愈（6 套）

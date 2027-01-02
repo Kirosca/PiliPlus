@@ -77,11 +77,11 @@ void main() {
       }
 
       expect(categoryCounts[BiliFeedPresetCategory.knowledgeVision], 6);
-      expect(categoryCounts[BiliFeedPresetCategory.deepHumanities], 7);
+      expect(categoryCounts[BiliFeedPresetCategory.deepHumanities], 5);
       expect(categoryCounts[BiliFeedPresetCategory.chinesePhilosophy], 6);
       expect(categoryCounts[BiliFeedPresetCategory.guofeng], 8);
       expect(categoryCounts[BiliFeedPresetCategory.worldCivilization], 5);
-      expect(categoryCounts[BiliFeedPresetCategory.aestheticArts], 4);
+      expect(categoryCounts[BiliFeedPresetCategory.aestheticArts], 6);
       expect(categoryCounts[BiliFeedPresetCategory.lifeHealing], 6);
       expect(categoryCounts[BiliFeedPresetCategory.safetyGuard], 5);
 
@@ -122,8 +122,8 @@ void main() {
       final gameTpl = biliFeedPresetTemplates.firstWhere(
         (t) => t.id == 'game_critique',
       );
-      expect(gameTpl.name, '游评');
-      expect(gameTpl.category, BiliFeedPresetCategory.deepHumanities);
+      expect(gameTpl.name, '游戏');
+      expect(gameTpl.category, BiliFeedPresetCategory.aestheticArts);
       expect(gameTpl.onlyCuratedQuality, isTrue);
       expect(gameTpl.zoneType, VideoZoneType.game);
       expect(gameTpl.minDurationMinutes, 8);
@@ -156,7 +156,7 @@ void main() {
           .toList();
       expect(
         humanitiesNames,
-        ['演讲', '纪录片', '播客', '影评', '游评', '心理', '读书'],
+        ['演讲', '纪录片', '播客', '心理', '读书'],
       );
 
       final safetyNames = biliFeedPresetTemplates
@@ -187,7 +187,7 @@ void main() {
           .where((t) => t.category == BiliFeedPresetCategory.aestheticArts)
           .map((t) => t.name)
           .toList();
-      expect(aestheticNames, ['摄影', '设计', '绘画', '建筑']);
+      expect(aestheticNames, ['摄影', '设计', '绘画', '建筑', '电影', '游戏']);
 
       final lifeNames = biliFeedPresetTemplates
           .where((t) => t.category == BiliFeedPresetCategory.lifeHealing)
