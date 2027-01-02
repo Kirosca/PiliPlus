@@ -42,7 +42,7 @@ void main() {
 
   group('选推预设频道模板库校验与持久化', () {
     test('全部预设模板 ID 唯一、分类完整、名称 2~3 字且规则均非空', () {
-      expect(biliFeedPresetTemplates.length, 52);
+      expect(biliFeedPresetTemplates.length, 55);
       final ids = <String>{};
       final names = <String>{};
       final categoryCounts = <BiliFeedPresetCategory, int>{};
@@ -76,8 +76,9 @@ void main() {
         categoryCounts[tpl.category] = (categoryCounts[tpl.category] ?? 0) + 1;
       }
 
-      expect(categoryCounts[BiliFeedPresetCategory.knowledgeVision], 6);
-      expect(categoryCounts[BiliFeedPresetCategory.deepHumanities], 5);
+      expect(categoryCounts[BiliFeedPresetCategory.knowledgeVision], 4);
+      expect(categoryCounts[BiliFeedPresetCategory.deepHumanities], 6);
+      expect(categoryCounts[BiliFeedPresetCategory.businessFinance], 4);
       expect(categoryCounts[BiliFeedPresetCategory.chinesePhilosophy], 6);
       expect(categoryCounts[BiliFeedPresetCategory.guofeng], 9);
       expect(categoryCounts[BiliFeedPresetCategory.worldCivilization], 5);
@@ -89,6 +90,7 @@ void main() {
         (t) => t.id == 'master_class',
       );
       expect(masterTpl.name, '大师课');
+      expect(masterTpl.category, BiliFeedPresetCategory.deepHumanities);
       expect(masterTpl.minDurationMinutes, 20);
       expect(masterTpl.filterBadges, contains('≥20分钟'));
 
@@ -139,7 +141,7 @@ void main() {
           .where((t) => t.category == BiliFeedPresetCategory.knowledgeVision)
           .map((t) => t.name)
           .toList();
-      expect(knowledgeNames, ['科普', 'AI', '大师课', '财经', '工程', '地理']);
+      expect(knowledgeNames, ['科普', '地理', '工程', 'AI']);
 
       final engTpl = biliFeedPresetTemplates.firstWhere(
         (t) => t.id == 'engineering_principles',
@@ -156,8 +158,14 @@ void main() {
           .toList();
       expect(
         humanitiesNames,
-        ['演讲', '纪录片', '播客', '心理', '读书'],
+        ['纪录片', '大师课', '演讲', '播客', '读书', '心理'],
       );
+
+      final financeNames = biliFeedPresetTemplates
+          .where((t) => t.category == BiliFeedPresetCategory.businessFinance)
+          .map((t) => t.name)
+          .toList();
+      expect(financeNames, ['经济', '商业', '企业史', '理财']);
 
       final safetyNames = biliFeedPresetTemplates
           .where((t) => t.category == BiliFeedPresetCategory.safetyGuard)
@@ -184,7 +192,7 @@ void main() {
           .where((t) => t.category == BiliFeedPresetCategory.worldCivilization)
           .map((t) => t.name)
           .toList();
-      expect(worldNames, ['古文明', '世界史', '西哲', '神话', '古典']);
+      expect(worldNames, ['古文明', '神话', '世界史', '西哲', '古典']);
 
       final aestheticNames = biliFeedPresetTemplates
           .where((t) => t.category == BiliFeedPresetCategory.aestheticArts)
@@ -199,7 +207,7 @@ void main() {
           .where((t) => t.category == BiliFeedPresetCategory.lifeHealing)
           .map((t) => t.name)
           .toList();
-      expect(lifeNames, ['美食', '健身', '音乐', '萌宠', '旅行', '手作']);
+      expect(lifeNames, ['美食', '萌宠', '音乐', '手作', '旅行', '健身']);
     });
 
     test('频道名称按 3 全角（6 半角单位）校验，超长历史/导入名称自动安全截断', () async {
@@ -289,9 +297,9 @@ void main() {
 
       await tester.tap(find.text('知识'));
       await tester.pumpAndSettle();
-      expect(find.text('知识视野（6）'), findsOneWidget);
+      expect(find.text('知识视野（4）'), findsOneWidget);
       expect(find.text('科普'), findsOneWidget);
-      expect(find.text('大师课'), findsOneWidget);
+      expect(find.text('工程'), findsOneWidget);
       expect(find.text('美食'), findsNothing);
 
       await tester.tap(find.text('全部'));

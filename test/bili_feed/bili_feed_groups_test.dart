@@ -75,9 +75,10 @@ void main() {
       expect(BiliFeedChannel.isNameWithinLimit(suffixed), isTrue);
     });
 
-    test('预设模板 8 个分类两字默认分组名配置正确', () {
+    test('预设模板 9 个分类两字默认分组名配置正确', () {
       expect(BiliFeedPresetCategory.knowledgeVision.shortGroupName, '知识');
       expect(BiliFeedPresetCategory.deepHumanities.shortGroupName, '深度');
+      expect(BiliFeedPresetCategory.businessFinance.shortGroupName, '财经');
       expect(BiliFeedPresetCategory.chinesePhilosophy.shortGroupName, '中哲');
       expect(BiliFeedPresetCategory.guofeng.shortGroupName, '国风');
       expect(BiliFeedPresetCategory.worldCivilization.shortGroupName, '世界');
@@ -93,10 +94,10 @@ void main() {
         BiliFeedPresetCategory.guofeng,
       );
       expect(first.group.name, '国风');
-      expect(first.addedChannels.length, 8);
+      expect(first.addedChannels.length, 9);
       expect(
         first.addedChannels.map((c) => c.name).toList(),
-        ['非遗', '文博', '国乐', '诗词', '书画', '民俗', '导引', '武学'],
+        ['非遗', '文博', '国乐', '戏曲', '诗词', '书画', '民俗', '导引', '武学'],
       );
       for (final ch in first.addedChannels) {
         expect(ch.groupId, first.group.id);
@@ -108,28 +109,28 @@ void main() {
       );
       expect(second.group.name, '国风2');
       expect(second.group.id, isNot(first.group.id));
-      expect(second.addedChannels.length, 8);
+      expect(second.addedChannels.length, 9);
       expect(
         second.addedChannels.map((c) => c.name).toList(),
-        ['非遗2', '文博2', '国乐2', '诗词2', '书画2', '民俗2', '导引2', '武学2'],
+        ['非遗2', '文博2', '国乐2', '戏曲2', '诗词2', '书画2', '民俗2', '导引2', '武学2'],
       );
 
       final topItems = BiliFeedStorage.getTopLevelEntries();
       final groupItems = topItems.whereType<BiliFeedGroupItem>().toList();
       expect(groupItems.length, 2);
       expect(groupItems[0].group.name, '国风');
-      expect(groupItems[0].channels.length, 8);
+      expect(groupItems[0].channels.length, 9);
       expect(groupItems[1].group.name, '国风2');
-      expect(groupItems[1].channels.length, 8);
+      expect(groupItems[1].channels.length, 9);
     });
 
-    test('批量一键添加全部分类，按 8 大类创建 8 个独立分组与 47 个频道，再次添加自动编号副本', () async {
+    test('批量一键添加全部分类，按 9 大类创建 9 个独立分组与全部频道，再次添加自动编号副本', () async {
       final first = await addPresetCategoriesAsGroups(
         BiliFeedPresetCategory.values,
       );
       expect(
         first.groups.map((g) => g.name).toList(),
-        ['知识', '深度', '中哲', '国风', '世界', '艺术', '生活', '安全'],
+        ['知识', '深度', '财经', '中哲', '国风', '世界', '艺术', '生活', '安全'],
       );
       expect(first.addedChannels.length, biliFeedPresetTemplates.length);
 
@@ -138,7 +139,7 @@ void main() {
       );
       expect(
         second.groups.map((g) => g.name).toList(),
-        ['知识2', '深度2', '中哲2', '国风2', '世界2', '艺术2', '生活2', '安全2'],
+        ['知识2', '深度2', '财经2', '中哲2', '国风2', '世界2', '艺术2', '生活2', '安全2'],
       );
       expect(second.addedChannels.length, biliFeedPresetTemplates.length);
     });
